@@ -2072,3 +2072,90 @@ recorded as applied, not the original application date or actor.
   anywhere; no production account was ever affected (the retry path has
   never been reachable from production, since this feature has never
   been deployed).
+
+## 0053_capture_full_avatar_namespace
+
+- **Status**: Proposed — not yet applied to production. Not executed in
+  the authoring session. Real local browser/HTTP end-to-end testing is
+  what found this bug — the second REAL RUNTIME BUG this PR has hit
+  (0052 was the first; every other fix before that was found by static
+  review alone). This migration's OWN function body has since been
+  confirmed by real local execution (see the Testing bullet below) —
+  the "not executed" disclaimer now applies only to what genuinely
+  wasn't run in the authoring session, not to this fix's own
+  correctness.
+- **File**: `migrations/0053_capture_full_avatar_namespace.sql`
+- **Rollback**: `rollbacks/0053_capture_full_avatar_namespace_rollback.sql`
+  — no data-loss guard needed (only a function body changes); explicitly
+  discloses it restores `0052`'s function body verbatim, reintroducing
+  the exact Storage-leak bug described below.
+- **Real-testing-found bug**: after a real, successful, browser-driven
+  account deletion, `account_deletion_jobs` reported `state =
+  storage_cleaned`, `storage_paths = {}` — but 3 of the 4 real avatar
+  objects a single upload creates (`avatars/<uid>/32.jpg`, `64.jpg`,
+  `200.jpg`, `500.jpg`) remained in Storage. Root cause, confirmed
+  directly against `js/services/imageService.js`: `uploadAvatar()`
+  writes all four size variants, but only the canonical 500px path is
+  ever persisted onto `profiles.avatar_path` — the single column
+  `self_delete_account()`'s capture query read as its entire source of
+  avatar paths (unchanged through `0049`-`0052`). The completion logic
+  itself (`record_account_deletion_storage_result()`, `0050`) was never
+  at fault — it correctly refused to complete while anything it knew
+  about remained; the bug was that it never knew about three real,
+  live objects in the first place.
+  - **Fix**: the avatar branch of the Storage-path capture query now
+    enumerates every real object under the caller's own
+    `avatars/<user id>/` namespace directly from `storage.objects`
+    (`starts_with(so.name, 'avatars/' || v_user_id::text || '/')`,
+    `bucket_id = 'project-images'`), instead of reading
+    `profiles.avatar_path`. Authoritative by construction (finds
+    whatever actually exists at capture time), and covers any future
+    size variant automatically with no further code change. Scoped
+    exactly to the caller's own id — a fixed-length UUID cannot be a
+    proper prefix of another real user id — and to the one bucket.
+  - `record_account_deletion_storage_result()` (`0050`) — **not
+    modified**, and correctly so; the bug was never in how completion
+    is decided.
+  - Retry/idempotency (`0052`'s own fix) — **not modified**, and
+    correctly so; the existing-job branch still simply re-reads
+    `adj.storage_paths` from the job row, now correctly seeded with
+    all four paths from the first call onward.
+  - **Reviewed for the same class of bug, as required**:
+    `revision_media`/`project_media` (build/draft gallery media) — NOT
+    affected. `uploadGalleryImage()`
+    (`js/services/imageService.js`) writes exactly ONE Storage object
+    per `(draftId, mediaId)` pair, and `addMedia()`
+    (`js/repositories/mediaRepository.js`) inserts exactly one
+    `revision_media`/`project_media` row per uploaded object — there is
+    no "one primary field, several real physical variants" pattern
+    there the way `uploadAvatar()`'s four-size pipeline has. The
+    existing JOIN-based capture query for these two sources is
+    unchanged and remains correct. Not modified by this migration.
+- **Testing**: `supabase/tests/migration_0053_capture_full_avatar_namespace.test.sql`
+  (new, self-contained, dedicated regression test — seeds four real
+  fixture rows in `storage.objects` for one test avatar namespace,
+  plus two decoys — another user's object, and a same-uid object in a
+  different bucket — and confirms: the first call captures all four
+  real paths and neither decoy; the durable job row stores all four;
+  retry preserves all four unchanged; both decoys remain untouched
+  throughout; and `record_account_deletion_storage_result()` refuses
+  completion at 3-remaining and 1-remaining, only completing at zero).
+  **Real local execution confirmed every one of those assertions
+  passes** (tests 1, 2, 3, 4, 5a-5c). Execution then hit a SEPARATE,
+  test-only bug in this file's own teardown, not in `0053`'s production
+  logic: an explicit `delete from storage.objects ...` cleanup
+  statement was rejected by `storage.protect_delete()` — a real
+  Supabase Storage safety trigger ("Direct deletion from storage
+  tables is not allowed. Use the Storage API instead."), not something
+  this repository configures. Fixed by removing that statement
+  entirely and relying on this file's own enclosing `begin ...
+  rollback` (already present, already how every sibling test file's
+  fixture rows in every OTHER table are cleaned up) — the trigger only
+  blocks an explicit `DELETE`, not a transaction rollback, so nothing
+  about the fixture's own teardown needed replacing, only removing.
+  `0053`'s own migration file is untouched by this fix.
+- **Context**: Launch Readiness self-service account deletion, fifth PR
+  review pass — the second bug found by real local browser/HTTP
+  end-to-end execution, not static review or SQL-only tests. Found and
+  fixed before this feature was deployed anywhere; no production
+  account was ever affected (this feature has never been deployed).
