@@ -1657,3 +1657,89 @@ recorded as applied, not the original application date or actor.
   function, or policy. No `DELETE` policy is added to `public.builds` —
   `delete_build()` remains the only path, matching every other protected
   write in this schema.
+
+## Numbering of 0055 and 0056
+
+`0044`-`0054` are reserved for the account-deletion work (PR #44). These two
+changes ship first, so they took the next free numbers rather than
+renumbering that work. Both depend on `0000`-`0043` only. Until PR #44
+merges, the gap is intentional: do not fill it. The next new migration is
+`0057`.
+
+Checked with Supabase CLI 3.8.0 on disposable local databases that started
+at `0043` with production's foreign keys.
+
+**`--remote` is required.** Without it this CLI version pushes to the *local*
+database and still reports success. Check that the `Target:` line names the
+production project before going on.
+
+1. **Now**: from a checkout of this change,
+   `supabase db push --remote --dry-run` lists exactly `0055` and `0056`.
+   Stop if it lists anything else.
+2. **Later, with `0044`-`0054`**: a plain push refuses, because they come
+   before the last applied version. That is expected. Use
+   `--remote --include-all`, after its dry run lists exactly `0044`-`0054`. It then applies those and
+   nothing else, and the next dry run is up to date.
+3. Either order gives the same schema as a fresh install. No
+   `migration repair` is needed.
+
+A local database already at `0056` needs the same flag once PR #44's files
+arrive: `supabase migration up --local --include-all`, or a fresh
+`db reset --local`.
+
+A rollback file does not touch the migration ledger. After running one, use
+`supabase migration repair --remote --status reverted <version>`, or a later push will
+not reapply it. Roll back `0056` and `0055` in either order.
+
+## 0055_media_file_ownership
+
+- **Status**: recorded here once applied to production.
+- **File**: `migrations/0055_media_file_ownership.sql`
+- **Rollback**: `rollbacks/0055_media_file_ownership_rollback.sql`
+- Image access follows the uploader recorded by Storage
+  (`storage.objects.owner_id`). Replaces
+  five `storage.objects` policies and adds an ownership trigger on
+  `project_media` and `revision_media`. No data and no frontend change.
+- **Behaviour**: an image row can only be added for a file its owner has
+  uploaded, which the editor already does in that order. Restoring a revision
+  fails if one of its images no longer exists.
+- **Check before and after applying** (read-only). Both should be 0.
+  Repeat it at least 2 hours after applying. A non-zero count is a file that
+  is missing, has no recorded owner, or belongs to another account. Record
+  the rows and look into them before going on; those images will not load:
+
+  ```sql
+  select
+    (select count(*) from public.project_media pm
+      join public.project_drafts d on d.id = pm.draft_id
+      where not exists (select 1 from storage.objects o where o.bucket_id = 'project-images'
+        and o.name = pm.storage_path and o.owner_id = d.user_id::text)) as draft_images_affected,
+    (select count(*) from public.revision_media rm
+      join public.build_revisions r on r.id = rm.revision_id
+      join public.builds b on b.id = r.build_id
+      where not exists (select 1 from storage.objects o where o.bucket_id = 'project-images'
+        and o.name = rm.storage_path and o.owner_id = b.user_id::text)) as published_images_affected;
+  ```
+- **Testing**: `migration_0055_media_file_ownership.test.sql`. Tests `0035`,
+  `0042` and `0043` now upload the images they use.
+
+## 0056_draft_build_ownership
+
+- **Status**: recorded here once applied to production.
+- **File**: `migrations/0056_draft_build_ownership.sql`
+- **Rollback**: `rollbacks/0056_draft_build_ownership_rollback.sql`
+- A draft can only be linked to a build with the same
+  owner. A link that does not match is cleared; the draft itself is
+  kept. The ids go to the Postgres log as `0056 unlinked: ...`. The CLI does
+  not show database warnings, so search the log after applying.
+- **Check before applying** (read-only). Should be 0. Otherwise record the
+  rows and look into the builds they name before applying:
+
+  ```sql
+  select count(*) from public.project_drafts d
+  join public.builds b on b.id = d.published_build_id
+  where b.user_id is distinct from d.user_id;
+  ```
+- **Testing**: `migration_0056_draft_build_ownership.test.sql` and
+  `migration_0056_legacy_upgrade.test.sql` (separate from the main loop; its
+  header has the steps).
