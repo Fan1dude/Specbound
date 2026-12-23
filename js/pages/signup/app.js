@@ -1,7 +1,7 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
 import { showToast } from "../../core/toast.js";
-import { ensureProfile } from "../../repositories/profileRepository.js";
+import { ensureProfile, isUsernameTaken } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
 
@@ -68,6 +68,15 @@ signupForm.addEventListener("submit", async (e) => {
     signupSubmit.disabled = true;
     signupSubmit.textContent = "Creating account...";
 
+    // Asked before signing up: a sign-up that the database refuses fails
+    // without a reason. If only this question fails, sign-up goes on.
+    if (await isUsernameTaken(username).catch(() => false)) {
+        showToast("That username is already taken. Please choose another one.", "warning");
+        signupSubmit.disabled = false;
+        signupSubmit.textContent = "Create Account";
+        return;
+    }
+
     // invite_code rides in user_metadata the same way username already
     // does — redemption itself needs a real session (redeem_beta_invite()
     // requires auth.uid()), which doesn't exist yet here in the normal
@@ -84,7 +93,13 @@ signupForm.addEventListener("submit", async (e) => {
     });
 
     if (error) {
-        showToast(error.message, "error");
+        // supabase-js replaces the text of every server error by "{}".
+        showToast(
+            error.status >= 500
+                ? "Your account couldn't be created. Please try again later."
+                : error.message,
+            "error"
+        );
         signupSubmit.disabled = false;
         signupSubmit.textContent = "Create Account";
         return;
