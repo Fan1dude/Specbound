@@ -37,7 +37,7 @@ from pg_default_acl as d cross join aclexplode(d.defaclacl) as a where d.defaclr
 select jsonb_build_object(
     'buckets', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'file_size_limit', file_size_limit, 'allowed_mime_types', allowed_mime_types)), '[]') from storage.buckets),
     'files', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'bucket', bucket_id, 'name', name, 'size', (metadata->>'size')::bigint,
-        'type', metadata->>'mimetype', 'cache', metadata->>'cacheControl', 'etag', metadata->>'eTag', 'row', jsonb_build_object('owner', owner,
+        'type', metadata->>'mimetype', 'encoding', metadata->>'contentEncoding', 'cache', metadata->>'cacheControl', 'etag', metadata->>'eTag', 'row', jsonb_build_object('owner', owner,
         'owner_id', owner_id, 'created_at', created_at, 'updated_at', updated_at, 'user_metadata', user_metadata)) order by bucket_id, name), '[]')
         from storage.objects as o where coalesce(to_jsonb(o)->>'archived_at', '') = '' and coalesce(to_jsonb(o)->>'is_delete_marker', 'false') = 'false'));
 \o again.json

@@ -13,11 +13,12 @@ const path = file => bundled ? file.replace(/^([a-z]):/i, (_, drive) => `/${driv
 // Works in a new, empty key store that is deleted afterwards. A private key in it stays protected by the recovery code.
 async function withGpg(work) {
     const home = mkdtempSync(join(tmpdir(), "sb-"));
-    const gpg = (step, args, input) => run(step, program("gpg"), ["--homedir", path(home), "--no-options", "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", ...args], { input });
+    const env = { LC_ALL: "C.UTF-8" }; // Without it, a folder with an umlaut in its name is not found.
+    const gpg = (step, args, input) => run(step, program("gpg"), ["--homedir", path(home), "--no-options", "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", ...args], { input, env });
     try {
         return await work(gpg, home);
     } finally {
-        await run("Closing GnuPG", program("gpgconf"), ["--homedir", path(home), "--kill", "all"]).catch(() => {});
+        await run("Closing GnuPG", program("gpgconf"), ["--homedir", path(home), "--kill", "all"], { env }).catch(() => {});
         rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
 }

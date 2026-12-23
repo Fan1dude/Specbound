@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pack, unpack } from "./archive.js";
 import { decrypt, encrypt, newKeys, signature, trustedKey } from "./crypt.js";
@@ -10,6 +10,7 @@ import { Problem, run as command, sha256 } from "./util.js";
 
 const DAY = 86_400_000;
 const LATE = { backup: 8, drill: 100 }; // days
+const READING = 3_600_000; // milliseconds that reading the files may take in one run
 const HOW_TO = `Encrypted backups of Specbound. Opening one needs the recovery code, which is kept somewhere else on purpose.
 
 With the tool: see "Restoring" in tools/backup/README.md in the Specbound repository.
@@ -29,6 +30,7 @@ This way, nothing checks who made the backup or whether someone has changed it. 
 const backupsIn = home => join(home, "backups");
 const nameOf = index => `files/${String(index + 1).padStart(6, "0")}`;
 const some = (count, thing) => `${count} ${thing}${count === 1 ? "" : "s"}`;
+const idsWhere = (files, test) => files.filter(test).map(file => file.id);
 const shorten = names => names.slice(0, 20).join(", ") + (names.length > 20 ? `, and ${names.length - 20} more` : "");
 
 const within = (outer, inner) => { const way = relative(outer, inner); return !way.startsWith("..") && !isAbsolute(way); };
@@ -97,16 +99,18 @@ async function backUp(home, { source, main, others, deleteOld, publicKey }, say)
     await useSavedToken(home);
     const place = locate(source), access = await storageAccess(place);
 
+    // If Storage never answers, the database still has to be saved, and within the time that a scheduled run has.
+    const until = Date.now() + READING;
     let database, answers, wrong;
     for (let attempt = 1; attempt <= 3; attempt++) { // Someone may upload or delete while this reads.
         database = await dump(place);
         const { files } = JSON.parse(database.files["files.json"]);
-        answers = await download(access, files);
+        answers = await download(access, files, until);
         wrong = files.flatMap((file, index) => {
             const { status, data } = answers[index];
             return data && matches(file, data) ? [] : [`${file.id} (${data ? "different" : status})`];
         });
-        if (!wrong.length) break;
+        if (!wrong.length || Date.now() > until) break;
     }
 
     // The proof that it can be restored comes from the same bytes that are sealed next. A backup that fails the test is
@@ -129,7 +133,7 @@ async function backUp(home, { source, main, others, deleteOld, publicKey }, say)
             copyTo(home, main, folder, publicKey, id);
         } catch (error) {
             if (!(error instanceof Problem) && !error.code) throw error;
-            say(`PROBLEM: no second copy in ${folder}: ${error instanceof Problem ? error.message : error.code}`);
+            say(`PROBLEM: the second copies in ${folder} are not complete: ${error instanceof Problem ? error.message : error.code}`);
             fine = false;
         }
     }
@@ -137,14 +141,14 @@ async function backUp(home, { source, main, others, deleteOld, publicKey }, say)
     return fine;
 }
 
-// Every intact backup that the folder lacks, so that a drive that was away catches up. One with a known problem is copied
-// too, because it can still be the best there is.
+// Every intact backup that the folder lacks, so that a drive that was away catches up. The newest goes first, because the
+// folder can be full. One with a known problem is copied too, because it can still be the best there is.
 export function copyTo(home, main, folder, publicKey, newest) {
     if (!existsSync(folder)) throw new Problem("the folder is not there");
     addKit(home, folder);
     removePartial(folder);
     const intact = place => list(place, publicKey).backups.filter(b => !b.problem);
-    for (const { id } of intact(main)) {
+    for (const { id } of intact(main).reverse()) {
         if (!existsSync(join(folder, id))) save(folder, id, partsOf(main, id), publicKey);
     }
     if (!intact(folder).some(b => b.id === newest)) throw new Problem(`${newest} did not arrive. Is something else there under its name?`);
@@ -200,8 +204,9 @@ export async function status(home, say) {
         if (ids.length && !deleteOld) problem(`${folder}: past their time: ${ids.join(", ")}. Delete them with "prune --yes", or turn on "deleteOld"`);
     }
     if (!others.length) problem("there is no second copy. If this computer is lost, so are the backups");
-    const drills = [main, ...others].map(folder => join(folder, DRILL)).filter(existsSync).map(file => Date.parse(readFileSync(file, "utf8")));
-    if (!drills.some(time => days(time) < LATE.drill)) problem(`no restore drill in the last ${LATE.drill} days`);
+    const drills = [main, ...others].map(folder => join(folder, DRILL)).filter(existsSync).map(file => days(Date.parse(readFileSync(file, "utf8"))));
+    // Up to a day ahead can be another computer's clock. A date after that says nothing.
+    if (!drills.some(age => age >= -1 && age < LATE.drill)) problem(`no restore drill in the last ${LATE.drill} days`);
     if (fine) say("Everything is in order");
     return fine;
 }
@@ -231,12 +236,13 @@ export async function drill(folder, code, say) {
     if (!id) throw new Problem(`There is no backup in ${folder}.`);
     say(`Drill with ${id} from ${folder}`);
     const { entries, files, contents } = await openBackup(folder, id, code);
-    const found = await testRestore(entries), wrong = files.filter((file, index) => !contents[index] || !matches(file, contents[index])).length;
+    const found = await testRestore(entries), wrong = idsWhere(files, (file, index) => !contents[index] || !matches(file, contents[index]));
     if (found.length) say(`PROBLEM: ${some(found.length, "difference")}: ${shorten(found)}`);
-    if (wrong) say(`PROBLEM: ${some(wrong, "file")} missing or different`);
-    if (found.length || wrong) return false;
+    if (wrong.length) say(`PROBLEM: ${some(wrong.length, "file")} missing or different. By id in storage.objects: ${shorten(wrong)}`);
+    if (found.length || wrong.length) return false;
     say(`The drill passed: the database and ${some(files.length, "file")} came back complete`);
-    writeFileSync(join(folder, DRILL), new Date().toISOString());
+    rmSync(join(folder, DRILL), { force: true }); // On a drive, it could be a link to some other file.
+    writeFileSync(join(folder, DRILL), new Date().toISOString(), { flag: "wx" });
     return true;
 }
 
@@ -248,13 +254,13 @@ export async function restore(from, to, code, say) {
     const access = await storageAccess(target);
     let answers;
     const found = await restoreInto(target, entries, async () => { answers = await upload(access, files, contents); });
-    const missing = contents.filter(data => !data).length, wrong = found.filter(name => !BY_HAND.test(name));
-    const refused = files.flatMap(({ id }, index) => answers[index]?.ok === false ? [`${id} (${answers[index].status})`] : []);
+    const missing = idsWhere(files, (_, index) => !contents[index]), wrong = found.filter(name => !BY_HAND.test(name));
+    const refused = files.flatMap(({ id }, index) => contents[index] && answers[index].status !== 200 ? [`${id} (${answers[index].status})`] : []);
     if (wrong.length) say(`PROBLEM: ${some(wrong.length, "difference")}: ${shorten(wrong)}`);
-    if (missing) say(`PROBLEM: ${some(missing, "file")} not in the backup`);
+    if (missing.length) say(`PROBLEM: ${some(missing.length, "file")} not in the backup. By id in storage.objects: ${shorten(missing)}`);
     if (refused.length) say(`PROBLEM: ${some(refused.length, "file")} not taken by Storage. By id, with its answer: ${shorten(refused)}`);
-    say(`Restored ${id}: the database and ${some(files.length - missing - refused.length, "file")}. Not finished yet: see "Restoring" in README.md. To set up again:`);
+    say(`Restored ${id}: the database and ${some(files.length - missing.length - refused.length, "file")}. Not finished yet: see "Restoring" in README.md. To set up again:`);
     const again = { ...JSON.parse(entries["again.json"]), "not the same as in the old project": found.filter(name => BY_HAND.test(name)).map(name => name.replace(BY_HAND, "")) };
     for (const [what, names] of Object.entries(again)) say(`  ${what}: ${names.join(", ") || "none"}`);
-    return !wrong.length && !missing && !refused.length;
+    return !wrong.length && !missing.length && !refused.length;
 }

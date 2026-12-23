@@ -1,8 +1,13 @@
 import { createHash } from "node:crypto";
+import http from "node:http";
+import https from "node:https";
 import { cli, jsonIn } from "./database.js";
 import { hide, Problem } from "./util.js";
 
 const AT_ONCE = 6, TRIES = 3;
+const PATIENCE = 300_000; // milliseconds for one request
+const MOST = 1_000_000_000; // bytes to read in one run, because all of it is held in memory
+const LATE = "no answer in time", LONGER = "longer than recorded";
 
 // A server key, because no user may read every file. It is kept in memory only.
 export async function storageAccess(place) {
@@ -17,24 +22,49 @@ export async function storageAccess(place) {
     return { url: place.url, key: hide(found.api_key) };
 }
 
-async function request({ url, key }, method, path, { headers, body } = {}) {
+// Not fetch: whoever uploads a file can label it as compressed, and fetch would unpack it. A few kilobytes can stand for
+// gigabytes. Here the bytes arrive as they are stored, and reading stops if there are more than there should be.
+function ask(url, options, body, limit) {
+    return new Promise((resolve, reject) => {
+        const request = (url.startsWith("https:") ? https : http).request(url, options, response => {
+            const status = response.statusCode, wanted = status === 200 && limit !== undefined, parts = [];
+            let size = 0;
+            response.on("data", part => {
+                if (!wanted) return;
+                size += part.length;
+                if (size <= limit) return parts.push(part);
+                resolve({ status: LONGER });
+                request.destroy();
+            });
+            response.on("end", () => resolve({ status, data: wanted ? Buffer.concat(parts) : undefined })).on("error", reject);
+        });
+        request.on("error", reject).end(body);
+    });
+}
+
+// Returns Storage's answer, or a word for why there is none.
+async function request({ url, key }, method, path, { headers, body, limit, until = Infinity }) {
     // Only the old keys are tokens that may also be sent as "Bearer".
     const auth = key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
     for (let attempt = 1; ; attempt++) {
+        const signal = AbortSignal.timeout(Math.max(1, Math.min(PATIENCE, until - Date.now())));
         let answer;
         try {
-            const response = await fetch(`${url}/storage/v1/object/${path}`, { method, headers: { ...auth, ...headers }, body, redirect: "error", signal: AbortSignal.timeout(300_000) });
-            answer = { ok: response.ok, status: response.status, data: Buffer.from(await response.arrayBuffer()) };
+            answer = await ask(`${url}/storage/v1/object/${path}`, { method, headers: { ...auth, ...headers }, signal }, body, limit);
         } catch (error) {
-            answer = { ok: false, status: error.cause?.code ?? error.name }; // The connection broke, for example.
+            answer = { status: signal.aborted ? LATE : error.code }; // The connection broke, for example.
         }
-        // After five minutes without an answer, waiting for the same twice more would only hold up everything else.
-        if (attempt === TRIES || answer.status === "TimeoutError" || (answer.status < 500 && answer.status !== 429)) return answer;
+        // Waiting as long for the same twice more would only hold up everything else.
+        if (attempt === TRIES || [LATE, LONGER].includes(answer.status) || (answer.status < 500 && answer.status !== 429)) return answer;
         await new Promise(done => setTimeout(done, attempt * 1000));
     }
 }
 
-const pathOf = file => [file.bucket, ...file.name.split("/")].map(encodeURIComponent).join("/");
+// A name can contain two slashes in a row, and a server would take those for one.
+const pathOf = file => [file.bucket, ...file.name.split("/")].map(encodeURIComponent).join("/").replaceAll("//", "/%2F");
+
+// A server in between may unpack a file for whoever does not ask for it as it is stored.
+const read = (access, file, limit, until) => request(access, "GET", `authenticated/${pathOf(file)}`, { headers: { "accept-encoding": file.encoding ?? "identity" }, limit, until });
 
 async function each(files, work) {
     const queue = files.entries(), results = [];
@@ -50,17 +80,27 @@ export function matches(file, data) {
     return (file.size === null || data.length === file.size) && (!md5 || createHash("md5").update(data).digest("hex") === md5);
 }
 
-// Both return Storage's answer for each file and go on after one that fails. Otherwise a single file could stop every
-// backup or every restore, and any user can make one that Storage will not take back: they choose its type.
-export function download(access, files) {
+// Both say for each file how it went (200 is fine) and go on after one that fails. Otherwise a single file could stop
+// every backup or every restore, and any user can make one that Storage will not take back: they choose its type.
+export function download(access, files, until) {
+    let room = MOST;
     return each(files, async file => {
-        const { ok, status, data } = await request(access, "GET", `authenticated/${pathOf(file)}`);
-        return { status, data: ok ? data : null };
+        if (file.size > room) return { status: "too much to read at once", data: null };
+        room -= file.size;
+        const { status, data = null } = await read(access, file, file.size ?? MOST / 10, until);
+        return { status, data };
     });
 }
 
 export function upload(access, files, contents) {
-    return each(files, async (file, index) => contents[index] && request(access, "POST", pathOf(file), {
-        headers: { "content-type": file.type ?? "application/octet-stream", "cache-control": file.cache ?? "no-cache", "x-upsert": "true" }, body: contents[index]
-    }));
+    return each(files, async (file, index) => {
+        const content = contents[index];
+        if (!content) return {};
+        const sent = await request(access, "POST", pathOf(file), { body: content, headers: { "content-type": file.type ?? "application/octet-stream",
+            "cache-control": file.cache ?? "no-cache", "x-upsert": "true", ...file.encoding && { "content-encoding": file.encoding } } });
+        if (sent.status !== 200) return { status: sent.status };
+        // Storage can accept a file and still keep something else: only the inside of a form, for example.
+        const kept = await read(access, file, content.length);
+        return { status: kept.data && !kept.data.equals(content) ? "kept differently" : kept.status };
+    });
 }

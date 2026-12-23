@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,13 @@ export function mask(text) {
 // Every program starts in this tool's own folder. Windows looks for a program in the current folder before anywhere else,
 // and that could be one where someone has put a "docker.exe".
 export const HERE = fileURLToPath(new URL("..", import.meta.url));
+
+// Runs a script of ours in a program of its own and waits for it. That can die without a word, for example if the memory
+// runs out, and this one still knows. Returns its lines, whether all went well, and how it was cut off, if it was.
+export function supervise(args, timeout) {
+    const { status, signal, error, stdout } = spawnSync(process.execPath, args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8", windowsHide: true, timeout });
+    return { lines: stdout?.split("\n").filter(Boolean) ?? [], fine: status === 0, cut: [0, 1].includes(status) ? "" : error?.code ?? signal ?? `exit ${status}` };
+}
 
 // Runs a program and returns what it prints. An error says which step failed, and quotes the program's own message
 // only where that cannot hold personal data (`explain`). With `stay`, it returns the program itself as soon as that says

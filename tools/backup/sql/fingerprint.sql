@@ -21,7 +21,7 @@ with app as (
         'select count(*) || '':'' || coalesce(sum(hashtextextended(x::text, 0)), 0) as c from %s as x',
         -- An uploaded file gets a new version and new times in its metadata, so only what has to come back is compared.
         case name when 'storage.objects' then '(select id, bucket_id, name, owner, owner_id, created_at, updated_at, user_metadata,
-            metadata->>''size'', metadata->>''mimetype'', metadata->>''cacheControl'' from storage.objects)' else name end), false, true, '')))[1]::text
+            metadata->>''size'', metadata->>''mimetype'', metadata->>''contentEncoding'', metadata->>''cacheControl'' from storage.objects)' else name end), false, true, '')))[1]::text
     from rel where relkind = 'r' and name <> all (:'skipped'::text[])
     union all
     select 'relation', name, concat_ws(' ', relkind, relowner::regrole, relpersistence, relrowsecurity, relforcerowsecurity,

@@ -90,12 +90,13 @@ everything in production.
    ```powershell
    $do = New-ScheduledTaskAction -Execute (Get-Command node).Source -Argument "backup.js run --window" -WorkingDirectory "<this folder>"
    $when = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 11:00
-   $how = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+   $how = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3)
    Register-ScheduledTask -TaskName "Specbound backup" -Action $do -Trigger $when -Settings $how
    ```
 
    It runs while that user is signed in, and catches up if the computer was off. If
-   anything needs a person, it opens a window that says so.
+   anything needs a person, it opens a window that says so, also if the run dies or
+   is not done after two and a half hours.
 
 ## Looking after it
 
@@ -132,20 +133,23 @@ numbers are at the top of `lib/retention.js`.
 
 ### If a file cannot be read
 
-If Storage has lost a file, or refuses it, everything else is still backed up and
-copied, and the run names the file by its id in `storage.objects`. Such a backup
-does not count as good, so older ones that may still have the file are kept. Get
-the file back from one of those, or delete its record if it is not needed.
+If Storage has lost a file, refuses it or does not answer, everything else is still
+backed up and copied, and the run names the file by its id in `storage.objects`.
+Reading all the files may take an hour; after that, the backup is made without the
+rest. Such a backup does not count as good, so older ones that may still have the
+file are kept. Get the file back from one of those, or delete its record if it is
+not needed.
 
 ### If a restore cannot put a file back
 
-It goes on, and names the file by its id. The new project then has the file's
-record without its content, so the site shows a broken image. If only the
-connection failed, start again with another new project. But Storage never takes
-some files back: whoever uploads a file chooses its type, and it refuses a few of
-those. Such a file is still in the backup. Take it out by hand, as
-`HOW TO RESTORE.txt` explains, and upload it again with a normal type, or delete
-its record.
+It goes on, and names the file by its id, with Storage's answer. The new project
+then has the file's record without its content, so the site shows a broken image. If
+only the connection failed, start again with another new project. But Storage never
+takes some files back: whoever uploads a file chooses its type, and it refuses a few
+of those. Of others it keeps only a part; the restore reads every file again, and
+says "kept differently". Such a file is still complete in the backup. Take it out by
+hand, as `HOW TO RESTORE.txt` explains, and upload it again with a normal type, or
+delete its record.
 
 ## Restoring
 
@@ -191,7 +195,7 @@ how to open a backup without this tool.
   closed to them unless they see the recovery code: setup shows it on this
   computer, and a drill or restore here asks for it.
 - Everything is held in memory, about three times over. Tried with 500 MB; Specbound
-  has about 20 MB.
+  has about 20 MB. One run reads at most 1 GB of files, and names those it left out.
 - Files are read just after the database. If one changes in between, everything is
   read again, up to three times.
 - Grants that someone changed on Supabase's own tables (`auth`, `storage`) are

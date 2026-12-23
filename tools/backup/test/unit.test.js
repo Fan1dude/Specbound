@@ -9,6 +9,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { brotliCompressSync } from "node:zlib";
 import { pack, unpack } from "../lib/archive.js";
 import { decrypt, encrypt, newCode, newKeys, readCode, signature, trustedKey } from "../lib/crypt.js";
 import { differences, locate } from "../lib/database.js";
@@ -16,7 +17,7 @@ import { download, matches, upload } from "../lib/files.js";
 import { copyTo, drillFolder, openBackup, prune, status } from "../lib/jobs.js";
 import { expired, KEEP } from "../lib/retention.js";
 import { checkPlace, DRILL, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
-import { hide, mask, Problem, run, sha256 } from "../lib/util.js";
+import { hide, mask, Problem, run, sha256, supervise } from "../lib/util.js";
 
 const DAY = 86_400_000;
 const root = realpathSync(mkdtempSync(join(tmpdir(), "specbound-unit-")));
@@ -137,6 +138,17 @@ test("a second folder gets every new backup, or the run says that it did not", a
     remove(other, first);
     copy(next);
     assert.deepEqual(backups(), [first, next], "an older copy that got lost comes back");
+    const full = folder("two-full"), { writeFileSync: write } = fs;
+    let parts = 0;
+    fs.writeFileSync = (path, ...rest) => { if (/\.partial/.test(path) && ++parts > 3) throw Object.assign(new Error(), { code: "ENOSPC" }); return write(path, ...rest); };
+    syncBuiltinESMExports();
+    try {
+        assert.throws(() => copyTo(home, main, full, publicKey, next), { code: "ENOSPC" });
+    } finally {
+        fs.writeFileSync = write;
+        syncBuiltinESMExports();
+    }
+    assert.deepEqual(list(full, publicKey).backups.map(b => b.id), [next], "with room for only one, that is the newest");
     const last = add(main, now);
     mkdirSync(join(other, last));
     assert.throws(() => copy(last), /did not arrive/);
@@ -222,6 +234,9 @@ test("prune only lists unless told otherwise, and treats every folder by itself"
     said.length = 0;
     assert.equal(await status(home, say), false);
     assert.ok(!said.some(line => /drill|also contains/.test(line)), "a drill counts wherever it was, even on another computer");
+    writeFileSync(join(copies, DRILL), new Date(now + 3 * DAY).toISOString());
+    await status(home, say);
+    assert.ok(said.some(line => /no restore drill/.test(line)), "but not one from the future");
     rmSync(join(copies, DRILL));
     assert.equal(await prune(home, say, true), false);
     assert.deepEqual([left(main), left(copies)], [2, 3], "nothing is deleted where the newest one is too old");
@@ -273,6 +288,17 @@ test("messages show no secret, and another program's words only where they are h
     await assert.rejects(run("Step", process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeout: 300 }), /took too long/);
 });
 
+test("a scheduled run that dies without a word is noticed, and so is one that never ends", () => {
+    const after = code => supervise(["-e", `console.log("one\\ntwo"); ${code}`], 5000);
+    assert.deepEqual(after(""), { lines: ["one", "two"], fine: true, cut: "" });
+    assert.deepEqual(after("process.exitCode = 1"), { lines: ["one", "two"], fine: false, cut: "" });
+    for (const [code, cut] of [["process.abort()", /^(exit \d+|SIGABRT)$/], ["setInterval(() => {}, 1000)", /^ETIMEDOUT$/]]) {
+        const { fine, cut: how } = after(code);
+        assert.equal(fine, false);
+        assert.match(how, cut);
+    }
+});
+
 test("a program that lies in the current folder is not started", { skip: process.platform !== "win32" && "only Windows looks there" }, async () => {
     const before = process.cwd(), place = folder("planted"), { NoDefaultCurrentDirectoryInExePath: setting } = process.env;
     copyFileSync("C:/Windows/System32/hostname.exe", join(place, "docker-of-someone-else.exe"));
@@ -300,21 +326,27 @@ test("differences name what is missing, extra or changed", () => {
     }
 });
 
+// Stands in for Storage. Returns how to reach it and the requests that it got.
+async function storage(t, answer) {
+    const seen = [], server = createServer(async (request, response) => {
+        const chunks = [], { method, url, headers } = request;
+        for await (const chunk of request) chunks.push(chunk);
+        seen.push({ method, url, ...headers, body: Buffer.concat(chunks).toString() });
+        answer({ request, response, name: url.split("/").at(-1), asked: seen.filter(r => r.method === method && r.url === url).length });
+    });
+    await new Promise(done => server.listen(0, "127.0.0.1", done));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    return { seen, url: `http://127.0.0.1:${server.address().port}`, key: "sb_secret_x" };
+}
+
 test("files: checked against the database's record, and keys are sent the way each kind needs", async t => {
     const data = Buffer.from("content"), etag = `"${createHash("md5").update(data).digest("hex")}"`, file = { bucket: "b", name: "a b/ü?#.jpg", size: 7, etag, type: "image/jpeg", cache: "max-age=5" };
     assert.ok(matches(file, data) && matches({ size: 7, etag: "\"abc-2\"" }, data) && matches({ size: null, etag: null }, data));
     assert.ok(!matches({ ...file, size: 8 }, data) && !matches(file, Buffer.from("Content")));
-    const seen = [], server = createServer(async (request, response) => {
-        const chunks = [];
-        for await (const chunk of request) chunks.push(chunk);
-        seen.push({ method: request.method, url: request.url, ...request.headers, body: Buffer.concat(chunks).toString() });
-        const name = request.url.split("/").at(-1), asked = seen.filter(r => r.url === request.url).length;
+    const modern = await storage(t, ({ request, response, name, asked }) => {
         if (name === "dead" || (name === "cut" && asked === 1)) return request.socket.destroy();
         response.writeHead(name === "gone" ? 400 : name === "lost" || (name === "busy" && asked < 3) ? 500 : 200).end(data);
-    });
-    await new Promise(done => server.listen(0, "127.0.0.1", done));
-    t.after(() => server.close());
-    const url = `http://127.0.0.1:${server.address().port}`, modern = { url, key: "sb_secret_x" };
+    }), { seen, url } = modern;
     const named = name => ({ bucket: "b", name }), [dead, ...answers] = await download(modern, [named("dead"), file, ...["gone", "lost", "busy", "cut"].map(named)]);
     assert.deepEqual(answers, [{ status: 200, data }, { status: 400, data: null }, { status: 500, data: null }, { status: 200, data }, { status: 200, data }], "one lost file does not stop the others");
     assert.ok(dead.data === null && /^[A-Z_]+$/.test(dead.status), `nor does one that never answers: ${dead.status}`);
@@ -322,9 +354,30 @@ test("files: checked against the database's record, and keys are sent the way ea
     assert.deepEqual([one.apikey, one.authorization], ["sb_secret_x", undefined]);
     seen.length = 0;
     await upload({ url, key: "eyJold" }, [file, file], [data, undefined]);
-    assert.equal(seen.length, 1);
+    assert.deepEqual(seen.map(r => r.method), ["POST", "GET"], "what was uploaded is read again");
     assert.deepEqual(["method", "authorization", "apikey", "x-upsert", "content-type", "cache-control", "body"].map(name => seen[0][name]), ["POST", "Bearer eyJold", "eyJold", "true", "image/jpeg", "max-age=5", "content"]);
     const taken = await upload(modern, ["gone", "busy", "dead", "cut", "lost"].map(named).concat({ ...file, type: "no header 🚀" }), Array(6).fill(data));
-    assert.deepEqual(taken.map(answer => answer.ok), [false, true, false, true, false, false], "one that Storage refuses does not stop the others here either");
-    assert.deepEqual([taken[0].status, taken[4].status], [400, 500]);
+    assert.deepEqual(taken.map(answer => answer.status), [400, 200, "ECONNRESET", 200, 500, "ERR_INVALID_CHAR"], "one that Storage refuses does not stop the others here either");
+});
+
+test("files: no label, name, size or delay stops a backup or changes a file unnoticed", async t => {
+    const packed = brotliCompressSync(Buffer.alloc(5_000_000));
+    let sent = 0;
+    const access = await storage(t, ({ response, name }) => {
+        if (name === "silent") return;
+        if (name === "packed") return response.writeHead(200, { "content-encoding": "br" }).end(packed);
+        if (name !== "endless") return response.end("short");
+        const more = () => { while (!response.destroyed && response.write(Buffer.alloc(65_536))) sent += 65_536; };
+        response.on("drain", more);
+        more();
+    });
+    const file = (name, size, more) => ({ bucket: "b", name, size, ...more }), started = Date.now();
+    const answers = await download(access, [file("packed", packed.length, { encoding: "br" }), file("x//y///z", 5), file("endless", 10), file("silent", 5), file("huge", 2e9), file("last", 5)], started + 1500);
+    assert.ok(answers[0].data.equals(packed), "it arrives as it is stored, not unpacked");
+    assert.deepEqual(answers.map(answer => answer.status), [200, 200, "longer than recorded", "no answer in time", "too much to read at once", 200]);
+    assert.deepEqual(answers.map(answer => answer.data?.length), [packed.length, 5, undefined, undefined, undefined, 5]);
+    assert.ok(sent < 20_000_000 && Date.now() - started < 10_000, `${sent} bytes in ${Date.now() - started} ms`);
+    assert.deepEqual(access.seen.slice(0, 2).map(r => [r.url, r["accept-encoding"]]), [["/storage/v1/object/authenticated/b/packed", "br"], ["/storage/v1/object/authenticated/b/x/%2Fy/%2F/z", "identity"]]);
+    assert.deepEqual(await upload(access, [file("packed", 0, { encoding: "br" }), file("form", 0), file("absent", 0)], [packed, Buffer.from("a form around: short"), undefined]), [{ status: 200 }, { status: "kept differently" }, {}]);
+    assert.equal(access.seen.find(r => r.method === "POST" && r.url.endsWith("/packed"))["content-encoding"], "br");
 });

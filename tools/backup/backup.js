@@ -5,10 +5,11 @@ import { appendFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { newCode, readCode } from "./lib/crypt.js";
 import { checkNew, drill, drillFolder, prune, restore, run, setup, status } from "./lib/jobs.js";
-import { HERE, mask, Problem } from "./lib/util.js";
+import { HERE, mask, Problem, supervise } from "./lib/util.js";
 
 const USAGE = `Usage: node backup.js <command>
 
@@ -91,6 +92,15 @@ const commands = {
     }
 };
 
+// Nobody watches a scheduled run, so another program does the work and this one only waits for the result. It gives up
+// before Windows would, which ends a scheduled task after three hours.
+function runWatched() {
+    const { lines, fine, cut } = supervise([fileURLToPath(import.meta.url), ...process.argv.slice(2).filter(word => word !== "--window")], 9_000_000);
+    for (const line of lines) { console.log(line); said.push(line); }
+    if (cut) say(`PROBLEM: the run was cut off (${cut}), so there may be no new backup`);
+    return fine;
+}
+
 try {
     const { values, positionals: [name, ...rest] } = parseArgs({
         allowPositionals: true, options: { home: { type: "string" }, from: { type: "string" }, to: { type: "string" }, yes: { type: "boolean" }, window: { type: "boolean" } }
@@ -98,7 +108,7 @@ try {
     options = values;
     home = resolve(values.home ?? join(process.env.LOCALAPPDATA ?? join(homedir(), ".local", "share"), "Specbound", "backup"));
     if (!Object.hasOwn(commands, name ?? "")) throw new Problem(USAGE);
-    process.exitCode = await commands[name](rest, values) ? 0 : 1;
+    process.exitCode = (values.window ? runWatched() : await commands[name](rest, values)) ? 0 : 1;
 } catch (error) {
     // Only our own messages are known to be free of personal data.
     const text = error instanceof Problem ? error.message : `Unexpected: ${error.code ?? error.name} ${error.stack?.match(/^ +at .*$/m)?.[0].trim() ?? ""}`;

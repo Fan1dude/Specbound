@@ -6,15 +6,17 @@
 // Takes a few minutes. Not part of CI, which has no Supabase stack.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync } from "node:zlib";
 import { newCode, signature } from "../lib/crypt.js";
 import { cli, jsonIn, testRestore } from "../lib/database.js";
 import { unpack } from "../lib/archive.js";
 import { decrypt } from "../lib/crypt.js";
 import { drill, drillFolder, restore, run, setup, status } from "../lib/jobs.js";
+import { DRILL } from "../lib/store.js";
 
 const [source, target] = process.argv.slice(2);
 const MARK = `MARK-${randomUUID()}`;
@@ -48,18 +50,28 @@ async function person(name) {
     for (const path of [`avatars/${one.id}/500.jpg`, `projects/${one.draft}/${randomUUID()}.jpg`, `projects/${one.draft}/a (b), + & ' = @.jpg`]) await put(one.token, "project-images", path, one.files[path] = image(), "image/jpeg");
     return one;
 }
-async function put(key, bucket, path, body, type) {
-    const r = await from.api(`/storage/v1/object/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`, key, { method: "POST", headers: { "Content-Type": type, "cache-control": "max-age=77" }, body });
+async function put(key, bucket, path, body, type, more) {
+    const r = await from.api(`/storage/v1/object/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`, key, { method: "POST", headers: { "Content-Type": type, "cache-control": "max-age=77", ...more }, body });
     if (!r.ok) throw new Error(`${path}: ${await r.text()}`);
+}
+async function putResumable(key, path, body, type) {
+    const labels = Object.entries({ bucketName: "project-images", objectName: path, contentType: type }).map(([name, value]) => `${name} ${btoa(value)}`).join();
+    const r = await from.api("/storage/v1/upload/resumable", key, { method: "POST", headers: { "Tus-Resumable": "1.0.0", "Upload-Length": body.length, "Upload-Metadata": labels, "Content-Type": "application/offset+octet-stream" }, body });
+    if (r.status !== 201) throw new Error(`${path}: ${await r.text()}`);
 }
 const people = [await person("ana"), await person("bo"), await person("cy")], [ana, bo, cy] = people;
 for (const line of ["\\.\n\\restrict x\nGRANT ALL ON SCHEMA public TO anon;", "$$ $x$ '; drop table public.builds; --", "tab\tcr\r\nend \\N \\\\", "🚀 日本語 עברית \u202e\u200b", MARK]) from.sql(`insert into public.comments (user_id, build_id, body) values ('${cy.id}', '${ana.build}', ${text(line)})`);
 const bucket = `b${randomUUID().slice(0, 8)}`;
 await from.api("/storage/v1/bucket", from.server, { method: "POST", body: JSON.stringify({ id: bucket, name: bucket, public: false }) });
 await put(from.server, bucket, "deep/er/empty.txt", Buffer.alloc(0), "text/plain");
-// Whoever uploads a file chooses its type. Storage takes this one inside a form, but not when a restore sends it.
-const odd = `projects/${ana.draft}/odd.jpg`;
-await put(ana.token, "project-images", odd, `--x\r\nContent-Disposition: form-data; name="file"; filename="a"\r\nContent-Type: multipart/form-data\r\n\r\n${MARK}\r\n--x--\r\n`, "multipart/form-data; boundary=x");
+// Whoever uploads a file chooses its labels. This one would unpack to a million times its size.
+await put(ana.token, "project-images", `projects/${ana.draft}/packed.jpg`, brotliCompressSync(Buffer.alloc(50_000_000)), "image/jpeg", { "Content-Encoding": "br" });
+await putResumable(ana.token, `projects/${ana.draft}//two slashes.jpg`, image(), "image/jpeg");
+// Files that are labelled as a form. When a restore sends them, Storage refuses the first and keeps only the inside of the second.
+const FORM = "multipart/form-data; boundary=x", form = (type, content) => `--x\r\nContent-Disposition: form-data; name="file"; filename="a"\r\nContent-Type: ${type}\r\n\r\n${content}\r\n--x--\r\n`;
+const odd = ["refused", "changed"].map(name => `projects/${ana.draft}/${name}.jpg`);
+await put(ana.token, "project-images", odd[0], form("multipart/form-data", MARK), FORM);
+await putResumable(ana.token, odd[1], form("image/jpeg", MARK), FORM);
 // The migrations create this bucket public; production's was made private by hand.
 from.sql("update storage.buckets set public = false where id = 'project-images'");
 // Limits that are newer than a file, a legal hold and a pending deletion: each can stop a file from coming back.
@@ -78,12 +90,12 @@ await setup(home, `local:${source}`, code);
 check("setup never replaces keys", /already has keys/.test(await refusal(() => setup(home, `local:${source}`, code))));
 const configure = more => writeFileSync(join(home, "config.json"), JSON.stringify({ source: `local:${source}`, copies: [copies], ...more }));
 configure();
-check("without its second folder, the backup is still made, but the run fails", await run(home, say) === false && /no second copy .* the folder is not there/.test(last()));
+check("without its second folder, the backup is still made, but the run fails", await run(home, say) === false && /the second copies in .* are not complete: the folder is not there/.test(last()));
 mkdirSync(copies);
 const lost = Object.keys(ana.files)[1], [lostId, version] = from.sql(`select id, version from storage.objects where name = ${text(lost)}`).split("|"), at = `/mnt/stub/stub/project-images/${lost}/${version}`;
 from.move(at, "/tmp/lost");
 const flawed = await run(home, say), told = last(), [, flawedId] = readdirSync(copies).filter(name => /^\d/.test(name)).sort();
-check("one lost file is named, and everything else is still backed up twice", flawed === false && told.includes(`1 file could not be read as the database describes. By id in storage.objects, with Storage's answer: ${lostId} (500)`) && !/no second copy/.test(told) && !!flawedId, told);
+check("one lost file is named, and everything else is still backed up twice", flawed === false && told.includes(`1 file could not be read as the database describes. By id in storage.objects, with Storage's answer: ${lostId} (500)`) && !/second copies/.test(told) && !!flawedId, told);
 from.move("/tmp/lost", at);
 check("status and drill say so too", await status(home, say) === false && last().includes(`${flawedId}: made with problems: 0 differences, 1 unreadable file`) && await drill(drillFolder(home), code, say) === false && /1 file missing or different/.test(last()));
 for (const folder of [join(home, "backups"), copies]) rmSync(join(folder, flawedId), { recursive: true });
@@ -119,8 +131,12 @@ const broken = join(home, "backups", ids[0], "backup.tar.gpg"), original = readF
 check("status notices a damaged backup", await status(home, say) === false && /it is damaged/.test(last())); writeFileSync(broken, original);
 
 // --- Drill
+const bystander = join(work, "bystander");
+writeFileSync(bystander, "not for the drill");
+linkSync(bystander, join(copies, DRILL)); // As a prepared drive could have it.
 check("the drill passes, with either folder", drillFolder(home) === realpathSync(copies) && await drill(copies, code, say) === true && await drill(join(home, "backups"), code, say) === true, last()); last();
 check("and then status finds nothing wrong", await status(home, say) === true, last()); last();
+check("writing the drill's date changes no other file", readFileSync(bystander, "utf8") === "not for the drill");
 const entries = unpack(await decrypt(readFileSync(join(copies, id, "backup.tar.gpg")), join(copies, "private-key.asc"), code));
 const altered = async (file, find, replacement) => { const before = entries[file].toString(), after = before.replace(find, replacement); if (after === before) throw new Error(`${file}: nothing matched ${find}`); return (await testRestore({ ...entries, [file]: Buffer.from(after) })).join(", "); };
 const noticed = await Promise.all([
@@ -133,8 +149,11 @@ check("the restore test notices a lost row, open table, opened function and lost
 
 // --- Restore into the empty project
 check("it refuses to restore into the project the backup came from", /came from/.test(await refusal(() => restore(join(copies, id), `local:${source}`, code, say))));
-const restored = await restore(join(copies, id), `local:${target}`, code, say), report = last(), oddId = from.sql(`select id from storage.objects where name = ${text(odd)}`);
-check("a file that Storage does not take back is named, and the restore finishes with no other problem", restored === false && report.split("PROBLEM").length === 2 && report.includes(`PROBLEM: 1 file not taken by Storage. By id, with its answer: ${oddId} (400) |`), report);
+const restored = await restore(join(copies, id), `local:${target}`, code, say), report = last(), named = /PROBLEM: \d+ files not taken by Storage\. By id, with its answer: (.*?) \|/.exec(report)?.[1].split(", ").sort() ?? [];
+const [refusedId, changedId] = odd.map(name => from.sql(`select id from storage.objects where name = ${text(name)}`)), FORMS = "metadata->>'mimetype' like 'multipart/form-data%'";
+check("files that Storage does not take back as they were are named, and the restore finishes", restored === false && named.includes(`${refusedId} (400)`) && named.includes(`${changedId} (kept differently)`)
+    && named.map(one => one.slice(0, 36)).join() === from.sql(`select id from storage.objects where ${FORMS} order by id::text collate "C"`).replaceAll("\n", ","), report);
+check("and nothing else is wrong", report.split("PROBLEM").length === 3 && report.includes("PROBLEM: 1 difference: rows storage.objects (different) |"), report);
 check("and says what is left to do", ["scheduled jobs: ", "Vault secrets: ", "roles: ", "event trigger rehearsal (missing)", "published table supabase_realtime public.builds (missing)", "policy realtime.messages rehearsal (missing)", "setting of role authenticated statement_timeout (different)"].every(what => report.includes(what)), report);
 check("it refuses a project that is not empty", /not an empty project/.test(await refusal(() => restore(join(copies, id), `local:${target}`, code, say))));
 
@@ -145,6 +164,8 @@ check("everyone can sign in with their old password", tokens.every(token => type
 const read = async (key, path, where = "project-images") => { const r = await to.api(`/storage/v1/object/authenticated/${where}/${path.split("/").map(encodeURIComponent).join("/")}`, key); return r.ok ? createHash("sha256").update(Buffer.from(await r.arrayBuffer())).digest("hex") : null; };
 const same = await Promise.all(people.flatMap((one, i) => Object.entries(one.files).map(async ([path, data]) => await read(tokens[i], path) === createHash("sha256").update(data).digest("hex"))));
 check("and reads their own files, byte for byte", same.length === 9 && same.every(Boolean), same);
+const records = `select id, bucket_id, name, metadata->>'size', metadata->>'eTag', metadata->>'mimetype', metadata->>'contentEncoding' from storage.objects where id not in (${from.sql(`select string_agg(quote_literal(id), ',') from storage.objects where ${FORMS}`)}) order by id`;
+check("Storage itself gives every other file the same size, checksum and labels", from.sql(records) === to.sql(records) && /two slashes/.test(to.sql(records)) && /packed\.jpg.*\|br$/m.test(to.sql(records)));
 check("but not another person's draft files", (await Promise.all(Object.keys(bo.files).filter(path => path.startsWith("projects/")).map(path => read(tokens[0], path)))).every(hash => hash === null));
 const visible = async key => (await (await to.api("/rest/v1/builds?select=id", key)).json()).map(b => b.id);
 const [asAnyone, asBo] = await Promise.all([visible(), visible(tokens[1])]);
