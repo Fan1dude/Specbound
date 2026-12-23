@@ -24,6 +24,18 @@
 
 begin;
 
+-- 0055 only accepts images their owner has uploaded, so upload each one.
+create function pg_temp.upload_first() returns trigger language plpgsql security definer as $upload$
+begin
+    insert into storage.objects (bucket_id, name, owner_id)
+    select 'project-images', new.storage_path, d.user_id from public.project_drafts d where d.id = new.draft_id
+    on conflict do nothing;
+    return new;
+end;
+$upload$;
+create trigger a_upload_first before insert on public.project_media
+    for each row execute function pg_temp.upload_first();
+
 -- ---------------------------------------------------------------------
 -- Fixture: two owners (u1 publishes/deletes, u2 is the non-owner probe),
 -- one third account (u3) as a commenter/liker/saver/notification actor

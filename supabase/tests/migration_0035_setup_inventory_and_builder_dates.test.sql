@@ -26,6 +26,18 @@
 
 begin;
 
+-- 0055 only accepts images their owner has uploaded, so upload each one.
+create function pg_temp.upload_first() returns trigger language plpgsql security definer as $upload$
+begin
+    insert into storage.objects (bucket_id, name, owner_id)
+    select 'project-images', new.storage_path, d.user_id from public.project_drafts d where d.id = new.draft_id
+    on conflict do nothing;
+    return new;
+end;
+$upload$;
+create trigger a_upload_first before insert on public.project_media
+    for each row execute function pg_temp.upload_first();
+
 insert into auth.users (id, email, raw_user_meta_data) values
     ('00000000-0000-0000-0000-000000000601', 'm0035-owner@example.invalid', '{"username": "m0035_owner_test"}'::jsonb),
     ('00000000-0000-0000-0000-000000000602', 'm0035-other@example.invalid', '{"username": "m0035_other_test"}'::jsonb)
