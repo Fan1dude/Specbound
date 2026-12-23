@@ -27,7 +27,7 @@ Work goes on around these; none of them happens without a clear yes.
 
 **Status:** open, building, in review (pull request open), done (merged and live), waiting (for an approval above), dropped.
 
-**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58. `supabase/migrations.md` says for each migration whether it or its website comes first.
+**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58. `supabase/migrations.md` says for each migration whether it or its website comes first.
 
 ### A. Before sign-up can open to everybody
 
@@ -60,7 +60,7 @@ Create Project → Add Build Logs → Track Progress → Finish or Archive → R
 | | What | From | Done when | Status |
 |---|---|---|---|---|
 | C1 | Errors in the browser are recorded | `OPERATIONS.md` §7, §13.4 | As designed there: no texts, names or tokens; limited per person; old entries go | in review (#67) |
-| C2 | The live database equals the migrations | `ROADMAP.md` backlog | Compared read-only, every difference explained | building |
+| C2 | The live database equals the migrations | `ROADMAP.md` backlog | Compared read-only, every difference explained | in review (#73). Compared on 2026-12-23: the rules about who may do what are the same; `0067` corrects the column types of the oldest tables |
 | C3 | A private way to report a weakness | `SECURITY_AUDIT.md` §6 | `SECURITY.md` names the approved address | in review (#62) |
 | C4 | Remaining gaps of the access test | Review of #58 | The five cases are noticed | in review (#69) |
 | C5 | Limits for `product-metadata`; an alarm for size | `SECURITY_AUDIT.md` §6 | Counted in the database; the check runs without a new service | in review (#68) |
