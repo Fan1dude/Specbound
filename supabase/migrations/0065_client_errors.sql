@@ -9,7 +9,8 @@
 -- 2. Everybody can report, so the function sets the limits: how long a report
 --    is, how many new ones there are in a day, and how long they stay. What the
 --    website sends is plain ASCII. Anything else becomes a "?", so that every
---    character is one byte and the table stays under about 25 MB.
+--    character is one byte and the table stays under about 50 MB, counting
+--    the room that Postgres keeps after changing a row.
 --
 -- Rollback: 0065_client_errors_rollback.sql.
 
