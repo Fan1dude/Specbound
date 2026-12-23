@@ -6,7 +6,7 @@ What protects Specbound, how each protection is tested, what is still to do, and
 
 **This repository is public.** If something is still open on the live site, it does not belong in here: tell the owner privately, fix it, and only then write down what holds now.
 
-**Keeping it up to date:** a new table or function, or a changed access rule, makes the test behind §4 fail until both are updated. That test does not see which single columns may change, nor what triggers refuse; the tests of `0055`, `0056`, `0059` and `0060` do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
+**Keeping it up to date:** a new table or function makes the test behind §4 fail until both are updated, and so does an access rule that changes what its six people can do. That test does not see which single columns may change, nor what triggers refuse; the tests of `0054`, `0055`, `0056`, `0059` and `0060`, among others, do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
 
 ---
 
@@ -135,7 +135,7 @@ Most important first. The second column says what holds once the pull request is
 | 4 | Backups are encrypted, signed, copied to a second place, and each one is tested by restoring it | `tools/backup/` | `unit.test.js`; `rehearsal.mjs`, by hand | A08 | #51 |
 | 5 | A deleted account leaves no traces in other people's counts and lists | `0057_account_deletion_gaps.sql` | `migration_0057_account_deletion_gaps.test.sql` | A01, A04 | #49 |
 | 6 | Somebody is told when an account deletion gets stuck | `account-deletion-alert` | `index.test.ts`, `account_deletion_alerts.integration.mjs` | A09 | #47 |
-| 7 | Every table, kind of file and function is tried as every kind of person, and a new one cannot be forgotten | `access_matrix.test.sql` | itself: each of 80 changed rules and functions made it fail | A01 | this one |
+| 7 | Every table, kind of file and function is tried as every kind of person, and a new one cannot be forgotten | `access_matrix.test.sql` | itself: each of 90 changed rules and functions made it fail | A01 | this one |
 | 8 | The tests for the database and the server functions run on every pull request | `run-database-tests.js` | | A01, A08 | #52 |
 | 9 | CI runs only code whose version is fixed, with no secrets and read-only rights | `ci.yml`, `check-workflows.js` | itself: 67 unsafe variants were refused | A03 | #57 |
 | 10 | Keys can be replaced one at a time, without an outage | `_shared/apiKeys.ts`, `docs/API_KEYS.md` | `apiKeys.test.ts` | A02 | #48 |

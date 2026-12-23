@@ -8,10 +8,10 @@
 -- every function. The stranger follows the owner, which must open nothing.
 --
 -- Which columns of a row may change, and what triggers refuse, is not in here:
--- see the tests of 0055, 0056, 0059 and 0060.
+-- see the tests of 0054, 0055, 0056, 0059 and 0060, among others.
 --
 -- A new table, view, bucket or function fails until it has a line here. So does
--- a rule that opens more, or less, than this.
+-- a rule that opens more, or less, than this, for the people and rows below.
 --
 -- Local disposable stack only. Synthetic data, rolled back. Fail-closed:
 -- every failed assertion raises.
@@ -54,6 +54,7 @@ insert into tables values
     ('project_media: public build',      'select pg_temp.publish()',             '',     'n',    'rawd', 'n',    'n',    'n'),
     ('saved_setup_categories',           null,                                   '',     'n',    'rawd', 'n',    'n',    'n'),
     ('builds: private',                  null,                                   '',     '',     'r',    '',     '',     ''),
+    ('builds: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('builds: public',                   'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('build_revisions: private',         null,                                   '',     '',     'r',    '',     '',     ''),
     ('build_revisions: public',          'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
@@ -62,9 +63,12 @@ insert into tables values
     ('comments: private build',          null,                                   '',     '',     'r',    '',     '',     ''),
     ('comments: public build',           'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('comments: deleted',                'select pg_temp.publish(); update public.comments set deleted_at = now()', '', '', '', '', '', ''),
+    ('comments: somebody else''s, deleted', 'select pg_temp.publish(); update public.comments set user_id = #09, deleted_at = now()', '', '', '', '', '', ''),
     ('likes',                            null,                                   '',     '',     'r',    '',     '',     ''),
+    ('likes: public build',              'select pg_temp.publish()',             '',     '',     'r',    '',     '',     ''),
     ('likes: somebody else''s',           'select pg_temp.publish(); update public.likes set user_id = #09', '', '', '', '', '', ''),
     ('saved_builds',                     null,                                   '',     '',     'r',    '',     '',     ''),
+    ('saved_builds: public build',       'select pg_temp.publish()',             '',     '',     'r',    '',     '',     ''),
     ('saved_builds: somebody else''s',    'select pg_temp.publish(); update public.saved_builds set user_id = #09', '', '', '', '', '', ''),
     ('notifications',                    null,                                   '',     '',     'r',    '',     '',     ''),
 
@@ -82,6 +86,7 @@ insert into tables values
     ('component_submissions: decided',   'update public.component_submissions set status = ''rejected'', moderator_id = #05, reviewed_at = now()', '', '', 'r', '', '', 'r'),
 
     ('storage.buckets',                  null,                                   '',     '',     '',     '',     '',     ''),
+    ('storage.objects: in a new folder',  'select pg_temp.keep_files(''avatars/%''); update storage.objects set name = replace(name, ''avatars'', ''new'')', '', '', '', '', '', ''),
     ('storage.objects: profile picture', 'select pg_temp.keep_files(''avatars/%'')',    'r', 'rn', 'raw', 'rn', 'rn',   'rn'),
     ('storage.objects: draft picture',   'select pg_temp.keep_files(''%/draft.jpg'')',  '',  'n', 'rawd', 'n',  'n',    'n'),
     ('storage.objects: private build',   'select pg_temp.keep_files(''%/version.jpg'')', '', 'n', 'raw',  'n',  'n',    'n'),
@@ -167,6 +172,8 @@ insert into calls values
         'exists (select 1 from public.profile_roles where user_id = #02)', '', '', '', '', 'yes', ''),
     ('grant_profile_role: to oneself', null, 'select public.grant_profile_role(auth.uid(), ''project_mentor'')',
         'exists (select 1 from public.profile_roles where role = ''project_mentor'')', '', '', '', '', '', ''),
+    ('grant_profile_role: moderator, to oneself', 'delete from public.profile_roles where role = ''moderator''', 'select public.grant_profile_role(auth.uid(), ''moderator'')',
+        'exists (select 1 from public.profile_roles where role = ''moderator'')', '', '', '', '', '', ''),
     ('revoke_profile_role: community', null, 'select public.revoke_profile_role(#01, ''community_builder'')',
         'not exists (select 1 from public.profile_roles where user_id = #01)', '', '', '', 'yes', 'yes', ''),
     ('revoke_profile_role: moderator', null, 'select public.revoke_profile_role(#03, ''moderator'')',
@@ -201,12 +208,12 @@ begin
     end loop;
 end;
 $$;
-insert into public.profile_roles (user_id, role) values (pg_temp.uid(1), 'community_builder'), (pg_temp.uid(3), 'moderator'), (pg_temp.uid(4), 'staff');
-insert into public.catalog_moderators (user_id) values (pg_temp.uid(5));
+insert into public.profile_roles (user_id, role, granted_by) values (pg_temp.uid(1), 'community_builder', pg_temp.uid(1)), (pg_temp.uid(3), 'moderator', null), (pg_temp.uid(4), 'staff', null);
+insert into public.catalog_moderators (user_id, granted_by) values (pg_temp.uid(5), pg_temp.uid(1));
 insert into public.account_deletion_challenges (user_id, token, expires_at) values (pg_temp.uid(1), pg_temp.uid(32), now() + interval '1 hour');
 insert into public.account_deletion_jobs (former_user_id) values (pg_temp.uid(1));
 insert into public.beta_invites (code, created_by) values ('access', pg_temp.uid(1));
-insert into public.legal_holds (user_id) values (pg_temp.uid(1));
+insert into public.legal_holds (user_id, placed_by) values (pg_temp.uid(1), pg_temp.uid(1));
 insert into public.write_counts (user_id, kind, since, writes) values (pg_temp.uid(1), 'comments', now(), 1);
 insert into public.profiles (id, username, featured_build_id) values (pg_temp.uid(1), 'access_owner', pg_temp.uid(10));
 insert into public.follows (follower_id, following_id) values (pg_temp.uid(1), pg_temp.uid(2)), (pg_temp.uid(2), pg_temp.uid(1));
@@ -255,6 +262,7 @@ declare
     v_columns text;
     v_row jsonb;
     v_mine jsonb;
+    v_signed jsonb;
     v_given jsonb;
     v_change text;
     v_changes text[];
@@ -268,9 +276,11 @@ begin
     select string_agg(quote_ident(attname), ', ') into v_columns
         from pg_attribute where attrelid = p_table::regclass and attnum > 0 and not attisdropped and attgenerated = '';
 
-    -- The same row as if it were this person's, in a draft of their own, and as if
-    -- it were somebody else's (9).
+    -- The same row as if it were this person's, in a draft of their own; as if they
+    -- had only signed it (granted_by and the like); and as if it were somebody
+    -- else's (9).
     v_mine := replace(replace(v_row::text, pg_temp.uid(1)::text, pg_temp.uid(p_user)::text), pg_temp.uid(12)::text, pg_temp.uid(20 + p_user)::text)::jsonb;
+    select v_row || coalesce(jsonb_object_agg(key, v_mine -> key), '{}') into v_signed from jsonb_each(v_row) where key like '%\_by';
     v_given := replace(replace(v_row::text, pg_temp.uid(1)::text, pg_temp.uid(9)::text), pg_temp.uid(12)::text, pg_temp.uid(29)::text)::jsonb;
     if p_table in ('public.project_media', 'storage.objects') then
         insert into public.project_drafts (id, user_id, title, category)
@@ -308,7 +318,8 @@ begin
         when unique_violation then v_can := v_can || 'a';
     end;
 
-    if v_can not like '%a%' then
+    foreach v_mine in array array[v_mine, v_signed] loop
+        exit when v_can ~ '[an]';
         begin
             execute format('insert into %1$s (%2$s) select %2$s from jsonb_populate_record(null::%1$s, %3$L)', p_table, v_columns, v_mine);
             raise unique_violation;
@@ -316,7 +327,7 @@ begin
             when insufficient_privilege then null;
             when unique_violation then v_can := v_can || 'n';
         end;
-    end if;
+    end loop;
 
     foreach v_change in array v_changes loop
         begin
