@@ -58,6 +58,18 @@ The stack uses the Postgres version that comes with the Supabase CLI version nam
 
 None of these jobs gets a secret, and their access token can only read this repository.
 
+### What CI downloads
+
+A job runs only code whose exact version is fixed in this repository, so that a stolen package or action cannot get in by itself:
+
+- GitHub's two actions by their commit, because a tag such as `v7` can be moved to other code.
+- npm packages with the checksums in `tools/ci/package-lock.json`. Their install scripts do not run.
+- Deno and the Supabase CLI by their exact version.
+
+**`tools/ci/check-workflows.js`** refuses anything else in `.github/workflows`. It also refuses secrets, more rights than reading this repository, and text that a stranger can choose, such as the title of a pull request.
+
+Once a month, Dependabot (`.github/dependabot.yml`) opens pull requests for the actions and the npm packages, with versions that have been out for a week or more. It merges nothing. It does not see the versions of Deno, the Supabase CLI and Node in `ci.yml`: change those by hand. Node 24 is supported until April 2028.
+
 ---
 
 ## 3. Running the same checks locally
@@ -69,8 +81,8 @@ node tools/ci/check-references.js
 
 ```bash
 cd tools/ci
-npm install
-npx playwright install --with-deps chromium
+npm ci --ignore-scripts
+npx --no playwright install --with-deps chromium
 cd ../..
 node tools/ci/run-tests.js
 ```

@@ -105,8 +105,8 @@ node tools/ci/check-references.js
 
 ```bash
 cd tools/ci
-npm install
-npx playwright install --with-deps chromium
+npm ci --ignore-scripts
+npx --no playwright install --with-deps chromium
 cd ../..
 node tools/ci/run-tests.js
 ```
