@@ -18,6 +18,7 @@ import { setupEditorTabs } from "./editorTabs.js";
 import { setEditorStatus } from "./editorStatus.js";
 import { maybeShowRecoveryBanner } from "./draftRecoveryBanner.js";
 import { confirmDialog } from "../../utils/modal.js";
+import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 import { showFirstPublishDialog } from "../../components/FirstPublishDialog.js";
 import { requireGuidelinesAcceptance } from "../../components/GuidelinesGate.js";
 
@@ -45,7 +46,12 @@ async function initEditor(id) {
         draft = await getDraft(id);
     } catch (error) {
         console.error("Draft load error:", error);
-        showToast("Could not load this project draft.", "error");
+        // Not just a toast: the form underneath would still accept typing,
+        // with no draft to save it to.
+        renderUnavailablePage({
+            title: "Project unavailable",
+            description: "This project could not be loaded. Nothing in it has been changed. Check your connection and try again."
+        });
         return;
     }
 

@@ -22,7 +22,10 @@ async function loadFeaturedBuilds() {
     try {
         const builds = await getNewestBuilds(5);
 
-        if (!builds || builds.length === 0) return;
+        if (!builds || builds.length === 0) {
+            hideSpotlight();
+            return;
+        }
 
         featuredBuilds = await resolveBuildImageUrls(builds);
 
@@ -35,7 +38,14 @@ async function loadFeaturedBuilds() {
         startCarousel();
     } catch (error) {
         console.error("Featured Error:", error.message);
+        hideSpotlight();
     }
+}
+
+// No published build yet, or loading failed: the section has nothing to
+// show, and would otherwise say "Loading..." for good.
+function hideSpotlight() {
+    left.closest(".featured").hidden = true;
 }
 
 function getBuilderName(userId) {
@@ -116,12 +126,18 @@ function normalizeVersion(version) {
         : `v${value}`;
 }
 
+// Both do nothing until the builds are there: with none, `% length` is NaN,
+// and the carousel would never recover from that.
 function nextBuild() {
+    if (!featuredBuilds.length) return;
+
     currentIndex = (currentIndex + 1) % featuredBuilds.length;
     showBuild(currentIndex);
 }
 
 function previousBuild() {
+    if (!featuredBuilds.length) return;
+
     currentIndex = (currentIndex - 1 + featuredBuilds.length) % featuredBuilds.length;
     showBuild(currentIndex);
 }

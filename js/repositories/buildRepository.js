@@ -13,12 +13,14 @@ export async function getBuildById(id) {
     return data;
 }
 
+// null for a slug no readable build has: never published, deleted, or
+// unpublished by someone else.
 export async function getBuildBySlug(slug) {
     const { data, error } = await supabase
         .from("builds")
         .select("*")
         .eq("slug", slug)
-        .single();
+        .maybeSingle();
 
     if (error) throw error;
 
