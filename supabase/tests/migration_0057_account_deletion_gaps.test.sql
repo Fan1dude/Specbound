@@ -144,6 +144,26 @@ select pg_temp.ok('other people''s and signed-out views stay',
 select pg_temp.ok('and the public count does not drop',
     (select views from public.builds where id = pg_temp.uid(12)) = 3);
 
+-- Only the moderator may be missing from a review.
+create function pg_temp.accepts(p_status text, p_component uuid, p_moderator uuid, p_reviewed_at timestamptz)
+returns boolean language plpgsql as $$
+begin
+    insert into public.component_submissions
+        (technology_id, field_key, submitted_name, submitted_by, status, resolved_component_id, moderator_id, reviewed_at)
+        values ('m0057', 'm0057', 'x', pg_temp.uid(2), p_status, p_component, p_moderator, p_reviewed_at);
+    return true;
+exception when check_violation then
+    return false;
+end;
+$$;
+select pg_temp.ok('a review without a moderator is accepted',
+    pg_temp.accepts('approved', pg_temp.uid(21), null, now()) and pg_temp.accepts('rejected', null, null, now()));
+select pg_temp.ok('an approval names its component', not pg_temp.accepts('approved', null, pg_temp.uid(2), now()));
+select pg_temp.ok('a rejection does not', not pg_temp.accepts('rejected', pg_temp.uid(21), pg_temp.uid(2), now()));
+select pg_temp.ok('both have a date',
+    not pg_temp.accepts('approved', pg_temp.uid(21), pg_temp.uid(2), null) and not pg_temp.accepts('rejected', null, pg_temp.uid(2), null));
+select pg_temp.ok('an open submission has no review', not pg_temp.accepts('pending', null, pg_temp.uid(2), null));
+
 -- Slices
 select pg_temp.ok('a long history is not cleared in one go', not public.clear_account_engagement(pg_temp.uid(3), 3));
 select pg_temp.ok('but in slices', (select count(*) from public.build_view_cooldowns where viewer_key = 'user:' || pg_temp.uid(3)) = 1);
