@@ -55,6 +55,11 @@
     }
 }
 
+/* Until the projects are there, only the place of the first card is shown. */
+.workshop-page.is-loading > :not(.workshop-hero, .workshop-continue) {
+    display: none;
+}
+
 .workshop-continue {
     margin-bottom: var(--space-6);
 }
@@ -99,6 +104,10 @@
     flex-direction: column;
     justify-content: space-between;
     gap: var(--space-2);
+}
+
+.draft-card-body .badge {
+    color: var(--text);
 }
 
 .draft-card-body h3 {

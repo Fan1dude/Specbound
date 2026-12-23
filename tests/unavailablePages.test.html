@@ -143,7 +143,7 @@
                 );
                 test("missing build: exactly one heading, an h1", headings(main) === "H1", headings(main));
                 test("missing build: the link leads to a page that exists", Boolean(target) && (await fetch(target)).ok, String(target));
-                test("missing build: nothing else is requested, and no view is recorded", globalThis.__calls.length === 0, globalThis.__calls.join());
+                test("missing build: only who is looking is asked too, and no view is recorded", globalThis.__calls.join() === "getCurrentUser", globalThis.__calls.join());
             }
 
             // --- The request for the build fails ---

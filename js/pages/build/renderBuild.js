@@ -33,9 +33,11 @@ export async function renderBuild(build, latestRevision = null, { editDraftId = 
 
     renderHero(build, username, updatedDate);
     renderCreator(build, username);
-    await renderCoverImage(build);
     renderOverview(build, formatStatus(build.status), version, progress, updatedDate);
     renderActions(editDraftId);
+    // Last: the address of the picture takes a request, and nothing else should
+    // wait for it.
+    await renderCoverImage(build);
 }
 
 // Renders build.html from a specific historical build_revisions row

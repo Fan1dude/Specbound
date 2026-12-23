@@ -112,7 +112,7 @@ export async function renderFeedbackPage() {
             openList.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon">${icon("check", 32)}</div>
-                    <h3>No open feedback</h3>
+                    <h2>No open feedback</h2>
                     <p>${openFeedback.length ? "No submissions match this category filter." : "New submissions will appear here as builders send them."}</p>
                 </div>
             `;
@@ -134,7 +134,7 @@ export async function renderFeedbackPage() {
             historyList.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon">${icon("document", 32)}</div>
-                    <h3>No feedback history yet</h3>
+                    <h2>No feedback history yet</h2>
                     <p>${historyFeedback.length ? "No submissions match these filters." : "Feedback you or another reviewer act on will appear here."}</p>
                 </div>
             `;

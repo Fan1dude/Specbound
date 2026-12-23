@@ -1,5 +1,11 @@
 /* ---------- Global Page Layout ---------- */
 
+/* The footer starts below the first screen. Without this it is in view while a
+   page is still loading, and jumps down when the content arrives. */
+main {
+    min-height: calc(100vh - 79px);
+}
+
 .page {
     width: min(1400px, 92%);
     margin: 0 auto;

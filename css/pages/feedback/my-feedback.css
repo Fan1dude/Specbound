@@ -148,3 +148,7 @@
         grid-template-columns: 1fr;
     }
 }
+
+.my-feedback-category-badge {
+    color: var(--text);
+}

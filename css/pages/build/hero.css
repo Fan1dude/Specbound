@@ -64,9 +64,36 @@
     font-size: .85rem;
 }
 
+.blueprint-hero-topline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+/* Until the project is there, only an empty cover is shown. Everything then
+   appears at once, in its place. */
+.build-loading {
+    position: relative;
+    padding: 28px;
+}
+
+.build-page.is-loading > :not(.blueprint-hero),
+.build-page.is-loading .blueprint-hero-content,
+.build-page:not(.is-loading) .build-loading {
+    display: none;
+}
+
 @media (max-width: 900px) {
     .blueprint-cover {
         min-height: 520px;
+    }
+
+    /* Here the text covers most of the picture, so all of it needs a dark
+       ground, also on a bright photo. */
+    .blueprint-overlay {
+        background:
+            linear-gradient(to top, rgba(8,9,11,.98), rgba(8,9,11,.8) 55%, rgba(8,9,11,.6));
     }
 
     .blueprint-hero-content {
