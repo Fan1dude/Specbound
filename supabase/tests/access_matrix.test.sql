@@ -1,9 +1,14 @@
 -- Who can do what: every table, every kind of file and every function, for
 -- every kind of person. docs/SECURITY_AUDIT.md §4 says the same in words.
 --
--- Every row in this test belongs to one person, the owner. The others try the
--- same with it: read it (r), add one like it (a), change it or make it their
--- own (w), and delete it (d). After that, all of them call every function.
+-- Every row in this test belongs to one person, the owner, unless its line says
+-- otherwise. The others try the same with it: read it (r), add one like it (a)
+-- or at least one in their own name (n), change it or make it their own (w),
+-- give it to somebody else (g), and delete it (d). After that, all of them call
+-- every function. The stranger follows the owner, which must open nothing.
+--
+-- Which columns of a row may change, and what triggers refuse, is not in here:
+-- see the tests of 0055, 0056, 0059 and 0060.
 --
 -- A new table, view, bucket or function fails until it has a line here. So does
 -- a rule that opens more, or less, than this.
@@ -43,11 +48,11 @@ insert into tables values
     ('social_connections: hidden',       null,                                   '',     '',     'rwd',  '',     '',     ''),
     ('social_connections: shown',        'update public.social_connections set is_public = true', 'r', 'r', 'rwd', 'r', 'r', 'r'),
 
-    ('project_drafts',                   null,                                   '',     '',     'rawd', '',     '',     ''),
-    ('project_drafts: public build',     'select pg_temp.publish()',             '',     '',     'rawd', '',     '',     ''),
-    ('project_media',                    null,                                   '',     '',     'rawd', '',     '',     ''),
-    ('project_media: public build',      'select pg_temp.publish()',             '',     '',     'rawd', '',     '',     ''),
-    ('saved_setup_categories',           null,                                   '',     '',     'rawd', '',     '',     ''),
+    ('project_drafts',                   null,                                   '',     'n',    'rawd', 'n',    'n',    'n'),
+    ('project_drafts: public build',     'select pg_temp.publish()',             '',     'n',    'rawd', 'n',    'n',    'n'),
+    ('project_media',                    null,                                   '',     'n',    'rawd', 'n',    'n',    'n'),
+    ('project_media: public build',      'select pg_temp.publish()',             '',     'n',    'rawd', 'n',    'n',    'n'),
+    ('saved_setup_categories',           null,                                   '',     'n',    'rawd', 'n',    'n',    'n'),
     ('builds: private',                  null,                                   '',     '',     'r',    '',     '',     ''),
     ('builds: public',                   'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('build_revisions: private',         null,                                   '',     '',     'r',    '',     '',     ''),
@@ -58,7 +63,9 @@ insert into tables values
     ('comments: public build',           'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('comments: deleted',                'select pg_temp.publish(); update public.comments set deleted_at = now()', '', '', '', '', '', ''),
     ('likes',                            null,                                   '',     '',     'r',    '',     '',     ''),
+    ('likes: somebody else''s',           'select pg_temp.publish(); update public.likes set user_id = #09', '', '', '', '', '', ''),
     ('saved_builds',                     null,                                   '',     '',     'r',    '',     '',     ''),
+    ('saved_builds: somebody else''s',    'select pg_temp.publish(); update public.saved_builds set user_id = #09', '', '', '', '', '', ''),
     ('notifications',                    null,                                   '',     '',     'r',    '',     '',     ''),
 
     ('content_reports',                  null,                                   '',     '',     'r',    'r',    'r',    ''),
@@ -71,14 +78,14 @@ insert into tables values
     ('component_retail_variants',        null,                                   'r',    'r',    'r',    'r',    'r',    'r'),
     ('component_retailer_links',         null,                                   'r',    'r',    'r',    'r',    'r',    'r'),
     ('retailers',                        null,                                   'r',    'r',    'r',    'r',    'r',    'r'),
-    ('component_submissions: pending',   null,                                   '',     '',     'rad',  '',     '',     'r'),
+    ('component_submissions: pending',   null,                                   '',     'n',    'rad',  'n',    'n',    'rn'),
     ('component_submissions: decided',   'update public.component_submissions set status = ''rejected'', moderator_id = #05, reviewed_at = now()', '', '', 'r', '', '', 'r'),
 
     ('storage.buckets',                  null,                                   '',     '',     '',     '',     '',     ''),
-    ('storage.objects: profile picture', 'select pg_temp.keep_files(''avatars/%'')',    'r', 'r', 'raw',  'r',  'r',    'r'),
-    ('storage.objects: draft picture',   'select pg_temp.keep_files(''%/draft.jpg'')',  '',  '',  'rawd', '',   '',     ''),
-    ('storage.objects: private build',   'select pg_temp.keep_files(''%/version.jpg'')', '', '',  'raw',  '',   '',     ''),
-    ('storage.objects: public build',    'select pg_temp.keep_files(''%/version.jpg''); select pg_temp.publish()', 'r', 'r', 'raw', 'r', 'r', 'r');
+    ('storage.objects: profile picture', 'select pg_temp.keep_files(''avatars/%'')',    'r', 'rn', 'raw', 'rn', 'rn',   'rn'),
+    ('storage.objects: draft picture',   'select pg_temp.keep_files(''%/draft.jpg'')',  '',  'n', 'rawd', 'n',  'n',    'n'),
+    ('storage.objects: private build',   'select pg_temp.keep_files(''%/version.jpg'')', '', 'n', 'raw',  'n',  'n',    'n'),
+    ('storage.objects: public build',    'select pg_temp.keep_files(''%/version.jpg''); select pg_temp.publish()', 'r', 'rn', 'raw', 'rn', 'rn', 'rn');
 
 create temp table calls (what text, prepare text, call text, effect text, visitor text, stranger text, owner text, moderator text, staff text, curator text);
 insert into calls values
@@ -116,10 +123,10 @@ insert into calls values
         'exists (select 1 from public.saved_builds)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('set_build_saved: take back the owner''s', null, 'select public.set_build_saved(#10, false)',
         'not exists (select 1 from public.saved_builds)', '', '', 'yes', '', '', ''),
-    ('set_follow', null, 'select public.set_follow(#01, true)',
+    ('set_follow', 'delete from public.follows', 'select public.set_follow(#01, true)',
         'exists (select 1 from public.follows where following_id = #01)', '', 'yes', '', 'yes', 'yes', 'yes'),
     ('set_follow: take back the owner''s', 'insert into public.profiles (id, username) values (#02, ''access_stranger'')', 'select public.set_follow(#02, false)',
-        'not exists (select 1 from public.follows)', '', '', 'yes', '', '', ''),
+        'not exists (select 1 from public.follows where follower_id = #01)', '', '', 'yes', '', '', ''),
     ('mark_notification_read', null, 'select public.mark_notification_read(#18)',
         '(select read_at is not null from public.notifications)', '', '', 'yes', '', '', ''),
     ('mark_all_notifications_read', null, 'select public.mark_all_notifications_read()',
@@ -127,7 +134,8 @@ insert into calls values
 
     ('get_activity_feed: private build', null, 'select public.get_activity_feed(''explore'')', null, '', '', '', '', '', ''),
     ('get_activity_feed: public build', 'select pg_temp.publish()', 'select public.get_activity_feed(''explore'')', null, 'yes', 'yes', 'yes', 'yes', 'yes', 'yes'),
-    ('get_activity_feed: followed by the stranger', 'select pg_temp.publish(); update public.follows set follower_id = #02, following_id = #01',
+    ('get_activity_feed: private build, for a follower', null, 'select public.get_activity_feed(''following'')', null, '', '', '', '', '', ''),
+    ('get_activity_feed: public build, for a follower', 'select pg_temp.publish()',
         'select public.get_activity_feed(''following'')', null, '', 'yes', '', '', '', ''),
     ('record_build_view: private build', null, 'select public.record_build_view(#10, #33)',
         '(select views = 1 from public.builds)', '', '', '', '', '', ''),
@@ -155,12 +163,16 @@ insert into calls values
         'exists (select 1 from public.profile_roles where user_id = #02)', '', '', '', 'yes', 'yes', ''),
     ('grant_profile_role: moderator', null, 'select public.grant_profile_role(#02, ''moderator'')',
         'exists (select 1 from public.profile_roles where user_id = #02)', '', '', '', '', 'yes', ''),
+    ('grant_profile_role: staff', null, 'select public.grant_profile_role(#02, ''staff'')',
+        'exists (select 1 from public.profile_roles where user_id = #02)', '', '', '', '', 'yes', ''),
     ('grant_profile_role: to oneself', null, 'select public.grant_profile_role(auth.uid(), ''project_mentor'')',
         'exists (select 1 from public.profile_roles where role = ''project_mentor'')', '', '', '', '', '', ''),
     ('revoke_profile_role: community', null, 'select public.revoke_profile_role(#01, ''community_builder'')',
         'not exists (select 1 from public.profile_roles where user_id = #01)', '', '', '', 'yes', 'yes', ''),
     ('revoke_profile_role: moderator', null, 'select public.revoke_profile_role(#03, ''moderator'')',
         'not exists (select 1 from public.profile_roles where user_id = #03)', '', '', '', '', 'yes', ''),
+    ('revoke_profile_role: staff', 'insert into public.profile_roles (user_id, role) values (#09, ''staff'')', 'select public.revoke_profile_role(#09, ''staff'')',
+        'not exists (select 1 from public.profile_roles where user_id = #09)', '', '', '', '', 'yes', ''),
     ('place_legal_hold', null, 'select public.place_legal_hold(#02, ''x'')',
         'exists (select 1 from public.legal_holds where user_id = #02)', '', '', '', '', 'yes', ''),
     ('release_legal_hold', null, 'select public.release_legal_hold(#01)',
@@ -176,7 +188,7 @@ insert into calls values
         'exists (select 1 from public.account_deletion_jobs)', '', '', 'yes', '', '', '');
 
 -- One row of the owner (1) in every table, and nothing else. 2 is a stranger, 3 a
--- moderator, 4 staff, 5 a catalog moderator. The build is private, but in all else
+-- moderator, 4 staff, 5 a catalog moderator, 9 somebody else. The build is private, but in all else
 -- as open as it can be: it is featured, and the draft belongs to it.
 insert into auth.users (id, email) select pg_temp.uid(n), 'access-' || n || '@example.test' from generate_series(1, 5) as n;
 set local session_replication_role = replica;
@@ -197,7 +209,7 @@ insert into public.beta_invites (code, created_by) values ('access', pg_temp.uid
 insert into public.legal_holds (user_id) values (pg_temp.uid(1));
 insert into public.write_counts (user_id, kind, since, writes) values (pg_temp.uid(1), 'comments', now(), 1);
 insert into public.profiles (id, username, featured_build_id) values (pg_temp.uid(1), 'access_owner', pg_temp.uid(10));
-insert into public.follows (follower_id, following_id) values (pg_temp.uid(1), pg_temp.uid(2));
+insert into public.follows (follower_id, following_id) values (pg_temp.uid(1), pg_temp.uid(2)), (pg_temp.uid(2), pg_temp.uid(1));
 insert into public.social_connections (user_id, provider, provider_user_id, provider_username, is_public) values (pg_temp.uid(1), 'discord', '1', 'x', false);
 insert into public.builds (id, user_id, title, slug, category, visibility, featured, status, progress) values (pg_temp.uid(10), pg_temp.uid(1), 'x', 'access', 'workstation', 'private', true, 'completed', 100);
 insert into public.build_revisions (id, build_id, user_id, title, update_type, snapshot_title, snapshot_description, category) values (pg_temp.uid(11), pg_temp.uid(10), pg_temp.uid(1), 'x', 'update', 'Older', '', 'workstation');
@@ -243,8 +255,10 @@ declare
     v_columns text;
     v_row jsonb;
     v_mine jsonb;
+    v_given jsonb;
     v_change text;
     v_changes text[];
+    v_gift text;
     v_rows bigint;
 begin
     if p_prepare is not null then
@@ -254,10 +268,15 @@ begin
     select string_agg(quote_ident(attname), ', ') into v_columns
         from pg_attribute where attrelid = p_table::regclass and attnum > 0 and not attisdropped and attgenerated = '';
 
-    -- The same row as if it were this person's, in a draft of their own.
+    -- The same row as if it were this person's, in a draft of their own, and as if
+    -- it were somebody else's (9).
     v_mine := replace(replace(v_row::text, pg_temp.uid(1)::text, pg_temp.uid(p_user)::text), pg_temp.uid(12)::text, pg_temp.uid(20 + p_user)::text)::jsonb;
+    v_given := replace(replace(v_row::text, pg_temp.uid(1)::text, pg_temp.uid(9)::text), pg_temp.uid(12)::text, pg_temp.uid(29)::text)::jsonb;
+    if p_table in ('public.project_media', 'storage.objects') then
+        insert into public.project_drafts (id, user_id, title, category)
+            select pg_temp.uid(20 + n), pg_temp.uid(n), 'x', 'workstation' from unnest(array[p_user, 9]) as n;
+    end if;
     if p_table = 'storage.objects' then
-        insert into public.project_drafts (id, user_id, title, category) values (pg_temp.uid(20 + p_user), pg_temp.uid(p_user), 'x', 'workstation');
         -- Storage writes down who uploads.
         v_row := v_row || jsonb_build_object('owner_id', pg_temp.uid(p_user));
     end if;
@@ -269,6 +288,8 @@ begin
         union all
         select string_agg(quote_ident(key), ', '), v_mine from jsonb_each(v_mine) where v_row -> key <> value and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0
     ) as change;
+    select format('(%1$s) = (select %1$s from jsonb_populate_record(null::%2$s, %3$L))', string_agg(quote_ident(key), ', '), p_table, v_given) into v_gift
+        from jsonb_each(v_given) where v_row -> key <> value and key <> 'owner_id' and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0;
 
     perform pg_temp.become(p_user);
 
@@ -287,6 +308,16 @@ begin
         when unique_violation then v_can := v_can || 'a';
     end;
 
+    if v_can not like '%a%' then
+        begin
+            execute format('insert into %1$s (%2$s) select %2$s from jsonb_populate_record(null::%1$s, %3$L)', p_table, v_columns, v_mine);
+            raise unique_violation;
+        exception
+            when insufficient_privilege then null;
+            when unique_violation then v_can := v_can || 'n';
+        end;
+    end if;
+
     foreach v_change in array v_changes loop
         begin
             execute format('update %s set %s', p_table, v_change);
@@ -298,6 +329,15 @@ begin
             exit;
         end if;
     end loop;
+
+    if v_gift is not null then
+        begin
+            execute format('update %s set %s', p_table, v_gift);
+            get diagnostics v_rows = row_count;
+            if v_rows > 0 then v_can := v_can || 'g'; end if;
+        exception when insufficient_privilege then null;
+        end;
+    end if;
 
     begin
         execute 'delete from ' || p_table;

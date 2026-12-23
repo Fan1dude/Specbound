@@ -6,7 +6,7 @@ What protects Specbound, how each protection is tested, what is still to do, and
 
 **This repository is public.** If something is still open on the live site, it does not belong in here: tell the owner privately, fix it, and only then write down what holds now.
 
-**Keeping it up to date:** a new table or function, or a changed access rule, makes the test behind §4 fail until both are updated. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
+**Keeping it up to date:** a new table or function, or a changed access rule, makes the test behind §4 fail until both are updated. That test does not see which single columns may change, nor what triggers refuse; the tests of `0055`, `0056`, `0059` and `0060` do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
 
 ---
 
@@ -84,7 +84,7 @@ Keeping sessions out of reach of any script would need a small server between br
 
 ## 4. Who may do what
 
-The rules as they are meant, for direct access to tables and files. `supabase/tests/access_matrix.test.sql` tries reading, adding, changing and deleting with every line, as a visitor, a stranger, the owner, a moderator, a staff member and a catalog moderator.
+The rules as they are meant, for direct access to tables and files. `supabase/tests/access_matrix.test.sql` tries reading, adding, changing, giving away and deleting with every line, as a visitor, a stranger who follows the owner, the owner, a moderator, a staff member and a catalog moderator.
 
 | What | Who reads it | Who writes it directly |
 |---|---|---|
@@ -117,8 +117,9 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Give and take the roles of moderator and staff, legal holds | Staff. Nobody can give themselves a role |
 | Decide about suggested parts | Catalog moderators |
 | The activity feed, roles shown in profiles, counting a view | Everybody, for public builds |
+| Ask whether somebody is a moderator, staff or a catalog moderator | Everybody signed in |
 
-Moderators cannot read private builds; that is on purpose.
+Moderators cannot read private builds, and nobody sees who liked or saved a build, not even its owner. Both are on purpose.
 
 ---
 
@@ -134,7 +135,7 @@ Most important first. The second column says what holds once the pull request is
 | 4 | Backups are encrypted, signed, copied to a second place, and each one is tested by restoring it | `tools/backup/` | `unit.test.js`; `rehearsal.mjs`, by hand | A08 | #51 |
 | 5 | A deleted account leaves no traces in other people's counts and lists | `0057_account_deletion_gaps.sql` | `migration_0057_account_deletion_gaps.test.sql` | A01, A04 | #49 |
 | 6 | Somebody is told when an account deletion gets stuck | `account-deletion-alert` | `index.test.ts`, `account_deletion_alerts.integration.mjs` | A09 | #47 |
-| 7 | Every table, kind of file and function is tried as every kind of person, and a new one cannot be forgotten | `access_matrix.test.sql` | itself: each of 66 changed rules and functions made it fail | A01 | this one |
+| 7 | Every table, kind of file and function is tried as every kind of person, and a new one cannot be forgotten | `access_matrix.test.sql` | itself: each of 80 changed rules and functions made it fail | A01 | this one |
 | 8 | The tests for the database and the server functions run on every pull request | `run-database-tests.js` | | A01, A08 | #52 |
 | 9 | CI runs only code whose version is fixed, with no secrets and read-only rights | `ci.yml`, `check-workflows.js` | itself: 67 unsafe variants were refused | A03 | #57 |
 | 10 | Keys can be replaced one at a time, without an outage | `_shared/apiKeys.ts`, `docs/API_KEYS.md` | `apiKeys.test.ts` | A02 | #48 |
@@ -157,16 +158,16 @@ Most important first. The second column says what holds once the pull request is
 | Two-step sign-in for GitHub, Supabase, Cloudflare and the mail account behind them, and a second owner in the Supabase organization | These accounts are past every rule in the database, and losing the only one locks everybody out | Owner |
 | Make and test regular backups (#51), and turn on the alerts (#47) | The Free plan has no backups | Owner |
 | Go through the settings in Supabase's dashboard once: at least 8 characters on the server too; the old password or a recent sign-in to change it; email links that expire within an hour; the size and type limits of the picture bucket (`docs/OPERATIONS.md` §14). What the site does not use stays off, such as sign-in without an account and S3 access to Storage | They are not in this repository, so nothing here can check them. Supabase recommends the first three | Owner |
-| Compare the live database with the migrations once, with `supabase db diff --remote --schema public,storage`, which only reads, and look at Supabase's Security Advisor | §4 is proven for local copies. The oldest migration was written afterwards (`docs/DATABASE.md`) | Owner approves, then code |
+| Compare the live database with the migrations once, with `supabase db diff --remote --schema public,storage`, and look at Supabase's Security Advisor | §4 is proven for local copies. The oldest migration was written afterwards (`docs/DATABASE.md`) | Owner approves, then code |
 | Protect `main` on GitHub: only through pull requests, and only when the checks pass | What reaches `main` goes live at once | Owner |
-| An alarm for the size of the database and Storage, and for the traffic | The limits in `0060` stop one person, not a group. Over the Free plan's quotas, Supabase can answer every request with an error until the next month | Code, then owner |
+| An alarm for the size of the database and Storage, and for the traffic | Somebody should hear about it before a quota of the plan is reached | Code, then owner |
 | Make it easier to report a weakness in private: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | Until then, write to support@specboundapp.com, not in a public issue | Owner |
 
 ### Next
 
 | What | Why | Who |
 |---|---|---|
-| Two-step sign-in for moderators and staff, required by a restrictive policy (`aal2`), not only by the page | Their accounts can do the most harm. App-based codes are part of Supabase Auth; the names that people give them need a limit too | Code, then owner |
+| Two-step sign-in for moderators and staff, required by a restrictive policy (`aal2`), not only by the page | Their accounts can do the most harm. App-based codes are part of Supabase Auth | Code, then owner |
 | CAPTCHA (Cloudflare Turnstile) for sign-up, sign-in and password reset | Supabase Auth checks it on the server, so it cannot be skipped | Code, then owner |
 | Know about trouble before people write in: an uptime check, failed background jobs, errors in the browser (`docs/OPERATIONS.md` §7) | The Free plan also pauses a project after a quiet week | Code, then owner |
 | Next step of HTTPS-only (HSTS): one week, then a month, then a year. With it, `base-uri 'none'` | Five minutes was meant as a first try | Owner, then code |
