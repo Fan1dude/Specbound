@@ -67,6 +67,9 @@ if (!process.env.GITHUB_ACTIONS && process.env.ERASE_LOCAL_STACK !== "yes") {
     stop(`This erases the local Supabase stack "${PROJECT}" and everything in it. To go ahead, set ERASE_LOCAL_STACK=yes.`);
 }
 
+// The CLI would take this name instead of the one in config.toml, and erase that stack.
+if (process.env.SUPABASE_PROJECT_ID) stop("Unset SUPABASE_PROJECT_ID first. It names another stack.");
+
 const files = readdirSync(TESTS).filter(name => name.endsWith(".test.sql")).sort();
 const upgrades = files.filter(name => name.includes("_legacy_upgrade"));
 
