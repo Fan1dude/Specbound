@@ -26,9 +26,9 @@ Specbound (specboundapp.com) is run by an individual, not by a company. The adul
 **What comes from using the site:**
 
 - that you viewed a project, and when, so that a second visit within 30 minutes does not count twice. If you are not signed in, we use a random number from your browser. This goes when somebody next opens that project after the 30 minutes;
-- when the site breaks: on which page, the error message and your browser. Not who you are, only whether you were signed in. This goes 30 days after the error last happened, or a little later;
+- when the site breaks: on which page, the error message and your browser. Not who you are, only whether you were signed in. This goes with the first new report after 30 days;
 - your notifications, and whether you read them;
-- how many things you added lately, so that nobody can flood the site.
+- how many things you added and how many products you looked up lately, so that nobody can flood the site.
 
 Please do not put your address, phone number, school or other private details into your profile or a project. We do not need them.
 

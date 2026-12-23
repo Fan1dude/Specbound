@@ -54,4 +54,4 @@ Checked against the code on 2026-12-23.
 | Discord accounts cannot be linked now | `js/core/featureFlags.js` |
 | No advertising, no sale, no other tracking | Specification §3; decision 16 |
 
-**Depends on:** #49 (`0057`), #56 (`0060`), #60 (`0061`, changing Build Logs), #61 (`0062`: age, country and agreements), #64 (`0063`, the archive), #67 (`0065`, error reports), #51 (backups).
+**Depends on:** #49 (`0057`), #56 (`0060`), #60 (`0061`, changing Build Logs), #61 (`0062`: age, country and agreements), #64 (`0063`, the archive), #67 (`0065`, error reports), #68 (`0066`, counting product lookups), #51 (backups).
