@@ -527,7 +527,24 @@ where user_id = '<TARGET_USER_ID>' and released_at is null;
 
 **What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count, public.has_active_legal_hold(former_user_id) as held from public.account_deletion_jobs where state = 'failed';`
 
-**If `held` is true, delete nothing.** Only resume the job (below). It then waits until the hold is released, and the health check stops reporting it. `held` covers the deleted account only. If another account also uses a file, check that one too: `select public.has_active_legal_hold('<other user id>');`. If that is true, leave both the file and the reference to it alone. Check again right before you delete or change anything, in case a hold was placed meanwhile.
+**If `held` is true, delete nothing.** Only resume the job (below). It then waits until the hold is released, and the health check stops reporting it. `held` covers the deleted account only. If other accounts also use a file, check those too:
+
+```sql
+select f.n, f.path, u.used_in, u.id, u.user_id, public.has_active_legal_hold(u.user_id) as held
+from public.account_deletion_jobs j, unnest(j.review_paths) with ordinality as f(path, n), lateral (
+    select 'draft' as used_in, d.id, d.user_id from public.project_media m
+        join public.project_drafts d on d.id = m.draft_id where m.storage_path = f.path
+    union all
+    select 'version of a build', r.build_id, b.user_id from public.revision_media m
+        join public.build_revisions r on r.id = m.revision_id join public.builds b on b.id = r.build_id where m.storage_path = f.path
+    union all
+    select 'cover of a build', b.id, b.user_id from public.builds b
+        where b.image_url = f.path or b.image_url like '%/project-images/' || replace(f.path, ' ', '%20')
+) u
+where j.id = '<job id>' order by f.n;
+```
+
+Where `held` is true, leave both the file and the reference to it alone. The job then stays `failed`, and the health check goes on reporting it, until that hold is released. Check again right before you delete or change anything, in case a hold was placed meanwhile.
 
 - `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference. If a file with no recorded owner turns out not to be theirs, leave it alone and take it off the list, as shown below. If the job lists it again after you resume it, stop and ask the adult owner.
 - `auth_admin_failed`, `auth_user_still_present`, `storage_cleanup_partial`, `attempts_exhausted`: read the function and Auth logs for the cause and fix that.
