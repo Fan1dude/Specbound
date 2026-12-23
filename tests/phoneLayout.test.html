@@ -16,10 +16,11 @@
             const frame = document.body.appendChild(document.createElement("iframe"));
             frame.width = width;
             frame.height = 700;
-            const css = new URL("../css/styles.css", location.href);
+            const styles = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "../css/styles.css" });
+            styles.setAttribute("href", styles.href);
             await new Promise(done => {
                 frame.onload = done;
-                frame.srcdoc = `<!DOCTYPE html><link rel="stylesheet" href="${css}"><body>${html}`;
+                frame.srcdoc = `<!DOCTYPE html>${styles.outerHTML}<body>${html}`;
             });
             return frame.contentDocument;
         }
