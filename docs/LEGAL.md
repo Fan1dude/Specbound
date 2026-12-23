@@ -1,19 +1,16 @@
 # Legal
 
-Status: Drafts written, none approved or published. Updated 2026-12-23.
+Status: Drafts exist, nothing is published. Updated 2026-12-23.
+
+The adult owner decided on 2026-08-29 what the legal pages have to say ([decision packet](milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md)). The drafts, the questions that are still open and the steps to publish them are in [legal-drafts](legal-drafts/README.md).
 
 | Page | State |
 |---|---|
-| Community Guidelines | Published. Builders accept them before they first publish or comment |
-| Terms of Service, Privacy Policy, Affiliate Disclosure | "Coming Soon". The drafts are in `docs/legal-drafts/` (#63) |
-
-**Who decides:** the adult owner. Their decisions are in the [27B decision packet](milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md), and item 20 says that nothing is published without their approval. The README of the drafts lists what they still have to answer, what each statement rests on, and the steps to publish.
-
-**When:** before sign-up opens to everybody (packet, item 9).
+| Community Guidelines | Published, version 2026-08-11 |
+| Privacy Policy, Terms of Service, Affiliate Disclosure | Drafts. The pages say "Coming soon" until the adult owner approves the text |
 
 ---
 
 # Related Documents
 
-- `ROADMAP.md` — Milestone 27B
-- `OPERATIONS.md` — what to do in an incident and with a copyright complaint
+- `ROADMAP.md` — where a Legal milestone would be scheduled once this is ready to scope
