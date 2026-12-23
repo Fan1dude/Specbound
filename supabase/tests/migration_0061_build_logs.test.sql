@@ -53,6 +53,8 @@ insert into public.build_revisions (id, build_id, user_id, title, description, v
     values (pg_temp.uid(11), pg_temp.uid(10), pg_temp.uid(1), 'Initial publish', '', 'v1.0', 'documentation', 'Desk', 'As it was', 'workstation', now() - interval '1 day');
 insert into public.project_drafts (id, user_id, title, description, category, published_build_id)
     values (pg_temp.uid(12), pg_temp.uid(1), 'Desk, second try', repeat('x', 20), 'workstation', pg_temp.uid(10));
+insert into storage.objects (bucket_id, name, owner_id)
+    values ('project-images', 'projects/' || pg_temp.uid(12) || '/a.jpg', pg_temp.uid(1)::text);
 insert into public.project_media (id, draft_id, storage_path)
     values (pg_temp.uid(13), pg_temp.uid(12), 'projects/' || pg_temp.uid(12) || '/a.jpg');
 update public.project_drafts set cover_media_id = pg_temp.uid(13) where id = pg_temp.uid(12);
