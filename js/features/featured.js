@@ -102,13 +102,10 @@ function showBuild(index) {
         progressFill.dataset.progress = String(progress);
         hydrateProgressBars(progressTrack);
     }
-
-    document.getElementById("featuredVersion").textContent =
-        `Current Version ${normalizeVersion(build.version)}`;
 }
 
-// Mirrors BlueprintCard.js's own clampProgress()/normalizeVersion() —
-// small, pure, single-purpose helpers already duplicated per-file
+// Mirrors BlueprintCard.js's own clampProgress() — a
+// small, pure, single-purpose helper already duplicated per-file
 // throughout this codebase (renderBuild.js has its own equivalents too),
 // not extracted here since only the status LABEL mapping was called out
 // for sharing.
@@ -118,15 +115,6 @@ function clampProgress(value) {
     if (!Number.isFinite(number)) return 0;
 
     return Math.min(100, Math.max(0, Math.round(number)));
-}
-
-function normalizeVersion(version) {
-    if (!version) return "v1.0";
-
-    const value = String(version);
-    return value.toLowerCase().startsWith("v")
-        ? value
-        : `v${value}`;
 }
 
 // Both do nothing until the builds are there: with none, `% length` is NaN,

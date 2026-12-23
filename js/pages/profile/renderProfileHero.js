@@ -18,7 +18,7 @@ const LINK_FIELDS = [
 ];
 
 export async function renderProfileHero(profile, discordConnection = null, roles = []) {
-    const username = profile?.username || "Creator";
+    const username = profile?.username || "Builder";
 
     document.getElementById("profileUsername").textContent = username;
 

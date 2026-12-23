@@ -73,7 +73,7 @@ async function initExplore() {
             builds: [],
             pathPrefix: "../",
             layout: "grid",
-            emptyTitle: "Unable to Load Blueprints",
+            emptyTitle: "Could Not Load Projects",
             emptyDescription:
                 "Something went wrong while loading the discovery feed.",
             emptyIcon: "warning"

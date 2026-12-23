@@ -235,7 +235,7 @@ export function setupComponentAutocomplete({
 
             resultsElement.innerHTML = `
                 <div class="component-autocomplete-state">
-                    Submitted "${escapeHtml(submittedQuery)}" for review. Your typed value is still saved on this build either way.
+                    Submitted "${escapeHtml(submittedQuery)}" for review. Your typed value is still saved on this project either way.
                 </div>
             `;
         } catch (error) {

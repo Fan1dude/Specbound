@@ -138,7 +138,7 @@
         test("the real, rendered navbar still has the search input", !!navbar.querySelector(".search-bar"));
         test(
             "the search input keeps its accessible label",
-            navbar.querySelector(".search-bar")?.getAttribute("aria-label") === "Search builds, builders, parts"
+            navbar.querySelector(".search-bar")?.getAttribute("aria-label") === "Search projects, builders, parts"
         );
         test(
             ".navbar-search wraps only the input now — a single child, not input+select",

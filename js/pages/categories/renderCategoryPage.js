@@ -34,7 +34,7 @@ export async function renderCategoryPage(pathPrefix = "../../") {
             builds,
             pathPrefix,
             layout: "grid",
-            emptyTitle: `No ${category.title} Blueprints Yet`,
+            emptyTitle: `No ${category.title} Projects Yet`,
             // Phrased to sidestep the "a" vs "an" agreement problem a
             // template literal can't solve generically — "Arduino" needs
             // "an", every other category title needs "a".
@@ -49,7 +49,7 @@ export async function renderCategoryPage(pathPrefix = "../../") {
             builds: [],
             pathPrefix,
             layout: "grid",
-            emptyTitle: "Unable to Load Blueprints",
+            emptyTitle: "Could Not Load Projects",
             emptyDescription: "Something went wrong while loading featured projects.",
             emptyIcon: "warning"
         });
@@ -78,7 +78,7 @@ function renderShell(main, category, pathPrefix) {
 
         <section class="category-featured">
             <div class="category-section-heading">
-                <h2>Featured ${escapeHtml(category.title)} Blueprints</h2>
+                <h2>Featured ${escapeHtml(category.title)} Projects</h2>
             </div>
 
             <div id="categoryFeaturedGrid"></div>

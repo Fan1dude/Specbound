@@ -118,10 +118,10 @@
         test("(desktop) builderButton aria-expanded syncs to true when open", builderButton.getAttribute("aria-expanded") === "true");
 
         const dropdownLinks = [...builderDropdown.querySelectorAll("a")];
-        const desktopProfileLink = dropdownLinks.find(a => a.textContent.trim() === "View My Profile");
+        const desktopProfileLink = dropdownLinks.find(a => a.textContent.trim() === "My Builder Archive");
         const desktopSettingsLink = dropdownLinks.find(a => a.textContent.trim() === "Settings");
 
-        test("(desktop) a 'View My Profile' link exists inside the open dropdown", Boolean(desktopProfileLink));
+        test("(desktop) a 'My Builder Archive' link exists inside the open dropdown", Boolean(desktopProfileLink));
         test("(desktop) a 'Settings' link exists inside the open dropdown", Boolean(desktopSettingsLink));
 
         builderButton.click();
@@ -328,7 +328,7 @@
 
     const navLinks = document.getElementById("navLinks");
     const mobileLinks = [...document.querySelectorAll(".mobile-account-link")];
-    const profileLink = mobileLinks.find(a => a.textContent.trim() === "View My Profile");
+    const profileLink = mobileLinks.find(a => a.textContent.trim() === "My Builder Archive");
     const settingsLink = mobileLinks.find(a => a.textContent.trim() === "Settings");
     const logoutLink = mobileLinks.find(a => a.textContent.trim() === "Log Out");
     const builderMenu = document.querySelector(".builder-menu");
@@ -484,7 +484,7 @@
                 r.mobileLinksCount === 4,
                 JSON.stringify(r)
             );
-            test(`[${label}] View My Profile is rendered by the real render path`, r.profileLinkFound);
+            test(`[${label}] My Builder Archive is rendered by the real render path`, r.profileLinkFound);
             test(`[${label}] Settings is rendered by the real render path`, r.settingsLinkFound);
             test(`[${label}] Log Out is rendered by the real render path`, r.logoutLinkFound);
             test(`[${label}] the Profile mobile link has a real href, not disabled/inert`, Boolean(r.profileHref));
@@ -616,13 +616,13 @@
                         <button class="builder-button" id="builderMenuButton">tester</button>
                         <div class="builder-dropdown" id="builderDropdown">
                             <a href='workshop.html'>Workshop</a>
-                            <a href='profile.html'>View My Profile</a>
+                            <a href='profile.html'>My Builder Archive</a>
                             <a href='settings.html'>Settings</a>
                             <hr>
                             <a href='#' class="logout-link">Log Out</a>
                         </div>
                     </div>
-                    <a href='profile.html' class="mobile-account-link">View My Profile</a>
+                    <a href='profile.html' class="mobile-account-link">My Builder Archive</a>
                     <a href='settings.html' class="mobile-account-link">Settings</a>
                     <a href='#' class="mobile-account-link logout-link">Log Out</a>
                 </div>

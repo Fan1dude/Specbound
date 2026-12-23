@@ -103,7 +103,7 @@ export async function renderNotifications() {
                 <div class="empty-state">
                     <div class="empty-state-icon">${icon("bell", 32)}</div>
                     <h3>You're all caught up</h3>
-                    <p>New activity on your builds will show up here.</p>
+                    <p>What happens on your projects will show up here.</p>
                 </div>
             `;
 

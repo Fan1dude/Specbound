@@ -24,8 +24,8 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
         container.innerHTML = `
             <div class="empty-state">
                 <div class="empty-state-icon">${icon("document", 32)}</div>
-                <h3>Start Your Project Log</h3>
-                <p>Document the first step of this project to begin recording its progress.</p>
+                <h3>No Build Logs yet</h3>
+                <p>The first step of this project will show up here.</p>
             </div>
         `;
         return;
@@ -67,7 +67,7 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
                             type="button"
                             aria-expanded="false"
                         >
-                            View Complete Journey (${newestFirst.length})
+                            Show all Build Logs (${newestFirst.length})
                         </button>
                     </div>
                 `
@@ -152,7 +152,7 @@ function renderJournalEntry(revision, image, slug, canEdit) {
                                 class="journal-image"
                                 src="${escapeAttribute(image)}"
                                 alt="${escapeHtml(
-                                    revision.title || "Blueprint update"
+                                    revision.title || "Build Log"
                                 )}"
                                 loading="lazy"
                             >
@@ -162,12 +162,6 @@ function renderJournalEntry(revision, image, slug, canEdit) {
             </div>
 
             <footer class="journal-metadata">
-                ${
-                    updateType
-                        ? `<span class="journal-chip">${updateType}</span>`
-                        : ""
-                }
-
                 ${
                     timeSpent
                         ? `
@@ -226,7 +220,7 @@ function setupRevisionToggle(totalRevisions) {
         button.setAttribute("aria-expanded", String(!isExpanded));
 
         button.textContent = isExpanded
-            ? `View Complete Journey (${totalRevisions})`
+            ? `Show all Build Logs (${totalRevisions})`
             : "Collapse Journey";
 
         summary.textContent = isExpanded

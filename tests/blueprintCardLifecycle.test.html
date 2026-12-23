@@ -79,10 +79,10 @@
 
         // --- Case 2: every canonical status renders its own stage badge -------
         const expectedBadges = {
-            planning: { label: "Blueprint", className: "is-planning" },
-            in_progress: { label: "Project", className: "is-project" },
+            planning: { label: "Planning", className: "is-planning" },
+            in_progress: { label: "In Progress", className: "is-project" },
             paused: { label: "Paused", className: "is-paused" },
-            completed: { label: "Completed Build", className: "is-completed" }
+            completed: { label: "Completed", className: "is-completed" }
         };
 
         for (const [status, expected] of Object.entries(expectedBadges)) {
@@ -96,13 +96,13 @@
         }
 
         // --- Case 3: the legacy 'building' alias still renders the same
-        // "Project" badge as in_progress (defensive read-side compatibility,
+        // "In Progress" badge as in_progress (defensive read-side compatibility,
         // even though nothing can write it after 0042's normalization). -------
         {
             const container = render(baseBuild({ status: "building", progress: 40 }));
             const badge = container.querySelector(".blueprint-card-stage");
 
-            test("legacy 'building' status renders the same badge as in_progress", badge?.textContent.trim() === "Project" && badge?.classList.contains("is-project"), badge?.outerHTML);
+            test("legacy 'building' status renders the same badge as in_progress", badge?.textContent.trim() === "In Progress" && badge?.classList.contains("is-project"), badge?.outerHTML);
 
             container.remove();
         }
@@ -112,7 +112,7 @@
             const container = render(baseBuild({ status: undefined, progress: 0 }));
             const badge = container.querySelector(".blueprint-card-stage");
 
-            test("undefined status falls back to the Blueprint/planning badge, not a crash", badge?.textContent.trim() === "Blueprint" && badge?.classList.contains("is-planning"), badge?.outerHTML);
+            test("undefined status falls back to the Planning badge, not a crash", badge?.textContent.trim() === "Planning" && badge?.classList.contains("is-planning"), badge?.outerHTML);
 
             container.remove();
         }
@@ -121,7 +121,7 @@
         {
             const container = render(baseBuild({ status: "completed", progress: 100 }));
 
-            test("Completed at 100%: the badge reads Completed Build", container.querySelector(".blueprint-card-stage")?.textContent.trim() === "Completed Build");
+            test("Completed at 100%: the badge reads Completed", container.querySelector(".blueprint-card-stage")?.textContent.trim() === "Completed");
             test("Completed at 100%: the progress bar shows 100%", container.textContent.includes("100%"), container.textContent);
             test(
                 "Completed at 100%: aria-valuenow is 100",
