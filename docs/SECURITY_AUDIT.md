@@ -6,7 +6,7 @@ What protects Specbound, how each protection is tested, what is still to do, and
 
 **This repository is public.** If something is still open on the live site, it does not belong in here: tell the owner privately, fix it, and only then write down what holds now.
 
-**Keeping it up to date:** a new table or function makes the test behind §4 fail until both are updated, and so does an access rule that changes what its six people can do. That test does not see which single columns may change, nor what triggers refuse; the tests of `0054`, `0055`, `0056`, `0059` and `0060`, among others, do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
+**Keeping it up to date:** a new table, function or rule for files makes the test behind §4 fail until it has a line there, and so does an access rule that changes what its six people can do with the rows it tries. Update §4 at the same time; nothing checks that. The test does not see which single columns may change, nor what triggers refuse; the tests of `0054`, `0055`, `0056`, `0059` and `0060`, among others, do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
 
 ---
 
