@@ -1,3 +1,4 @@
+import "./errorMonitoring.js";
 import { supabase } from "./supabase.js";
 import { getCurrentUser, clearCurrentUserCache } from "./auth.js";
 import { initNotificationBell } from "./notificationBell.js";

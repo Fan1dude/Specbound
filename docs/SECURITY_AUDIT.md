@@ -102,7 +102,7 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Profile pictures | Everybody | The owner adds and replaces |
 | Pictures of drafts | The owner | The owner |
 | Pictures of versions | Everybody if the build is public, otherwise the owner | The owner adds and replaces |
-| Deletion jobs, legal holds, invitations, view counts, write counts, which agreements are required | Nobody | Nobody |
+| Deletion jobs, legal holds, invitations, view counts, write counts, which agreements are required, errors in the browser | Nobody | Nobody |
 
 "Nobody" means that it happens only through a database function that checks who is asking. The same test calls each of them as all six people, and with the owner's things:
 
@@ -117,6 +117,7 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Give and take the roles of moderator and staff, legal holds | Staff. Nobody can give themselves a role |
 | Decide about suggested parts | Catalog moderators |
 | The activity feed, roles shown in profiles, counting a view | Everybody, for public builds |
+| Report an error in the browser | Everybody |
 | Ask whether somebody is a moderator, staff or a catalog moderator | Everybody signed in |
 
 Moderators cannot read private builds; that is on purpose. Nobody can list who liked or saved a build. Its owner only gets a notification.
