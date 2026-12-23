@@ -38,6 +38,8 @@ const from = await stack(source), to = await stack(target);
 if (from.sql("select max(version) from supabase_migrations.schema_migrations") === "" || to.sql("select count(*) from auth.users") !== "0") throw new Error("See the top of this file for what the two stacks must be.");
 
 // --- Made-up people and awkward data
+const WRONG = `"${"0".repeat(32)}"`; // The checksum of no file. A rehearsal that was cut off can have left one with it.
+from.sql(`update storage.objects set metadata = metadata - 'eTag' where metadata->>'eTag' = '${WRONG}'`);
 const image = (size = 900) => Buffer.concat([Buffer.from("ffd8ffe000104a46494600010100000100010000", "hex"), Buffer.from(MARK), randomBytes(size)]);
 const text = s => `'${s.replaceAll("'", "''")}'`;
 async function person(name) {
@@ -150,7 +152,7 @@ check("the restore test notices a lost row, open table, opened function and lost
 // --- Restore into the empty project. The backup is one in which a file is not what the database said.
 const mine = `where name = ${text(Object.keys(ana.files)[2])}`, [differentId, tag] = from.sql(`select id, metadata->>'eTag' from storage.objects ${mine}`).split("|");
 const setTag = value => from.sql(`update storage.objects set metadata = jsonb_set(metadata, '{eTag}', to_jsonb(${text(value)}::text)) ${mine}`);
-setTag(`"${"0".repeat(32)}"`);
+setTag(WRONG);
 check("a file that is not what the database says is named", await run(home, say) === false && last().includes(`${differentId} (different)`));
 setTag(tag);
 const newest = readdirSync(copies).filter(name => /^\d/.test(name)).sort().at(-1);
