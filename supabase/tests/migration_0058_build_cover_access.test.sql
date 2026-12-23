@@ -20,7 +20,7 @@ create function pg_temp.uid(n integer) returns uuid language sql immutable as $$
     select ('00000000-0000-0000-0000-0000000058' || lpad(n::text, 2, '0'))::uuid;
 $$;
 
--- The m0058 files this person can read (null: signed out).
+-- The m0058 files this person can read (null: signed out), in any bucket.
 create function pg_temp.readable(p_user uuid) returns text[] language plpgsql as $$
 declare
     v_names text[];
@@ -29,7 +29,7 @@ begin
         else json_build_object('sub', p_user, 'role', 'authenticated')::text end, true);
     execute 'set local role ' || case when p_user is null then 'anon' else 'authenticated' end;
     select coalesce(array_agg(name order by name collate "C"), '{}') into v_names
-        from storage.objects where bucket_id = 'project-images' and name like 'm0058%';
+        from storage.objects where name like 'm0058%';
     reset role;
     perform set_config('request.jwt.claims', '', true);
     return v_names;
@@ -39,7 +39,9 @@ $$;
 -- 1 is the builder, 2 somebody else.
 insert into auth.users (id, email)
 select pg_temp.uid(n), 'm0058-' || n || '@example.test' from generate_series(1, 2) n;
+insert into storage.buckets (id, name) values ('m0058-bucket', 'm0058-bucket');
 insert into storage.objects (bucket_id, name, owner_id) values
+    ('m0058-bucket', 'm0058/address.png', pg_temp.uid(1)),
     ('project-images', 'm0058/address.png', pg_temp.uid(1)),
     ('project-images', 'm0058/Screen shot 1.png', pg_temp.uid(1)),
     ('project-images', 'm0058-no-folder.png', pg_temp.uid(1)),
