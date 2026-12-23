@@ -39,6 +39,8 @@
             "Failed to fetch /pages/updatePassword.html?token_hash=abcdefghijklmnop",
             "Cannot read properties of null (reading 'my secret')",
             "my secret\nFailed to fetch",
+            "Cannot read properties of null (reading '555.123.4567')",
+            "q7Zk2vRt9LmXw4Bn8Hs3Yd6Pf1Gc5Jt0Ka2Ve7Uo9 is not defined",
             "No access for ann@example.test",
             "JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_def expired"
         ]) keeps(secret, "[text]");
@@ -74,6 +76,9 @@
         send("unhandledrejection", { reason: "Just text" });
         send("unhandledrejection", { reason: undefined });
         test("promises count too, whatever they were rejected with", window.__sent.slice(1).map(sent => sent.message).join() === "Load failed,[text]", JSON.stringify(window.__sent));
+
+        send("error", { error: Object.assign(makeError("One", own), { name: "Ann" }) });
+        test("a kind that no browser has is left out", window.__sent.at(-1).message.startsWith("[text] at loadBuild"), window.__sent.at(-1).message);
 
         for (let n = 0; n < 20; n++) send("error", { error: makeError(`loop${n} is not defined`, own) });
         await new Promise(done => setTimeout(done, 50));
