@@ -25,13 +25,13 @@ with app as (
     from rel where relkind = 'r' and name <> all (:'skipped'::text[])
     union all
     select 'relation', name, concat_ws(' ', relkind, relowner::regrole, relpersistence, relrowsecurity, relforcerowsecurity,
-        relispartition, reloptions, case when relkind in ('v', 'm') then pg_get_viewdef(oid) end)
+        relispartition, relreplident, reloptions, case when relkind in ('v', 'm') then pg_get_viewdef(oid) end)
     from rel where is_app and relkind in ('r', 'p', 'v', 'm', 'S', 'f')
     union all
     select 'row security', name, relrowsecurity || ' ' || relforcerowsecurity from rel where not is_app and relkind = 'r'
     union all
     select 'columns', r.name, string_agg(concat_ws(' ', a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attidentity,
-        a.attgenerated, a.attcollation::regcollation, pg_get_expr(d.adbin, d.adrelid), a.attacl,
+        a.attgenerated, a.attstorage, a.attcompression, a.attcollation::regcollation, pg_get_expr(d.adbin, d.adrelid), a.attacl,
         (select string_agg(o, ',' order by o) from unnest(a.attoptions) as o where o not like 'pg_attver=%')), ', ' order by a.attnum)
     from rel as r join pg_attribute as a on a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped
     left join pg_attrdef as d on d.adrelid = a.attrelid and d.adnum = a.attnum
@@ -42,6 +42,12 @@ with app as (
     union all
     select 'index', r.name || ' ' || i.indexrelid::regclass, pg_get_indexdef(i.indexrelid) || ' ' || i.indisvalid
     from pg_index as i join rel as r on r.oid = i.indrelid where r.is_app
+    union all
+    select 'rule', r.name || ' ' || w.rulename, concat_ws(' ', w.ev_enabled, pg_get_ruledef(w.oid))
+    from pg_rewrite as w join rel as r on r.oid = w.ev_class where r.is_app and w.rulename <> '_RETURN'
+    union all
+    select 'comment', pg_describe_object(classoid, objoid, objsubid), description from pg_description
+    where (classoid = 'pg_class'::regclass and objoid in (select oid from rel where is_app)) or (classoid = 'pg_proc'::regclass and objoid in (select oid from func))
     union all
     select 'sequence', format('%I.%I', schemaname, sequencename), concat_ws(' ', data_type, start_value, increment_by, max_value, cycle, last_value)
     from pg_sequences where schemaname in (select nspname from app)
@@ -79,5 +85,14 @@ with app as (
             from pg_default_acl where defaclrole = 'postgres'::regrole and (defaclnamespace = 0 or defaclnamespace in (select oid from app))
         ) as object, aclexplode(acl)
     ) as privileges group by object
+    -- Not in a backup, because these belong to what Supabase manages. A restore names the ones that differ.
+    union all
+    select 'by hand: event trigger', evtname, concat_ws(' ', evtenabled, evtevent, evttags, evtfoid::regprocedure) from pg_event_trigger where evtowner = 'postgres'::regrole
+    union all
+    select 'by hand: setting of role', s.setrole::regrole || ' ' || split_part(v, '=', 1), v from pg_db_role_setting as s cross join unnest(s.setconfig) as v
+    where s.setrole <> 0 and s.setrole::regrole::text !~ '^"?(supabase_|cli_login_|pgbouncer)'
+    union all
+    select 'by hand: policy', format('%I.%I %s', p.schemaname, p.tablename, p.policyname), concat_ws(' ', p.permissive, p.roles, p.cmd, 'using', p.qual, 'check', p.with_check)
+    from pg_policies as p where p.schemaname = any (:'platform'::name[]) and p.schemaname not in ('auth', 'storage', 'cron')
 )
 select jsonb_object_agg(kind || ' ' || name, case kind when 'rows' then fact else md5(coalesce(fact, '')) end) from facts;

@@ -2,7 +2,8 @@
 export const KEEP = {
     everyOne: 14,   // days: all of them,
     weekly: 28,     // days: then the newest of each week,
-    longest: 90,    // days: then the newest of each month, and nothing older.
+    longest: 80,    // days: then the newest of each month, and nothing older. That leaves ten days for a late run: with a
+                    // weekly run that is at most three days late, no backup gets older than 90 days.
     always: 2,      // The newest good ones stay, however old they are.
     atOnce: 3,      // Never delete more than this in one go.
     stale: 10       // Delete nothing if the newest good one is older than this many days.

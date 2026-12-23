@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { cli, jsonIn } from "./database.js";
 import { hide, Problem } from "./util.js";
 
-const AT_ONCE = 6;
+const AT_ONCE = 6, TRIES = 3;
 
 // A server key, because no user may read every file. It is kept in memory only.
 export async function storageAccess(place) {
@@ -17,11 +17,19 @@ export async function storageAccess(place) {
     return { url: place.url, key: hide(found.api_key) };
 }
 
-function request({ url, key }, method, path, { headers, body } = {}) {
+async function request({ url, key }, method, path, { headers, body } = {}) {
     // Only the old keys are tokens that may also be sent as "Bearer".
     const auth = key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
-    return fetch(`${url}/storage/v1/object/${path}`, { method, headers: { ...auth, ...headers }, body, redirect: "error", signal: AbortSignal.timeout(300_000) })
-        .catch(error => { throw new Problem(`Storage: no answer (${error.cause?.code ?? error.name})`); });
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const response = await fetch(`${url}/storage/v1/object/${path}`, { method, headers: { ...auth, ...headers }, body, redirect: "error", signal: AbortSignal.timeout(300_000) });
+            const data = Buffer.from(await response.arrayBuffer()), { ok, status } = response;
+            if (attempt === TRIES || (status < 500 && status !== 429)) return { ok, status, data };
+        } catch (error) {
+            if (attempt === TRIES) throw new Problem(`Storage: no answer (${error.cause?.code ?? error.name})`);
+        }
+        await new Promise(done => setTimeout(done, attempt * 1000));
+    }
 }
 
 const pathOf = file => [file.bucket, ...file.name.split("/")].map(encodeURIComponent).join("/");
@@ -40,23 +48,21 @@ export function matches(file, data) {
     return (file.size === null || data.length === file.size) && (!md5 || createHash("md5").update(data).digest("hex") === md5);
 }
 
-// Every file's content, or null for one that Storage does not have or cannot serve.
+// Storage's answer for each file, with the content if it has one. A refusal does not end the run: a lost file must not
+// stop all others from being backed up.
 export function download(access, files) {
     return each(files, async file => {
-        const response = await request(access, "GET", `authenticated/${pathOf(file)}`);
-        const body = Buffer.from(await response.arrayBuffer());
-        if (response.ok) return body;
-        if (response.status === 404 || (response.status === 400 && /"(statusCode|code)":"?(404|NoSuchKey|InvalidKey)/.test(body))) return null;
-        throw new Problem(`Storage: a file could not be read (${response.status})`);
+        const { ok, status, data } = await request(access, "GET", `authenticated/${pathOf(file)}`);
+        return { status, data: ok ? data : null };
     });
 }
 
 export function upload(access, files, contents) {
     return each(files, async (file, index) => {
         if (!contents[index]) return;
-        const response = await request(access, "POST", pathOf(file), {
+        const { ok, status } = await request(access, "POST", pathOf(file), {
             headers: { "content-type": file.type ?? "application/octet-stream", "cache-control": file.cache ?? "no-cache", "x-upsert": "true" }, body: contents[index]
         });
-        if (!response.ok) throw new Problem(`Storage: a file could not be written (${response.status})`);
+        if (!ok) throw new Problem(`Storage: a file could not be written (${status})`);
     });
 }

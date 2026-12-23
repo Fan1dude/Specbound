@@ -23,14 +23,19 @@ export function mask(text) {
 }
 
 // Runs a program and returns what it prints. An error says which step failed, and quotes the program's own message
-// only where that cannot hold personal data (`explain`).
-export function run(step, command, args, { input, env, cwd, explain = false, timeout = 120_000 } = {}) {
+// only where that cannot hold personal data (`explain`). With `stay`, it returns the program itself as soon as that says
+// something, and leaves its input open.
+export function run(step, command, args, { input, env, cwd, explain = false, stay = false, timeout = 120_000 } = {}) {
     return new Promise((resolve, reject) => {
         const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, windowsHide: true });
         const out = [], err = [];
         let late = false;
         const timer = setTimeout(() => { late = true; child.kill(); }, timeout);
-        child.stdout.on("data", chunk => out.push(chunk));
+        child.stdout.on("data", chunk => {
+            if (!stay) return out.push(chunk);
+            clearTimeout(timer);
+            resolve(child);
+        });
         child.stderr.on("data", chunk => err.push(chunk));
         child.stdin.on("error", () => {}); // It may stop reading early; the exit code tells.
         child.on("error", error => { clearTimeout(timer); reject(new Problem(`${step}: could not start (${error.code})`)); });
@@ -42,6 +47,6 @@ export function run(step, command, args, { input, env, cwd, explain = false, tim
             const said = explain ? words.split(/\r?\n/).slice(-3).join(" | ").slice(-400) : "";
             reject(new Problem(mask(`${step}: ${late ? "took too long" : `failed (exit ${code})`}${said && `: ${said}`}`)));
         });
-        child.stdin.end(input);
+        if (!stay) child.stdin.end(input);
     });
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Encrypted backups of the Specbound database and Storage. See README.md.
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,13 +19,23 @@ const USAGE = `Usage: node backup.js <command>
   drill [--from <folder>]                      open the newest one with the recovery code and rebuild it
   restore --from <backup> --to <project ref>   fill a new, empty project
 
---home <folder> uses another folder than the usual one.`;
+--home <folder> uses another folder than the usual one.
+--window opens a window if anything needs a person. For scheduled runs on Windows, which nobody watches.`;
 
-let home;
+let home, options = {};
+const said = [];
 function say(text) {
     const line = mask(text);
     console.log(line);
+    said.push(line);
     if (existsSync(join(home, "config.json"))) appendFileSync(join(home, "log.txt"), `${new Date().toISOString()} ${line}\n`);
+}
+
+// It stays open after this program has ended, until someone closes it.
+function openWindow() {
+    const show = "Add-Type -AssemblyName System.Windows.Forms; $front = New-Object Windows.Forms.Form -Property @{ TopMost = $true }; [void][Windows.Forms.MessageBox]::Show($front, $env:TEXT, 'Specbound backup', 'OK', 'Warning')";
+    const env = { ...process.env, TEXT: `The Specbound backup needs a person.\n\n${said.slice(-8).join("\n\n").slice(0, 1500)}\n\nMore: ${join(home, "log.txt")}` };
+    spawnSync("cmd.exe", ["/d", "/c", "start", "", "/min", "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(show, "utf16le").toString("base64")], { env, stdio: "ignore", windowsHide: true });
 }
 
 async function ask(question) {
@@ -52,7 +63,7 @@ const commands = {
         if (readCode(await ask("Then type it here, from the saved copy: ")) !== code) throw new Problem("That is not the same code. Nothing was set up; start again.");
         console.clear();
         await setup(home, source, code);
-        say(`Set up in ${home}. Next: "Second copy" in README.md`);
+        say(`Set up in ${home}. Next: step 5 of "Setting it up" in README.md`);
         return true;
     },
     run: () => run(home, say),
@@ -65,15 +76,17 @@ const commands = {
     async restore(_, { from, to }) {
         needPerson();
         if (!from || !to) throw new Problem(USAGE);
-        if (await ask(`This fills the project ${to}, which must be new and empty. Type its ref again to go on: `) !== to) throw new Problem("Nothing was changed.");
+        if (to.startsWith("local:")) console.log("\nA local stack keeps everything on this computer's disk, NOT ENCRYPTED. Delete it when you are done, in its folder:\n\n    supabase stop --no-backup\n");
+        if (await ask(`This fills ${to}, which must be new and empty. Type that again to go on: `) !== to) throw new Problem("Nothing was changed.");
         return restore(from, to, readCode(await ask("Recovery code: ")), say);
     }
 };
 
 try {
     const { values, positionals: [name, ...rest] } = parseArgs({
-        allowPositionals: true, options: { home: { type: "string" }, from: { type: "string" }, to: { type: "string" }, yes: { type: "boolean" } }
+        allowPositionals: true, options: { home: { type: "string" }, from: { type: "string" }, to: { type: "string" }, yes: { type: "boolean" }, window: { type: "boolean" } }
     });
+    options = values;
     home = resolve(values.home ?? join(process.env.LOCALAPPDATA ?? join(homedir(), ".local", "share"), "Specbound", "backup"));
     if (!Object.hasOwn(commands, name ?? "")) throw new Problem(USAGE);
     process.exitCode = await commands[name](rest, values) ? 0 : 1;
@@ -83,3 +96,4 @@ try {
     if (home) say(text); else console.log(text);
     process.exitCode = 1;
 }
+if (options.window && process.exitCode && process.platform === "win32") openWindow();

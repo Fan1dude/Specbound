@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -12,21 +13,22 @@ import { pack, unpack } from "../lib/archive.js";
 import { decrypt, encrypt, newCode, newKeys, readCode, signature, trustedKey } from "../lib/crypt.js";
 import { differences, locate } from "../lib/database.js";
 import { download, matches, upload } from "../lib/files.js";
-import { prune, status } from "../lib/jobs.js";
+import { copyTo, openBackup, prune, status } from "../lib/jobs.js";
 import { expired, KEEP } from "../lib/retention.js";
 import { checkPlace, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
 import { hide, mask, Problem, run, sha256 } from "../lib/util.js";
 
 const DAY = 86_400_000;
-const root = mkdtempSync(join(tmpdir(), "specbound-unit-"));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "specbound-unit-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 const folder = name => { const path = join(root, name); mkdirSync(path, { recursive: true }); return path; };
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const noGpg = spawnSync("gpg", ["--version"]).status !== 0 && !existsSync("C:/Program Files/Git/usr/bin/gpg.exe") && "GnuPG is not installed";
 
 // A backup as `run` leaves it, but with an archive that is not encrypted.
-function add(place, time, { differences = 0, key = privateKey } = {}) {
-    const id = nameAt(new Date(time)), archive = randomBytes(100);
-    const manifest = Buffer.from(JSON.stringify({ id, differences, sha256: sha256(archive) }));
+function add(place, time, { differences = 0, unreadable = 0, key = privateKey, archive = randomBytes(100) } = {}) {
+    const id = nameAt(new Date(time));
+    const manifest = Buffer.from(JSON.stringify({ id, differences, unreadable, sha256: sha256(archive) }));
     save(place, id, { "backup.tar.gpg": archive, "manifest.json": manifest, "manifest.sig": signature(manifest, key) }, publicKey);
     return id;
 }
@@ -59,9 +61,23 @@ test("retention keeps what it promises, for more than a year of daily and of wee
             assert.ok(ages.at(-1) <= KEEP.longest, `day ${day}: one is too old`);
             if (every === 1) assert.equal(ages.filter(age => age < KEEP.everyOne).length, Math.min(day + 1, KEEP.everyOne));
             assert.ok(gap(28) <= 14 && gap(90) <= 38, `day ${day}: a gap of ${gap(28)} or ${gap(90)} days`);
-            if (day > 100) assert.ok(ages.at(-1) > 55, `day ${day}: the oldest is only ${ages.at(-1)} days old`);
+            if (day > 100) assert.ok(ages.at(-1) > 45, `day ${day}: the oldest is only ${ages.at(-1)} days old`);
         }
         assert.ok(kept.length <= 14 + 4 + 4, `${kept.length} kept`);
+    }
+});
+
+test("nothing gets older than 90 days, even if each weekly run is up to three days late", () => {
+    for (let round = 0; round < 300; round++) {
+        let kept = [], oldest = 0;
+        for (let week = 0; week < 70; week++) {
+            const now = Date.UTC(2026, 0, 1 + round) + (week * 7 + Math.random() * 3) * DAY;
+            oldest = Math.max(oldest, ...kept.map(b => (now - b.time) / DAY)); // Right before anything is deleted.
+            kept.push({ id: nameAt(new Date(now)), time: now, good: true });
+            const { ids } = expired(kept, now);
+            kept = kept.filter(b => !ids.includes(b.id));
+        }
+        assert.ok(oldest <= 90 && kept.length <= 9, `${oldest} days, ${kept.length} kept`);
     }
 });
 
@@ -91,6 +107,64 @@ test("damage, a missing part, another signer and another name are all noticed", 
     assert.throws(() => save(place, fine, parts, publicKey), /already exists/);
     assert.throws(() => add(place, now - 9 * DAY, { key: generateKeyPairSync("ed25519").privateKey }), /signature is wrong/);
     assert.equal(inspect(place, add(place, now - 5 * DAY, { differences: 2 }), publicKey).good, false, "a failed restore test does not count as good");
+    assert.equal(inspect(place, add(place, now - 6 * DAY, { unreadable: 1 }), publicKey).good, false, "nor does one that lacks a file");
+});
+
+test("what is opened is what was checked, even if the file changes in between", { skip: noGpg }, async t => {
+    const place = folder("swapped"), code = newCode();
+    for (const [name, content] of Object.entries(await newKeys(code))) writeFileSync(join(place, name), content);
+    const [real, forged] = await Promise.all(["real", "forged"].map(text => encrypt(pack({ "files.json": Buffer.from(JSON.stringify({ files: [], text })) }), join(place, "public-key.asc"))));
+    const manifest = id => Buffer.from(JSON.stringify({ id, differences: 0, unreadable: 0, sha256: sha256(real) })), id = nameAt(new Date());
+    save(place, id, { "backup.tar.gpg": real, "manifest.json": manifest(id), "manifest.sig": signature(manifest(id), readFileSync(join(place, "signing-key.pem"))) }, readFileSync(join(place, "signing-public-key.pem")));
+    const read = fs.readFileSync;
+    let reads = 0;
+    t.mock.method(fs, "readFileSync", (...args) => String(args[0]).endsWith("backup.tar.gpg") && ++reads > 1 ? forged : read(...args));
+    t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+    syncBuiltinESMExports();
+    assert.equal(JSON.parse((await openBackup(place, id, code)).entries["files.json"]).text, "real");
+    assert.equal(reads, 1);
+});
+
+test("only real dates and real folders count as backups, and no link is followed", () => {
+    const main = folder("links/main"), other = folder("links/other"), id = add(main, Date.now()), link = `${nameAt(new Date(0))}.partial`;
+    mkdirSync(join(other, "20269999T999999Z"));
+    mkdirSync(join(other, "20260231T000000Z"));
+    symlinkSync(join(main, id), join(other, id), "junction");
+    assert.deepEqual(list(other, publicKey), { backups: [], unknown: ["20260231T000000Z", "20269999T999999Z", id].sort() });
+    assert.throws(() => remove(other, id), /is a link/);
+    symlinkSync(join(main, id), join(other, "20260101T000000Z.partial"), "junction");
+    symlinkSync(join(main, id), join(other, link), "junction");
+    assert.throws(() => removePartial(other), /is a link/);
+    assert.ok(list(other, publicKey).unknown.includes("20260101T000000Z.partial"), "status names it");
+    assert.equal(inspect(main, id, publicKey).good, true, "the backup that the links lead to is untouched");
+});
+
+test("a second folder gets every new backup, or the run says that it did not", async () => {
+    const home = folder("two"), main = folder("two/backups"), other = folder("two-copies"), now = Date.now(), said = [];
+    for (const name of KIT) writeFileSync(join(home, name), name === "signing-public-key.pem" ? publicKey.export({ type: "spki", format: "pem" }) : name);
+    writeFileSync(join(home, "config.json"), JSON.stringify({ source: "a".repeat(20), copies: [other] }));
+    const copy = newest => copyTo(home, main, other, publicKey, newest), backups = () => list(other, publicKey).backups.filter(b => !b.problem).map(b => b.id);
+    const first = add(main, now - 14 * DAY), lacksFile = add(main, now - 7 * DAY, { unreadable: 1 });
+    for (const odd of ["20990101T000000Z", "20269999T999999Z"]) mkdirSync(join(other, odd));
+    copy(lacksFile);
+    assert.deepEqual(backups(), [first, lacksFile], "later or impossible dates do not matter, and one that lacks a file is copied too");
+    spoil(other, lacksFile, "backup.tar.gpg");
+    const next = add(main, now - DAY);
+    copy(next);
+    assert.deepEqual(backups(), [first, next], "a damaged copy does not stop the next one");
+    const last = add(main, now);
+    mkdirSync(join(other, last));
+    assert.throws(() => copy(last), /did not arrive/);
+
+    const keys = async () => { said.length = 0; await status(home, line => said.push(line)); return said.find(line => line.includes(other) && line.includes("not the same")); };
+    for (const name of KIT) writeFileSync(join(main, name), readFileSync(join(home, name)));
+    assert.equal(await keys(), undefined);
+    rmSync(join(other, "private-key.asc"));
+    spoil(other, "signing-public-key.mac");
+    assert.match(await keys(), /: private-key\.asc, signing-public-key\.mac$/, "status compares the key files");
+    assert.throws(() => copy(next), /signing-public-key\.mac is damaged/);
+    assert.ok(existsSync(join(other, "private-key.asc")), "a missing one is put back");
+    await assert.rejects(openBackup(folder("two/empty"), next, newCode()), /^Error: Not in .*private-key\.asc/);
 });
 
 test("deleting takes the three files only, and cleans up what an interrupted run left", () => {
@@ -106,15 +180,39 @@ test("deleting takes the three files only, and cleans up what an interrupted run
     assert.deepEqual(list(folder("unknown"), publicKey), { backups: [], unknown: [] });
 });
 
-test("one run at a time, and an abandoned lock is taken over", () => {
-    const place = folder("lock"), release = lock(place);
+test("one run at a time, and an abandoned lock does not matter", () => {
+    const place = folder("lock"), release = lock(place), [held] = readdirSync(place);
     assert.throws(() => lock(place), /not finished yet/);
-    utimesSync(join(place, "lock"), new Date(), new Date(Date.now() - 4 * 3_600_000));
+    assert.deepEqual(readdirSync(place), [held], "the one that was refused leaves nothing");
+    release();
     lock(place)();
-    writeFileSync(join(place, "lock"), String(spawnSync(process.execPath, ["-e", ""]).pid));
+    writeFileSync(join(place, `lock-${spawnSync(process.execPath, ["-e", ""]).pid}-gone`), "");
+    writeFileSync(join(place, `lock-${process.pid}-old`), "");
+    utimesSync(join(place, `lock-${process.pid}-old`), new Date(), new Date(Date.now() - 4 * 3_600_000));
     lock(place)();
-    assert.equal(existsSync(join(place, "lock")), false);
-    assert.throws(release);
+    assert.deepEqual(readdirSync(place), []);
+});
+
+test("two runs never hold the lock together, however close they start", async () => {
+    const place = folder("race"), program = join(root, "race.mjs");
+    writeFileSync(program, `
+        import { rmdirSync, mkdirSync, writeFileSync } from "node:fs";
+        import { lock } from ${JSON.stringify(new URL("../lib/store.js", import.meta.url).href)};
+        const [place, inside] = process.argv.slice(2);
+        let held = 0;
+        for (const end = Date.now() + 1500; Date.now() < end; ) {
+            if (Math.random() < 0.2) try { writeFileSync(place + "/lock-999999-" + Math.random(), ""); } catch {} // One that was left behind.
+            let release;
+            try { release = lock(place); } catch (error) { if (error.message !== "Another run is not finished yet.") throw error; continue; }
+            mkdirSync(inside); // Fails if another one is inside.
+            for (const wait = Date.now() + 2; Date.now() < wait; );
+            rmdirSync(inside);
+            release();
+            held++;
+        }
+        console.log(held);`);
+    const counts = await Promise.all(Array.from({ length: 5 }, () => run("Race", process.execPath, [program, place, join(root, "inside")], { explain: true })));
+    assert.ok(counts.reduce((sum, count) => sum + Number(count), 0) > 20, String(counts));
 });
 
 test("backups may not be kept inside a Git repository", () => {
@@ -131,17 +229,27 @@ test("prune only lists unless told otherwise, and treats every folder by itself"
     const say = line => said.push(line), left = place => readdirSync(place).length;
     for (const days of [0, 1, 100, 101]) add(main, now - days * DAY);
     for (const days of [30, 100, 101]) add(copies, now - days * DAY);
-    await prune(home, say, false);
+    assert.equal(await prune(home, say, false), false, "a folder that is away or refused is a failure");
     assert.deepEqual([left(main), left(copies), said.filter(line => /would delete/.test(line)).length], [4, 3, 2]);
     assert.equal(await status(home, say), false);
     for (const expected of [/not plugged in is not there/, /no good backup from the last 8 days/, /past their time: /, /no restore drill/]) assert.ok(said.some(line => expected.test(line)), String(expected));
-    await prune(home, say, true);
+    assert.equal(await prune(home, say, true), false);
     assert.deepEqual([left(main), left(copies)], [2, 3], "nothing is deleted where the newest one is too old");
-    writeFileSync(join(home, "config.json"), JSON.stringify({ source: "a".repeat(20), copies: [join(main, "inside")] }));
-    await assert.rejects(status(home, say), /a folder of its own/);
+    const configure = text => writeFileSync(join(home, "config.json"), text);
+    configure("{ \"copies\": [] }");
+    assert.equal(await prune(home, say, true), true);
+    symlinkSync(main, join(root, "the same place"), "junction");
+    for (const same of [join(main, "inside"), join(root, "the same place")]) {
+        configure(JSON.stringify({ copies: [same] }));
+        await assert.rejects(status(home, say), /a folder of its own/);
+    }
+    for (const text of ["{ \"copies\": [\"D:\\Specbound\"] }", "{ \"copies\": [\"D:\\backups\"] }", "{ \"copies\": [\"backups\"] }", "{ \"copies\": \"D:/x\" }"]) {
+        configure(text);
+        await assert.rejects(status(home, say), /backslash in it must be doubled/, text);
+    }
 });
 
-test("the recovery code opens a backup, and nothing else does", { skip: spawnSync("gpg", ["--version"]).status !== 0 && !existsSync("C:/Program Files/Git/usr/bin/gpg.exe") && "GnuPG is not installed" }, async () => {
+test("the recovery code opens a backup, and nothing else does", { skip: noGpg }, async () => {
     const place = folder("keys"), code = newCode(), data = randomBytes(70_000);
     for (const [name, content] of Object.entries(await newKeys(code))) writeFileSync(join(place, name), content);
     const sealed = await encrypt(data, join(place, "public-key.asc")), open = given => decrypt(sealed, join(place, "private-key.asc"), given);
@@ -175,8 +283,16 @@ test("messages show no secret, and another program's words only where they are h
 
 test("differences name what is missing, extra or changed", () => {
     assert.deepEqual(differences({ same: "1", changed: "1", missing: "1" }, { same: "1", changed: "2", extra: "1" }), ["changed (different)", "extra (extra)", "missing (missing)"]);
-    for (const wrong of [undefined, "", "short", `${"a".repeat(20)}/..`, "local:", "local:/no/such/folder"]) assert.throws(() => locate(wrong), Problem);
     assert.equal(locate("a".repeat(20)).url, `https://${"a".repeat(20)}.supabase.co`);
+    const before = process.cwd(), stack = folder("stack");
+    mkdirSync(join(stack, "supabase"));
+    process.chdir(stack); // As in the repository itself, which has such a folder too.
+    try {
+        for (const wrong of [undefined, "", "short", `${"a".repeat(20)}/..`, "local:", "local:.", "local:../stack", "local:/no/such/folder"]) assert.throws(() => locate(wrong), Problem, String(wrong));
+        assert.equal(locate(`local:${stack}`).cwd, stack);
+    } finally {
+        process.chdir(before);
+    }
 });
 
 test("files: checked against the database's record, and keys are sent the way each kind needs", async t => {
@@ -187,22 +303,22 @@ test("files: checked against the database's record, and keys are sent the way ea
         const chunks = [];
         for await (const chunk of request) chunks.push(chunk);
         seen.push({ method: request.method, url: request.url, ...request.headers, body: Buffer.concat(chunks).toString() });
-        const refusals = { gone: "{\"statusCode\":\"404\",\"error\":\"not_found\",\"code\":\"NoSuchKey\"}", odd: "{\"statusCode\":\"400\",\"error\":\"InvalidKey\",\"code\":\"InvalidKey\"}", bad: "{\"statusCode\":\"400\",\"error\":\"Unauthorized\"}" };
-        const refusal = refusals[request.url.split("/").at(-1)];
-        response.writeHead(refusal ? 400 : request.url.endsWith("down") ? 503 : 200).end(refusal ?? data);
+        const name = request.url.split("/").at(-1), asked = seen.filter(r => r.url === request.url).length;
+        if (name === "dead" || (name === "cut" && asked === 1)) return request.socket.destroy();
+        response.writeHead(name === "gone" ? 400 : name === "lost" || (name === "busy" && asked < 3) ? 500 : 200).end(data);
     });
     await new Promise(done => server.listen(0, "127.0.0.1", done));
     t.after(() => server.close());
     const url = `http://127.0.0.1:${server.address().port}`, modern = { url, key: "sb_secret_x" };
-    const [body, ...none] = await download(modern, [file, { bucket: "b", name: "gone" }, { bucket: "b", name: "odd" }]);
-    assert.ok(body.equals(data));
-    assert.deepEqual(none, [null, null]);
-    assert.deepEqual([seen[0].url, seen[0].apikey, seen[0].authorization], ["/storage/v1/object/authenticated/b/a%20b/%C3%BC%3F%23.jpg", "sb_secret_x", undefined]);
-    await assert.rejects(download(modern, [{ bucket: "b", name: "down" }]), /could not be read \(503\)/);
-    await assert.rejects(download(modern, [{ bucket: "b", name: "bad" }]), /could not be read \(400\)/);
+    const named = name => ({ bucket: "b", name }), dead = assert.rejects(download(modern, [named("dead")]), /no answer/);
+    const answers = await download(modern, [file, ...["gone", "lost", "busy", "cut"].map(named)]);
+    assert.deepEqual(answers, [{ status: 200, data }, { status: 400, data: null }, { status: 500, data: null }, { status: 200, data }, { status: 200, data }], "one lost file does not stop the others");
+    const one = seen.find(r => r.url === "/storage/v1/object/authenticated/b/a%20b/%C3%BC%3F%23.jpg");
+    assert.deepEqual([one.apikey, one.authorization], ["sb_secret_x", undefined]);
+    await dead;
     seen.length = 0;
     await upload({ url, key: "eyJold" }, [file, file], [data, undefined]);
     assert.equal(seen.length, 1);
     assert.deepEqual(["method", "authorization", "apikey", "x-upsert", "content-type", "cache-control", "body"].map(name => seen[0][name]), ["POST", "Bearer eyJold", "eyJold", "true", "image/jpeg", "max-age=5", "content"]);
-    await assert.rejects(upload(modern, [{ bucket: "b", name: "down" }], [data]), /could not be written \(503\)/);
+    await Promise.all([upload(modern, [named("busy"), named("cut")], [data, data]), assert.rejects(upload(modern, [named("lost")], [data]), /could not be written \(500\)/)]);
 });

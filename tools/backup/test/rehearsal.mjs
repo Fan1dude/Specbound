@@ -3,12 +3,13 @@
 //   node test/rehearsal.mjs <source folder> <target folder>
 //
 // Source: a stack with every migration applied. Target: a stack of an empty folder after `supabase init`, never used.
-// Takes about a minute. Not part of CI, which has no Supabase stack.
-import { spawnSync } from "node:child_process";
+// Takes a few minutes. Not part of CI, which has no Supabase stack.
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { newCode, signature } from "../lib/crypt.js";
 import { cli, jsonIn, testRestore } from "../lib/database.js";
 import { unpack } from "../lib/archive.js";
@@ -24,11 +25,12 @@ const refusal = async work => { try { return `accepted: ${await work()}`; } catc
 async function stack(folder) {
     const { API_URL: url, ANON_KEY: anon, SERVICE_ROLE_KEY: server, DB_URL } = jsonIn(await cli("Local stack", ["status", "--output-format", "json"], { cwd: folder }));
     const port = new URL(DB_URL).port, container = spawnSync("docker", ["ps", "--filter", `publish=${port}`, "--format", "{{.Names}}"]).stdout.toString().trim();
-    const inside = (args, input) => { const r = spawnSync("docker", ["exec", "-i", container, ...args], { input, maxBuffer: 1e9 }); if (r.status) throw new Error(r.stderr.toString().slice(0, 500)); return r.stdout.toString().trim(); };
+    const inside = (args, input, where = container) => { const r = spawnSync("docker", ["exec", "-i", where, ...args], { input, maxBuffer: 1e9 }); if (r.status) throw new Error(r.stderr.toString().slice(0, 500)); return r.stdout.toString().trim(); };
     const sql = (query, user = "postgres") => inside(["psql", "-U", user, "-d", "postgres", "-XAtq", "-v", "ON_ERROR_STOP=1", "-f", "-"], query);
     const api = (path, key = anon, init = {}) => fetch(url + path, { ...init, headers: { apikey: key === server ? server : anon, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...init.headers } });
     const signIn = async ({ email, password }) => (await (await api("/auth/v1/token?grant_type=password", anon, { method: "POST", body: JSON.stringify({ email, password }) })).json()).access_token;
-    return { folder, server, sql, api, signIn, dump: () => inside(["pg_dump", "-U", "postgres", "-d", "postgres", "--schema-only", "--schema=public", "--schema=private", "--schema=supabase_migrations"]).replace(/^\\(un)?restrict .*$/gm, "").replace(/, pg_attver=\d+/g, "") };
+    const move = (one, other) => inside(["mv", one, other], undefined, container.replace("_db_", "_storage_"));
+    return { folder, server, sql, api, signIn, move, dump: () => inside(["pg_dump", "-U", "postgres", "-d", "postgres", "--schema-only", "--schema=public", "--schema=private", "--schema=supabase_migrations"]).replace(/^\\(un)?restrict .*$/gm, "").replace(/, pg_attver=\d+/g, "") };
 }
 const from = await stack(source), to = await stack(target);
 if (from.sql("select max(version) from supabase_migrations.schema_migrations") === "" || to.sql("select count(*) from auth.users") !== "0") throw new Error("See the top of this file for what the two stacks must be.");
@@ -61,6 +63,10 @@ from.sql("update storage.buckets set public = false where id = 'project-images'"
 from.sql(`update storage.buckets set file_size_limit = 5000, allowed_mime_types = '{image/jpeg}' where id = '${bucket}';
     insert into public.legal_holds (user_id, reason) values ('${bo.id}', 'rehearsal'); insert into public.account_deletion_jobs (former_user_id, state) values ('${cy.id}', 'db_prepared')`);
 
+// Settings that no backup holds: a restore has to name them.
+from.sql("drop event trigger if exists rehearsal; create or replace function private.rehearsal() returns event_trigger language plpgsql as 'begin end'; create event trigger rehearsal on ddl_command_end when tag in ('CREATE RULE') execute function private.rehearsal(); alter role authenticated set statement_timeout = '7s'");
+from.sql("drop policy if exists rehearsal on realtime.messages; create policy rehearsal on realtime.messages for select to authenticated using (false)", "supabase_admin");
+
 // --- Back up
 const work = mkdtempSync(join(tmpdir(), "specbound-rehearsal-")), home = join(work, "home"), copies = join(work, "copies"), said = [];
 const say = line => said.push(line), last = () => said.splice(0).join(" | ");
@@ -71,13 +77,28 @@ const configure = more => writeFileSync(join(home, "config.json"), JSON.stringif
 configure();
 check("without its second folder, the backup is still made, but the run fails", await run(home, say) === false && /no second copy .* the folder is not there/.test(last()));
 mkdirSync(copies);
-await new Promise(done => setTimeout(done, 1100)); // Each backup is named by its second.
-check("a complete run", await run(home, say) === true, last()); last();
-const ids = readdirSync(join(home, "backups")).sort(), id = ids.at(-1);
-check("the second folder has caught up, and has what is needed to open them", readdirSync(copies).sort().join() === [...ids, "HOW TO RESTORE.txt", "private-key.asc", "signing-public-key.mac", "signing-public-key.pem"].sort().join(), readdirSync(copies));
+const lost = Object.keys(ana.files)[1], [lostId, version] = from.sql(`select id, version from storage.objects where name = ${text(lost)}`).split("|"), at = `/mnt/stub/stub/project-images/${lost}/${version}`;
+from.move(at, "/tmp/lost");
+const flawed = await run(home, say), told = last(), [, flawedId] = readdirSync(copies).filter(name => /^\d/.test(name)).sort();
+check("one lost file is named, and everything else is still backed up twice", flawed === false && told.includes(`1 file could not be read as the database describes. By id in storage.objects, with Storage's answer: ${lostId} (500)`) && !/no second copy/.test(told) && !!flawedId, told);
+from.move("/tmp/lost", at);
+check("status and drill say so too", await status(home, say) === false && last().includes(`${flawedId}: made with problems: 0 differences, 1 unreadable file`) && await drill(home, undefined, code, say) === false && /1 file missing or different/.test(last()));
+for (const folder of [join(home, "backups"), copies]) rmSync(join(folder, flawedId), { recursive: true });
+
+const containers = () => spawnSync("docker", ["ps", "-aq", "--filter", "label=specbound-backup"]).stdout.toString().trim(), wait = ms => new Promise(done => setTimeout(done, ms));
+const killed = spawn(process.execPath, [fileURLToPath(new URL("../backup.js", import.meta.url)), "run", "--home", home], { stdio: "ignore" });
+for (let i = 0; i < 100 && !containers(); i++) await wait(300);
+const started = containers();
+await wait(1000);
+killed.kill("SIGKILL");
+for (let i = 0; i < 30 && containers(); i++) await wait(500);
+check("a run that is killed leaves no container with a login or data behind", started && !containers(), `${started} / ${containers()}`);
+check("a complete run, right after that", await run(home, say) === true, last()); last();
+const ids = readdirSync(join(home, "backups")).filter(name => /^\d/.test(name)).sort(), id = ids.at(-1);
+check("both folders hold the same backups, and what is needed to open them", [copies, join(home, "backups")].every(folder => readdirSync(folder).sort().join() === [...ids, "HOW TO RESTORE.txt", "private-key.asc", "signing-public-key.mac", "signing-public-key.pem"].sort().join()) && ids.length === 2, readdirSync(copies));
 const everything = readdirSync(work, { recursive: true }).filter(name => /\.\w+$/.test(name)).map(name => readFileSync(join(work, name)));
 check("nothing readable, and no recovery code, in any file", !everything.some(data => data.includes(MARK) || data.includes("example.test") || data.includes(code) || data.includes(code.replaceAll("-", ""))));
-check("no container is left", spawnSync("docker", ["ps", "-aq", "--filter", "label=specbound-backup"]).stdout.toString() === "");
+check("no container is left", containers() === "");
 
 // --- Damage and tricks
 const spoiled = (name, change) => { const folder = join(work, name); cpSync(copies, folder, { recursive: true }); for (const file of readdirSync(join(folder, id))) chmodSync(join(folder, id, file), 0o600); change(folder, join(folder, id)); return refusal(() => drill(home, folder, code, () => {})); };
@@ -95,7 +116,7 @@ const broken = join(home, "backups", ids[0], "backup.tar.gpg"), original = readF
 check("status notices a damaged backup", await status(home, say) === false && /it is damaged/.test(last())); writeFileSync(broken, original);
 
 // --- Drill
-check("the drill passes", await drill(home, undefined, code, say) === true, last()); last();
+check("the drill passes, with either folder", await drill(home, undefined, code, say) === true && await drill(home, join(home, "backups"), code, say) === true, last()); last();
 check("and then status finds nothing wrong", await status(home, say) === true, last()); last();
 const entries = unpack(await decrypt(readFileSync(join(copies, id, "backup.tar.gpg")), join(copies, "private-key.asc"), code));
 const altered = async (file, find, replacement) => { const before = entries[file].toString(), after = before.replace(find, replacement); if (after === before) throw new Error(`${file}: nothing matched ${find}`); return (await testRestore({ ...entries, [file]: Buffer.from(after) })).join(", "); };
@@ -111,7 +132,7 @@ check("the restore test notices a lost row, open table, opened function and lost
 check("it refuses to restore into the project the backup came from", /came from/.test(await refusal(() => restore(join(copies, id), `local:${source}`, code, say))));
 const restored = await restore(join(copies, id), `local:${target}`, code, say), report = last();
 check("the restore reports no difference", restored === true, report);
-check("and says what is left to do", ["scheduled jobs: ", "Vault secrets: ", "roles: "].every(what => report.includes(what)), report);
+check("and says what is left to do", ["scheduled jobs: ", "Vault secrets: ", "roles: ", "event trigger rehearsal (missing)", "policy realtime.messages rehearsal (missing)", "setting of role authenticated statement_timeout (different)"].every(what => report.includes(what)), report);
 check("it refuses a project that is not empty", /not an empty project/.test(await refusal(() => restore(join(copies, id), `local:${target}`, code, say))));
 
 // --- The same questions asked in other ways, without the tool's own comparison

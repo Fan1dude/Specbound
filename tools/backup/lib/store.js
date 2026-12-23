@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isSigned } from "./crypt.js";
 import { Problem, sha256 } from "./util.js";
@@ -8,6 +9,12 @@ const PARTS = ["backup.tar.gpg", "manifest.json", "manifest.sig"];
 const NAME = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/;
 export const nameAt = date => date.toISOString().replace(/[-:]|\.\d+/g, "");
 const timeOf = id => Date.parse(id.replace(NAME, "$1-$2-$3T$4:$5:$6Z"));
+const isName = name => NAME.test(name) && timeOf(name) > 0 && nameAt(new Date(timeOf(name))) === name; // A date that exists.
+const isPartial = name => name.endsWith(".partial") && isName(name.slice(0, -8));
+
+// A link (on Windows also a junction) could lead to another folder of backups, so none is followed.
+const isLink = path => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+export const namesIn = folder => readdirSync(folder).filter(name => isName(name) && !isLink(join(folder, name))).sort();
 
 // Windows can refuse for a moment while a virus scanner or a sync program has a file open.
 function patiently(work) {
@@ -21,7 +28,8 @@ function patiently(work) {
     }
 }
 
-// A backup counts only if this program signed it, nothing in it has changed since, and its restore test passed.
+// A backup is intact if this program signed it and nothing in it has changed since. It is good if it is also complete
+// and passed its restore test. `archive` is what was checked: use that, because the file could change afterwards.
 export function inspect(folder, id, publicKey) {
     const read = part => readFileSync(join(folder, id, part));
     const found = { id, time: timeOf(id), good: false };
@@ -32,17 +40,17 @@ export function inspect(folder, id, publicKey) {
         if (manifest.id !== id) return { ...found, problem: "it belongs under another name" };
         const archive = read("backup.tar.gpg");
         if (sha256(archive) !== manifest.sha256) return { ...found, problem: "it is damaged" };
-        return { ...found, manifest, good: manifest.differences === 0 };
-    } catch {
-        return { ...found, problem: "it is incomplete" };
+        return { ...found, archive, manifest, good: manifest.differences === 0 && manifest.unreadable === 0 };
+    } catch (error) {
+        return { ...found, problem: ["ENOENT", undefined].includes(error.code) ? "it is incomplete" : `it could not be read (${error.code})` };
     }
 }
 
 export function list(folder, publicKey) {
-    const names = readdirSync(folder);
+    const names = namesIn(folder);
     return {
-        backups: names.filter(name => NAME.test(name)).sort().map(id => inspect(folder, id, publicKey)),
-        unknown: names.filter(name => !NAME.test(name) && !KIT.includes(name) && !/\.partial$/.test(name))
+        backups: names.map(id => ({ ...inspect(folder, id, publicKey), archive: undefined })), // Not all in memory at once.
+        unknown: readdirSync(folder).filter(name => !names.includes(name) && !KIT.includes(name) && (!isPartial(name) || isLink(join(folder, name))))
     };
 }
 
@@ -64,6 +72,7 @@ export function save(folder, id, parts, publicKey) {
 export function remove(folder, id) {
     const target = join(folder, id);
     if (!existsSync(target)) return;
+    if (isLink(target)) throw new Problem(`${target} is a link to another place. Nothing was deleted.`);
     for (const part of PARTS) {
         const file = join(target, part);
         if (existsSync(file)) patiently(() => { chmodSync(file, 0o600); unlinkSync(file); });
@@ -71,7 +80,7 @@ export function remove(folder, id) {
     patiently(() => rmdirSync(target));
 }
 
-export const removePartial = folder => readdirSync(folder).filter(name => name.endsWith(".partial") && NAME.test(name.slice(0, -8))).forEach(name => remove(folder, name));
+export const removePartial = folder => readdirSync(folder).filter(isPartial).forEach(name => remove(folder, name));
 
 // What someone needs, besides the recovery code, to open the backups beside it. Safe to keep there: see lib/crypt.js.
 export const KIT = ["private-key.asc", "signing-public-key.pem", "signing-public-key.mac", "HOW TO RESTORE.txt"];
@@ -79,9 +88,16 @@ export function addKit(home, folder) {
     for (const name of KIT) {
         const from = readFileSync(join(home, name)), to = join(folder, name);
         if (!existsSync(to)) writeFileSync(to, from, { flag: "wx", flush: true });
-        else if (!readFileSync(to).equals(from)) throw new Problem(`${to} is not from this computer. Use a separate folder for each computer.`);
+        else if (!readFileSync(to).equals(from)) throw new Problem(`${to} is damaged or belongs to another computer. Each computer needs a folder of its own.`);
     }
 }
+export const missingFromKit = (home, folder) => KIT.filter(name => {
+    try {
+        return !readFileSync(join(folder, name)).equals(readFileSync(join(home, name)));
+    } catch {
+        return true;
+    }
+});
 
 // Backups hold personal data and must never be committed.
 export function checkPlace(folder) {
@@ -91,23 +107,29 @@ export function checkPlace(folder) {
     }
 }
 
-// Only one run at a time. A lock whose owner is gone is taken over. Returns what releases it.
+// Only one run at a time. Each run first leaves a file of its own and then looks for others. So of two that start
+// together at least one sees the other and stops. A file whose run is gone means nothing. Returns what ends the lock.
 export function lock(home) {
-    const file = join(home, "lock");
+    const own = `lock-${process.pid}-${randomBytes(4).toString("hex")}`, release = () => unlinkSync(join(home, own));
+    writeFileSync(join(home, own), "", { flag: "wx" });
+    for (const name of readdirSync(home).filter(name => name.startsWith("lock-") && name !== own)) {
+        if (isRunning(join(home, name), Number(name.split("-")[1]))) {
+            release();
+            throw new Problem("Another run is not finished yet.");
+        }
+        try {
+            unlinkSync(join(home, name));
+        } catch { /* It does no harm. */ }
+    }
+    return release;
+}
+
+function isRunning(file, pid) {
     try {
-        const alive = Number(readFileSync(file, "utf8")), age = Date.now() - statSync(file).mtimeMs;
-        process.kill(alive, 0);
-        if (age < 3 * 3_600_000) throw new Problem("Another run is not finished yet.");
+        if (Date.now() - statSync(file).mtimeMs > 3 * 3_600_000) return false; // Another program can have got its number.
+        process.kill(pid, 0); // Sends nothing. It fails if there is no such process.
+        return true;
     } catch (error) {
-        if (error instanceof Problem) throw error;
+        return error.code === "EPERM";
     }
-    try {
-        unlinkSync(file);
-    } catch { /* There was none. */ }
-    try {
-        writeFileSync(file, String(process.pid), { flag: "wx" });
-    } catch {
-        throw new Problem("Another run has just started.");
-    }
-    return () => unlinkSync(file);
 }

@@ -1,14 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { hide, Problem, run, script } from "./util.js";
 
 // Takes the dumps and hosts the restore test. Its major version must match the project's.
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.158@sha256:99b1729aeb0bac314445024fc149fbd39306170b61dd50800ccf180327ab3459";
 const LABEL = "specbound-backup";
-// Seconds. A container ends and disappears by itself after this, even if this program was stopped halfway.
-const LIMIT = "3600";
+const LIMIT = 3600; // seconds that a container may live
 
 // Schemas that Supabase creates and updates itself. Every other schema is Specbound's and is backed up, so a new one
 // is included without a change here. From auth and storage only the rows, policies and Specbound's triggers are used.
@@ -51,11 +50,12 @@ export function jsonIn(output) {
     return JSON.parse(text.slice(text.search(/[[{]/)));
 }
 
-// How to reach the project. `source` is a project ref, or local:<folder> for a stack on this computer.
+// How to reach the project. `source` is a project ref, or local:<full path> for a stack on this computer.
 export function locate(source) {
     if (/^[a-z]{20}$/.test(source)) return { ref: source, flags: [`--remote=${source}`], url: `https://${source}.supabase.co` };
-    if (source?.startsWith("local:") && existsSync(join(source.slice(6), "supabase"))) return { local: true, flags: [], cwd: source.slice(6) };
-    throw new Problem("\"source\" must be a project ref, or local:<folder> of a local stack.");
+    const folder = source?.startsWith("local:") ? source.slice(6) : "";
+    if (isAbsolute(folder) && existsSync(join(folder, "supabase"))) return { local: true, flags: [], cwd: folder };
+    throw new Problem("The project must be given as its ref, or as local:<full path> of a local stack.");
 }
 
 // A dry run signs in with the CLI's saved login, gets a temporary database login and prints it without dumping
@@ -72,38 +72,41 @@ async function connection(place) {
     return { ...env, PGCONNECT_TIMEOUT: "20", ...place.local ? { PGSSLMODE: "disable" } : { PGSSLMODE: "verify-full", PGSSLROOTCERT: "/work/ca.pem" } };
 }
 
-// A container that exists only for one piece of work: no log, no disk, and gone afterwards.
-async function withContainer(args, command, work) {
+// A container that exists only for one piece of work, with no log and no disk. It ends when its input closes, and that
+// happens as soon as this program ends, even if it was killed. So nothing readable stays behind.
+async function withContainer(args, first, work) {
     const name = `${LABEL}-${randomBytes(6).toString("hex")}`;
     if (!(await docker("Docker", ["image", "ls", "--quiet", IMAGE.split("@")[0]], { explain: true })).length) {
         await docker("Download of the Postgres image", ["pull", "--quiet", IMAGE], { explain: true, timeout: 1_800_000 });
     }
+    const life = await docker("Container start", ["run", "--interactive", "--rm", "--name", name, "--label", LABEL, "--log-driver", "none", "--no-healthcheck",
+        "--tmpfs", "/work:mode=0700", "--tmpfs", "/tmp", ...args, "--entrypoint", "sh", IMAGE, "-c", `${first} echo ready; exec timeout ${LIMIT} cat`], { explain: true, stay: true });
     try {
-        await docker("Container start", ["run", "--detach", "--rm", "--name", name, "--label", LABEL, "--log-driver", "none", "--no-healthcheck",
-            "--tmpfs", "/work:mode=0700", "--tmpfs", "/tmp", ...args, IMAGE, ...command], { explain: true });
         return await work({
             write: (file, data) => docker(`Writing ${file}`, ["exec", "-i", name, "sh", "-c", `umask 077; cat > /work/${file}`], { input: data }),
             read: file => docker(`Reading ${file}`, ["exec", name, "cat", `/work/${file}`]),
             exec: (step, line, options) => docker(step, ["exec", "-i", name, ...line], options)
         });
     } finally {
+        life.stdin.end();
         await docker("Container removal", ["rm", "--force", name]).catch(() => {});
     }
 }
 
 const AUTHORITY = new URL("../supabase-ca.pem", import.meta.url);
 // The CLI's own container uses the host network too, so whatever the CLI can reach, this can.
-const REMOTE = ["--network", "host", "--entrypoint", "sleep"];
+const REMOTE = ["--network", "host"];
 const settings = env => Object.entries(env).map(([key, value]) => `export ${key}='${value}'\n`).join("");
 const LISTS = { PLATFORM: list(PLATFORM), SKIPPED: list(SKIPPED) };
+// Right before it is needed, because the login expires within minutes.
+const signIn = async (box, place) => box.write("env", settings({ ...await connection(place), ...LISTS }));
 
 // Reads the whole database at one moment. Returns the SQL files and what is needed to check them.
-export async function dump(place, ca = AUTHORITY) {
-    const login = await connection(place);
-    return withContainer(REMOTE, [LIMIT], async box => {
-        await box.write("env", settings({ ...login, ...LISTS }));
+export function dump(place, ca = AUTHORITY) {
+    return withContainer(REMOTE, "", async box => {
         await box.write("ca.pem", readFileSync(ca));
         for (const file of ["fingerprint.sql", "before-schema.sql"]) await box.write(file, script(file));
+        await signIn(box, place);
         await box.exec("Database dump", ["bash", "-s"], { input: script("dump.sh"), explain: true, timeout: 900_000 });
         const files = {};
         for (const file of ["schema.sql", "data.sql", "managed.sql", "platform.sql", "fingerprint.json", "files.json", "again.json", "time"]) files[file] = await box.read(file);
@@ -113,6 +116,9 @@ export async function dump(place, ca = AUTHORITY) {
     });
 }
 
+// How fingerprint.sql marks what is not in a backup.
+export const BY_HAND = /^by hand: /;
+
 // What differs between two fingerprints, as readable names.
 export function differences(source, copy) {
     return [...new Set([...Object.keys(source), ...Object.keys(copy)])].filter(key => source[key] !== copy[key]).sort()
@@ -120,34 +126,39 @@ export function differences(source, copy) {
 }
 
 // Rebuilds the database from a backup's own files and returns every difference from what was recorded at the source.
-export async function testRestore(files) {
+export function testRestore(files) {
     const password = randomBytes(16).toString("hex"); // Postgres wants one, but nothing can connect to it.
-    return withContainer(["--network", "none", "--tmpfs", "/var/lib/postgresql/data", "--env", `POSTGRES_PASSWORD=${password}`, "--entrypoint", "timeout"],
-        [LIMIT, "docker-entrypoint.sh", "postgres", "-D", "/etc/postgresql"], async box => {
+    return withContainer(["--network", "none", "--tmpfs", "/var/lib/postgresql/data", "--env", `POSTGRES_PASSWORD=${password}`],
+        "docker-entrypoint.sh postgres -D /etc/postgresql > /dev/null 2>&1 &", async box => {
         await box.write("env", settings(LISTS));
         await box.write("fingerprint.sql", script("fingerprint.sql"));
         for (const file of ["platform.sql", "schema.sql", "data.sql", "managed.sql"]) await box.write(file, files[file]);
         // It listens on TCP only once its first setup is over.
         await box.exec("Start of the test database", ["sh", "-c", "for i in $(seq 90); do pg_isready -q -h 127.0.0.1 && exit; sleep 1; done; exit 1"]);
         await box.exec("Restore test", ["bash", "-s"], { input: script("restore-test.sh"), explain: true, timeout: 900_000 });
-        return differences(JSON.parse(files["fingerprint.json"]), JSON.parse(await box.read("restored.json")));
+        return differences(JSON.parse(files["fingerprint.json"]), JSON.parse(await box.read("restored.json"))).filter(name => !BY_HAND.test(name));
     });
 }
 
 // Fills a new, empty project. `upload` runs in between, because the files need their buckets first and change their
-// rows. Returns every difference from the source; an extension that only the new project has is not one.
-export async function restoreInto(place, files, upload, ca = AUTHORITY) {
-    const login = await connection(place);
-    return withContainer(REMOTE, [LIMIT], async box => {
-        await box.write("env", settings({ ...login, ...LISTS }));
+// rows. Returns every difference from the source, but not what only the newer project has of Supabase's own.
+export function restoreInto(place, files, upload, ca = AUTHORITY) {
+    return withContainer(REMOTE, "", async box => {
         await box.write("ca.pem", readFileSync(ca));
         await box.write("fingerprint.sql", script("fingerprint.sql"));
         for (const file of ["schema.sql", "data.sql", "managed.sql", "files.json"]) await box.write(file, files[file]);
         const step = (name, part) => box.exec(name, ["bash", "-s", part], { input: script("restore.sh"), explain: true, timeout: 900_000 });
-        await step("Restore of the database", "database");
-        await upload();
-        await step("Restore of the file records", "files");
+        await signIn(box, place);
+        await step("Restore of the database", "database"); // All of it, or nothing.
+        try {
+            await upload();
+            await signIn(box, place);
+            await step("Restore of the file records", "files");
+        } catch (error) {
+            if (!(error instanceof Problem)) throw error;
+            throw new Problem(`${error.message}. The new project is now half filled. Delete it and start again with another one.`);
+        }
         return differences(JSON.parse(files["fingerprint.json"]), JSON.parse(await box.read("restored.json")))
-            .filter(name => !/^extension .* \(extra\)$/.test(name));
+            .filter(name => !/^(extension|(rows|row security) (auth|storage)\.).* \(extra\)$/.test(name));
     });
 }
