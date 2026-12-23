@@ -143,6 +143,19 @@ export async function searchProfiles(query) {
     return data || [];
 }
 
+// "Same" and "same" count as one name, as in the database (migration 0059).
+export async function isUsernameTaken(username) {
+    const { data, error } = await supabase
+        .from("profiles")
+        .select("id")
+        .ilike("username", escapeLikeSpecialChars(username))
+        .limit(1);
+
+    if (error) throw error;
+
+    return data.length > 0;
+}
+
 // Confirms a profiles row exists for a signed-up user — created by an
 // auth.users trigger (see docs/AUTH_ARCHITECTURE.md), not by this
 // function. This used to also attempt an .insert() as a fallback for
