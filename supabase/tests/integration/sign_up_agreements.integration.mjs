@@ -63,6 +63,7 @@ for (const [name, data] of [
     const answer = await signUp(data, email);
     check(`${name}: no account`, !answer.ok && !exists(email), answer.text);
 }
+check("a day that never existed is no version", sql(`select string_agg(version, ',') from public.valid_agreements('{"age_13": "2026-13-01", "us_resident": "2026-02-31", "terms": "2026-02-31", "privacy": "2026-02-28"}')`) === "2026-02-28");
 const invited = address();
 const admin = await http("/auth/v1/admin/users", SERVICE_ROLE_KEY, { email: invited, password: "Synthetic-Test-1!", email_confirm: true });
 check("the server's own key does not get around it either", !admin.ok && !exists(invited), admin.text);
