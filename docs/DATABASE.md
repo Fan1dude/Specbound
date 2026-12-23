@@ -56,7 +56,13 @@ Indexes: named for what they serve — `<table>_<columns>_idx` (e.g. `project_dr
 
 **Fixed**: `0000_baseline_pre_tracked_tables.sql` (added 2026-08-01, numbered `0000` rather than renumbering anything — see that file's own header) reconstructs all three tables and the signup trigger from evidence across the tracked migrations and application code, letting a brand-new project bootstrap from `0000` through `0023` with no manual intervention.
 
-**What this does and doesn't close**: `0000` is a reconstruction good enough for fresh-project bootstrapping — it is *not* a captured, verified-identical copy of the real production database's actual table definitions or trigger function body. That verification still requires a one-time, read-only introspection query (`pg_get_triggerdef()`/`pg_get_functiondef()`) run manually against the live project, which remains out of reach from this implementation environment (anon/authenticated PostgREST access only). Still tracked as its own backlog item, "Formalize existing profiles/builds/build_revisions against real production schema," in `ROADMAP.md` — narrower in scope now that `0000` exists, but not fully closed.
+**Compared with production on 2026-12-23**, read-only, at migration `0056`: tables, columns, constraints, indexes, policies, rights, functions and triggers of `public`, and the policies and triggers of Storage. Every function that a migration made, every right and every rule about who may do what is the same. The differences come from the time before migrations:
+
+- Column types and columns that may be empty in `builds`, `build_revisions` and `profiles`. `0067` corrects them.
+- Other names for two policies on `profiles`, and for keys and constraints of the three tables. A migration that drops one of them has to look its name up first, as `0044` does.
+- Other defaults for `builds.status` (`in_progress`), `builds.featured_order` (0), `build_revisions.update_type` (`progress`) and `profiles.id`; publishing always sets the first and third. An unused column, `build_revisions.timespent`.
+- The older parts catalog (`0020`, `0021`): `search_components()`, its indexes, stricter columns, a second pair of policies that let everybody read, and the extension `pg_trgm`.
+- `pg_cron` and `pg_net`, which `docs/OPERATIONS.md` switches on, and the picture bucket, which was made private by hand (`0058` does it for every copy).
 
 ---
 
