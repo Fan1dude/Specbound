@@ -61,6 +61,7 @@
             const url = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
             return import(url(authSource
                 .replace('"./supabase.js"', `"${url("export const supabase = { auth: window.__auth };")}"`)
+                .replace("window.location.reload()", "window.__reloads++")
                 .replace('"../utils/unavailablePage.js"', `"${new URL("../js/utils/unavailablePage.js", location.href)}"`)));
         };
         const askForUser = async (...given) => (await loadAuth(...given)).getCurrentUser();
@@ -81,6 +82,9 @@
         main.innerHTML = "";
         await (await loadAuth(noAnswer, null)).requireAuth("#login");
         test("who is signed out is", location.hash === "#login" && !main.innerHTML);
+        window.__reloads = 0;
+        const show = persisted => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted })); return window.__reloads; };
+        test("and with the Back button the page loads again, instead of waiting as it was left", show(false) === 0 && show(true) === 1);
         main.remove();
 
         const again = await loadAuth(noAnswer, null, { name: "AuthRetryableFetchError" });
