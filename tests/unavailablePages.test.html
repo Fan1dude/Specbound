@@ -54,7 +54,8 @@
 
             const url = new URL(script, location.href);
             const src = (await (await fetch(url)).text())
-                .replace(/from "(\.[^"]+)"/g, (_, path) => `from "${path in mocks ? blobUrl(mocks[path]) : new URL(path, url).href}"`);
+                .replace(/from "(\.[^"]+)"/g, (_, path) => `from "${path in mocks ? blobUrl(mocks[path]) : new URL(path, url).href}"`)
+                .replaceAll("window.location.reload()", `globalThis.__calls.push("reload")`);
             const loaded = await import(blobUrl(src));
 
             await (start ? loaded[start]() : null);
@@ -153,6 +154,16 @@
                     textOf(main).slice(0, 300)
                 );
                 test("failed request: Try Again is a real, usable button", main.querySelector("button")?.type === "button");
+                test("failed request: the focus moves to the heading, which says what happened", document.activeElement === main.querySelector("h1"), document.activeElement?.tagName);
+            }
+
+            // --- The same while someone is typing outside of the page's content ---
+            {
+                const search = document.body.appendChild(document.createElement("input"));
+                search.focus();
+                await openBuild("return null;");
+                test("missing build: whoever is busy elsewhere keeps the focus", document.activeElement === search, document.activeElement?.tagName);
+                search.remove();
             }
 
             // --- The build arrives but can't be drawn ---
@@ -195,8 +206,13 @@
                 const waiting = await openEditor("return new Promise(() => {});", section);
                 test("editor: nothing can be typed while the draft is loading", waiting.inert && Boolean(waiting.querySelector("#fieldTitle")));
 
+                // As if someone left now, for example to sign in, and came back with the Back button.
+                const show = persisted => { globalThis.__calls.length = 0; window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted })); return globalThis.__calls.includes("reload"); };
+                test("editor: a page that was left while loading loads again when it is brought back", !show(false) && show(true));
+
                 const ready = await openEditor(`return { id: "draft-1", title: "Mine" };`, section);
                 test("editor: the form is usable once the draft is there", !ready.inert && textOf(document.getElementById("editorTitle")) === "Mine");
+                test("editor: a page with a draft in it is brought back as it was", !show(true));
             }
 
             // --- What the repositories make of the database's answers ---

@@ -36,6 +36,13 @@ if (!draftId) {
     initEditor(draftId);
 }
 
+// The browser can bring this page back as it was when someone left it, for
+// example to sign in. If it was still waiting for the draft then, it would
+// wait, and stay closed, for good.
+window.addEventListener("pageshow", event => {
+    if (event.persisted && document.getElementById("main")?.inert) window.location.reload();
+});
+
 async function initEditor(id) {
     const user = await requireAuth("../login.html");
     if (!user) return;

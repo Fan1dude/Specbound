@@ -352,6 +352,36 @@
             test("early arrow press: the arrows still work afterwards", second === "In Progress Rig", second);
         }
 
+        // --- Cases 14 and 15: the builders' names come last, or not at all. ----
+        {
+            const creator = () => document.getElementById("featuredCreator").textContent;
+            const reset = () => { document.getElementById("featuredTitle").textContent = "Loading..."; document.getElementById("featuredCreator").textContent = "Built by Creator"; };
+
+            rewrites['"../repositories/buildRepository.js"'] = blobUrl(buildRepoSrc);
+            rewrites['"../repositories/profileRepository.js"'] = blobUrl(`
+                export function getProfilesByIds(ids) {
+                    return new Promise(resolve => { globalThis.__deliverNames = () => resolve(ids.map(id => ({ id, username: "tester" }))); });
+                }
+            `);
+            reset();
+            await loadFeaturedModule();
+            await wait(50);
+            document.getElementById("nextFeatured").click();
+            const early = creator();
+            globalThis.__deliverNames();
+            await wait(50);
+
+            test("arrow pressed before the names arrive: no wrong name is shown", early === "Built by Creator", early);
+            test("arrow pressed before the names arrive: the first build comes with its name", readSlide().title === "Planning Rig" && creator() === "Built by tester", creator());
+
+            rewrites['"../repositories/profileRepository.js"'] = blobUrl(`export async function getProfilesByIds() { throw new Error("offline"); }`);
+            reset();
+            await loadFeaturedModule();
+            await wait(50);
+
+            test("only the names are missing: the builds are still shown", spotlight.checkVisibility() && readSlide().title === "Planning Rig" && creator() === "Built by Unknown Builder", creator());
+        }
+
         } catch (crashError) {
             test("no scenario threw or timed out before the file finished running", false, String(crashError?.stack || crashError));
         } finally {

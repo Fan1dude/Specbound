@@ -27,12 +27,15 @@ async function loadFeaturedBuilds() {
             return;
         }
 
-        featuredBuilds = await resolveBuildImageUrls(builds);
+        const ready = await resolveBuildImageUrls(builds);
 
-        const uniqueUserIds = [...new Set(featuredBuilds.map(build => build.user_id).filter(Boolean))];
-        const profiles = await getProfilesByIds(uniqueUserIds);
+        const uniqueUserIds = [...new Set(ready.map(build => build.user_id).filter(Boolean))];
+        // The builds are worth showing without the names, too.
+        const profiles = await getProfilesByIds(uniqueUserIds).catch(() => []);
 
         builderNameById = new Map(profiles.map(profile => [profile.id, profile.username || "Unknown Builder"]));
+        // Last, because the arrows work as soon as there is something in here.
+        featuredBuilds = ready;
 
         showBuild(0);
         startCarousel();

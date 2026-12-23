@@ -7,6 +7,9 @@ import { escapeHtml, escapeAttribute } from "./escapeHtml.js";
 //
 // Without `link`, the button reloads the page: for a failed request, where
 // trying again can help.
+//
+// The heading gets the focus, so that a screen reader says what happened. Not
+// if someone is already busy elsewhere, for example in the search field.
 export function renderUnavailablePage({ title, description, link = null }) {
     const main = document.getElementById("main");
 
@@ -15,8 +18,8 @@ export function renderUnavailablePage({ title, description, link = null }) {
     main.className = "content-page";
     main.inert = false;
     main.innerHTML = `
-        <div class="empty-state" role="status">
-            <h1>${escapeHtml(title)}</h1>
+        <div class="empty-state">
+            <h1 tabindex="-1">${escapeHtml(title)}</h1>
             <p>${escapeHtml(description)}</p>
             ${link
                 ? `<a class="btn btn-primary" href="${escapeAttribute(link.href)}">${escapeHtml(link.label)}</a>`
@@ -26,4 +29,6 @@ export function renderUnavailablePage({ title, description, link = null }) {
     `;
 
     main.querySelector("button")?.addEventListener("click", () => window.location.reload());
+
+    if (document.activeElement === document.body) main.querySelector("h1").focus();
 }
