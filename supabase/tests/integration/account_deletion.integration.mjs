@@ -315,12 +315,14 @@ const sections = {
             (select count(*) from storage.objects where owner_id = '${user.id}')`;
         // The hold starts slowly, through Docker and psql, and on a busy
         // computer far more slowly. So it gets that measured time as a head
-        // start, an eighth more after losing a round and an eighth less after
-        // winning one. Below zero, recovery gets the head start.
+        // start, then more after losing a round and less after winning one
+        // (below zero, recovery starts first): in smaller steps when the
+        // winner changes and in larger ones when not, until both arrive at
+        // about the same moment.
         const before = performance.now();
         await sqlAsync("select 1");
         const startUp = performance.now() - before;
-        let headStart = startUp;
+        let headStart = startUp, step = startUp / 2, holdWon;
         const wait = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
         for (let round = 0; round < rounds; round++) {
             const user = await newUser("race");
@@ -341,7 +343,10 @@ const sections = {
             await recover();
             const atHold = held.out.split("\n").pop(), final = sql(counts(user));
             seen[final] = (seen[final] ?? 0) + 1;
-            headStart += (final.startsWith("1") ? -1 : 1) * startUp / 8;
+            const last = holdWon;
+            holdWon = final.startsWith("1");
+            if (last !== undefined) step = Math.max(startUp / 16, step * (holdWon === last ? 1.5 : 0.5));
+            headStart += holdWon ? -step : step;
             if (!held.ok || atHold !== final) { broken++; console.log("     ", held.err, atHold, final); }
         }
         check(`hold race: nothing is deleted once a hold commits (${rounds} rounds, users/files left: ${JSON.stringify(seen)})`, broken === 0);
