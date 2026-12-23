@@ -1,6 +1,10 @@
 /*!
 @supabase/supabase-js 2.110.8, dist/umd/supabase.js from npm. Do not edit: see docs/OPERATIONS.md §6.
 
+It includes parts of two others, under the same licence as its own:
+Phoenix, Copyright (c) 2014 Chris McCord
+iceberg-js, Copyright (c) 2025 Supabase
+
 MIT License
 
 Copyright (c) 2020 Supabase

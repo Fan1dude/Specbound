@@ -6,9 +6,8 @@
 // This is a regex-based scan, not a full HTML/CSS/JS parser, so it won't catch
 // paths built at runtime (e.g. template-literal imports or `${var}`-constructed
 // asset URLs). It skips anything external (http(s)://, //, mailto:, tel:,
-// data:, javascript:, bare "#" anchors) and any bare module specifier in JS
-// (package names, CDN URLs like the Supabase ESM import) since those aren't
-// local files to check.
+// data:, javascript:, bare "#" anchors) and any module specifier in JS that is
+// not a path, since those aren't local files to check.
 //
 // Existence checks are case-sensitive even on this case-insensitive dev
 // filesystem, because the production host (Cloudflare Pages, on Linux) is
@@ -83,7 +82,7 @@ for (const file of jsFiles) {
     const text = readFileSync(file, "utf8");
     for (const m of text.matchAll(importRegex)) {
         const spec = m[1] ?? m[2];
-        if (!spec.startsWith(".") && !spec.startsWith("/")) continue; // bare specifier / CDN import, not a local file
+        if (!spec.startsWith(".") && !spec.startsWith("/")) continue; // not a local file
         checkRef(file, spec, m[0]);
     }
 }

@@ -186,6 +186,13 @@ if (!cspLine) {
             fail(`script-src allows ${source} — only the site itself and Cloudflare's own beacon may supply scripts`);
         }
     }
+    // Either of these would take the place of script-src without changing it.
+    for (const name of Object.keys(directives).filter((name) => name.startsWith("script-src-"))) {
+        fail(`${name} replaces script-src for some scripts — use script-src alone`);
+    }
+    if (/^\s*!\s*Content-Security-Policy\b/im.test(headers)) {
+        fail("_headers takes the Content-Security-Policy away from some pages");
+    }
     if (scriptSrc.some((v) => v.includes("unsafe-inline"))) {
         fail("script-src contains 'unsafe-inline' — this defeats the point of the bootstrap-script fix");
     }
