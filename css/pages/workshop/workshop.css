@@ -67,6 +67,19 @@
     margin: var(--space-1) 0 var(--space-2);
 }
 
+.workshop-next-step {
+    margin-bottom: var(--space-2);
+}
+
+.workshop-next-step h3 {
+    font-size: 1rem;
+}
+
+.workshop-next-step p {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
 .workshop-continue-card .progress {
     margin: var(--space-3) 0;
 }
@@ -99,10 +112,44 @@
     gap: var(--space-2);
 }
 
-.saved-project-card {
+.saved-project-card,
+.workshop-project {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+}
+
+.workshop-project > .card {
+    flex: 1;
+}
+
+.workshop-project-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+}
+
+.workshop-archived {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.workshop-archived-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+.workshop-archived-item h3 {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
 }
 
 .saved-remove-btn {

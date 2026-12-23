@@ -180,6 +180,9 @@ async function renderCoverImageFromPath(storagePath, altSource) {
 }
 
 function renderHero(build, username, updatedDate) {
+    const archivedBadge = document.getElementById("buildArchived");
+    if (archivedBadge) archivedBadge.hidden = !build.archived_at;
+
     setText(
         "buildTitle",
         build.title || "Untitled Blueprint"

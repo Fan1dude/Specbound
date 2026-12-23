@@ -51,8 +51,6 @@
 
         <section class="profile-checklist-card" id="profileChecklistCard" hidden></section>
 
-        <section class="workshop-stats" id="workshopStats"></section>
-
         <h2 class="sr-only">Continue building</h2>
 
         <section class="workshop-continue" id="workshopContinue">
@@ -61,6 +59,8 @@
                 <div class="skeleton skeleton-text"></div>
             </div>
         </section>
+
+        <section class="workshop-stats" id="workshopStats"></section>
 
         <section class="workshop-section" id="workshopDraftsSection" hidden>
             <div class="section-heading">
@@ -75,7 +75,7 @@
             <div class="section-heading split-heading">
                 <div>
                     <p class="hero-badge">My Projects</p>
-                    <h2 id="workshopProjectCount">Loading...</h2>
+                    <h2 id="workshopProjectCount" tabindex="-1">Loading...</h2>
                 </div>
 
                 <a href="upload.html" class="btn btn-secondary">
@@ -84,6 +84,16 @@
             </div>
 
             <div id="workshopProjects" class="project-grid"></div>
+        </section>
+
+        <section class="workshop-section" id="workshopArchivedSection" hidden>
+            <div class="section-heading">
+                <p class="hero-badge">Archive</p>
+                <h2>Archived Projects</h2>
+                <p>Out of the way, but not gone. Whoever could read them still can.</p>
+            </div>
+
+            <ul id="workshopArchived" class="workshop-archived" role="list"></ul>
         </section>
 
         <section class="workshop-section" id="workshopSavedSection">

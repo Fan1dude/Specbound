@@ -113,6 +113,10 @@ insert into calls values
         'exists (select 1 from public.project_drafts)', '', '', 'yes', '', '', ''),
     ('set_build_visibility', null, 'select public.set_build_visibility(#10, ''public'')',
         '(select visibility = ''public'' from public.builds)', '', '', 'yes', '', '', ''),
+    ('set_build_archived: private build', null, 'select public.set_build_archived(#10, true)',
+        '(select archived_at is not null from public.builds)', '', '', 'yes', '', '', ''),
+    ('set_build_archived: public build', 'select pg_temp.publish()', 'select public.set_build_archived(#10, true)',
+        '(select archived_at is not null from public.builds)', '', '', 'yes', '', '', ''),
     ('delete_build', 'select pg_temp.publish()', 'select public.delete_build(#10)',
         'not exists (select 1 from public.builds)', '', '', 'yes', '', '', ''),
 

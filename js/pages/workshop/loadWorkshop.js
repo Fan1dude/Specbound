@@ -8,8 +8,14 @@ import { getSavedBuildRefs } from "../../repositories/savedRepository.js";
 import { resolveBuildImageUrls } from "../../repositories/mediaRepository.js";
 import { renderWorkshop } from "./renderWorkshop.js";
 import { renderErrorState } from "../../utils/listState.js";
+import { chooseNext, listProjects } from "./chooseNext.js";
+
+let latestLoad = 0;
 
 export async function loadWorkshop() {
+    // Archiving loads the page again. If two of these overlap, the older answer
+    // must not replace the newer one.
+    const load = ++latestLoad;
     const user = await requireAuth("login.html");
 
     if (!user) return;
@@ -25,7 +31,7 @@ export async function loadWorkshop() {
         rawBuilds = await getMyBuilds(user.id);
     } catch (error) {
         console.error("Workshop projects load error:", error);
-        showWorkshopUnavailable();
+        if (load === latestLoad) showWorkshopUnavailable();
         return;
     }
 
@@ -76,31 +82,33 @@ export async function loadWorkshop() {
     const builds = await resolveBuildImageUrls(
         rawBuilds.map(build => ({ ...build, profiles: profile }))
     );
-    const latestBuild = builds[0] || null;
+    const projects = listProjects(builds, drafts);
+    const next = chooseNext(projects);
 
-    // Secondary: only feeds the Continue Building card's progress bar,
-    // which already renders sensible defaults (0%, "v0.1") when this is
-    // null — a failure here shouldn't block the rest of an otherwise-
-    // successful page load.
-    let latestRevision = null;
+    // Secondary: what the builder wrote down as the next step in the last
+    // Build Log. Without it the card still says which project it is.
+    let nextStep = null;
 
-    if (latestBuild) {
+    if (next?.build) {
         try {
-            latestRevision = await getLatestBuildRevision(latestBuild.id);
+            nextStep = (await getLatestBuildRevision(next.build.id))?.next_step || null;
         } catch (error) {
-            console.error("Workshop latest revision load error:", error);
+            console.error("Workshop next step load error:", error);
         }
     }
+
+    if (load !== latestLoad) return;
 
     renderWorkshop({
         user,
         profile,
         builds,
         revisionCount,
-        drafts,
-        latestBuild,
-        latestRevision,
-        savedBuilds
+        projects,
+        next,
+        nextStep,
+        savedBuilds,
+        onChanged: loadWorkshop
     });
 }
 
