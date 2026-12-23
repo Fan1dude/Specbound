@@ -22,3 +22,7 @@ updates:
     groups:
       ci-tools:
         patterns: ["*"]
+        # The site has its own copy of this one, and someone has to renew that by
+        # hand (docs/OPERATIONS.md §6). It gets a pull request of its own, so that
+        # the others need not wait.
+        exclude-patterns: ["@supabase/supabase-js"]

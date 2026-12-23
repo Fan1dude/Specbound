@@ -1,6 +1,9 @@
 // Keeps the safety rules for .github/workflows (docs/CI.md §2): a job runs only
 // code whose exact version is fixed here, can only read this repository, and gets
 // neither a secret nor text that a stranger can choose.
+//
+// The same thing can be written in many ways, so this does not look for what is
+// wrong: every line has to be of a kind that is listed here.
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,24 +12,60 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const WORKFLOWS = join(SCRIPT_DIR, "..", "..", ".github", "workflows");
 const problems = [];
 
+// When it runs, and with which rights. The same for every workflow.
+const TOP = `
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+`;
+
+const COMMANDS = [
+    /node tools\/ci\/[\w-]+\.js(?: \$\{\{ matrix\.part \}\})?/,
+    /node --test tools\/backup\/test\/unit\.test\.js/,
+    /npm ci --ignore-scripts/,
+    /npm install --global --ignore-scripts [\w@/-]+@\d+\.\d+\.\d+/,
+    /npx --no playwright install --with-deps chromium/, // Without --no, npx downloads what is not installed.
+    /deno (?:test|check) --no-lock [\w*./ ]+/
+];
+
+const LINES = [
+    /(?: *#.*)?/,
+    /name: [\w .,/*()+-]+/,
+    /  [\w-]+:/, // A job.
+    /    name: [\w .,/*()+-]+(?:\$\{\{ matrix\.part \}\}\))?/,
+    /    runs-on: (?:ubuntu|windows)-latest/,
+    /    timeout-minutes: \d+/,
+    /    strategy:/,
+    /      fail-fast: false/,
+    /      matrix:/,
+    /        part: \[[\w, ]+\]/,
+    /    steps:/,
+    /      - name: [\w .,/*()+-]+/,
+    /      (?:-| ) working-directory: [\w/-]+/,
+    // An action by its full commit, then its version. A tag alone can be moved to other code.
+    /      (?:-| ) uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+/,
+    /        with:/,
+    /          node-version: \d+/,
+    new RegExp(`      (?:-| ) run: (?:${COMMANDS.map(command => command.source).join("|")})`)
+].map(line => new RegExp(`^(?:${line.source})$`));
+
 for (const name of readdirSync(WORKFLOWS)) {
-    const text = readFileSync(join(WORKFLOWS, name), "utf8").replaceAll("\r\n", "\n");
-    const refuse = (pattern, reason) => {
-        for (const [match] of text.matchAll(pattern)) problems.push(`${name}: ${match.trim()}\n  ${reason}`);
-    };
-
-    refuse(/\buses:(?! [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$).*$/gm,
-        "Name the action's full commit, then its version: owner/name@<commit> # v1.2.3. A tag can be moved to other code.");
-    refuse(/\bnpm (?:i|install|exec)\b(?! --global --ignore-scripts [\w@/-]+@\d+\.\d+\.\d+$).*$/gm,
-        "Use `npm ci --ignore-scripts`, or `npm install --global --ignore-scripts <name>@<exact version>`.");
-    refuse(/\bnpm ci\b(?! --ignore-scripts$).*$/gm, "Use `npm ci --ignore-scripts`.");
-    refuse(/\bnpx\b(?! --no ).*$/gm, "Use `npx --no <name>`. Without it, npx downloads the newest version of what is not installed.");
-    refuse(/\$\{\{(?! matrix\.\w+ \}\}).*?\}\}/g, "Only values of the matrix, no secrets and nothing from the event.");
-    refuse(/\b(?:pull_request_target|workflow_run)\b/g, "This would run code from a stranger's pull request with this repository's rights.");
-
-    if (text.match(/\bpermissions:/g)?.length !== 1 || !/^permissions:\n  contents: read\n\n/m.test(text)) {
-        problems.push(`${name}: it must say "permissions: contents: read" once, at the top, and nothing else about permissions.`);
+    const text = readFileSync(join(WORKFLOWS, name), "utf8").replaceAll("\r\n", "\n"), [title] = text.split("\n", 1);
+    if (!text.startsWith(`${title}\n${TOP}`)) {
+        problems.push(`${name}: its first lines must be a name and then the ones in check-workflows.js, which say when it runs and that it can only read.`);
+        continue;
     }
+    [title, ...text.slice(title.length + 1 + TOP.length).split("\n")].forEach(line => {
+        if (!LINES.some(known => known.test(line))) {
+            problems.push(`${name}: ${line.trim()}\n  check-workflows.js does not know this kind of line. Add it there only if it follows the rules in docs/CI.md §2.`);
+        }
+    });
 }
 
 const { packages } = JSON.parse(readFileSync(join(SCRIPT_DIR, "package-lock.json"), "utf8"));

@@ -66,9 +66,11 @@ A job runs only code whose exact version is fixed in this repository, so that a 
 - npm packages from npm itself, with the checksums in `tools/ci/package-lock.json`. Their install scripts do not run.
 - Deno and the Supabase CLI by their exact version.
 
-**`tools/ci/check-workflows.js`** refuses anything else in `.github/workflows`. It also refuses secrets, more rights than reading this repository, and text that a stranger can choose, such as the title of a pull request.
+What GitHub's machines bring themselves is not fixed: the system with its packages, and which Node 24 it is.
 
-Once a month, Dependabot (`.github/dependabot.yml`) opens pull requests for the actions and the npm packages, with versions that have been out for a week or more. It merges nothing. It does not see the versions of Deno, the Supabase CLI and Node in `ci.yml`: change those by hand. Node 24 is supported until April 2028.
+**`tools/ci/check-workflows.js`** lists every kind of line that a workflow may have, and refuses any other. Add a new kind there only if what it runs has a fixed version, and if it needs no secret, no more rights than reading this repository, and no text that a stranger can choose, such as the title of a pull request.
+
+Once a month, Dependabot (`.github/dependabot.yml`) opens pull requests for the actions and the npm packages, with versions that have been out for a week or more. It merges nothing. It does not see the versions of Deno, the Supabase CLI and Node in `ci.yml`, or the one of the Supabase client that the Edge Functions import: change those by hand, to one that has been out for a week. Node 24 is supported until April 2028.
 
 ---
 
