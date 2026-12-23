@@ -806,9 +806,9 @@ Complaints come to support@specboundapp.com (decision 15). **The adult owner dec
 
    If something is missing, ask for it.
 3. [ ] Look at the project. Save what it shows now, privately.
-4. [ ] If the adult owner decides that it has to go: ask the builder to unpublish it or replace the picture. If that takes too long, a staff member makes the project private with approved SQL, which deletes nothing. There is no button for it.
+4. [ ] If the adult owner decides that it has to go: ask the builder to unpublish it or replace the picture. If that takes too long, a staff member makes the project private with approved SQL, which deletes nothing. There is no button for it. **This does not hold by itself:** the builder can publish the project again with one click. Tell them not to, look at it again after a day, and if they do, the adult owner blocks the account in the Supabase dashboard; somebody who is signed in can go on for up to an hour after that. Addresses of its pictures that somebody already has work for up to 7 days.
 5. [ ] Tell the builder what was hidden, why, and that they can object. Pass on the complaint without the sender's private address or phone number.
-6. [ ] If the builder objects, § 512(g)(3) asks for: a signature; what was removed and where it was; a statement, under penalty of perjury, that they believe it was a mistake or a mix-up; their name, address and phone number; and that they accept a U.S. federal court. Pass the objection on to the person who complained.
+6. [ ] If the builder objects, § 512(g)(3) asks for: a signature; what was removed and where it was; a statement, under penalty of perjury, that they believe it was a mistake or a mix-up; their name, address and phone number; that they accept the federal district court for their address; and that they accept being served by the person who complained or by an agent of that person. If something is missing, ask for it. Pass the objection on to the person who complained.
 7. [ ] Without a lawsuit, § 512(g)(2)(C) puts the material back 10 to 14 business days after the objection.
 8. [ ] Somebody who does this again and again: the adult owner decides about the account (Community Guidelines).
 9. [ ] Keep the complaint, the decision and the dates in a private place, not in this repository.
