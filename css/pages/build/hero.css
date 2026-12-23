@@ -3,7 +3,11 @@
     margin-top: 40px;
 }
 
+/* The text decides how tall the cover is, from the minimum up, and the picture
+   fills it: a long title or description must not be cut off on a phone. */
 .blueprint-cover {
+    display: grid;
+    align-items: end;
     min-height: 560px;
     position: relative;
     overflow: hidden;
@@ -14,11 +18,11 @@
 }
 
 .blueprint-cover img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    min-height: 560px;
     object-fit: cover;
-    display: block;
 }
 
 .blueprint-overlay {
@@ -29,12 +33,11 @@
 }
 
 .blueprint-hero-content {
-    position: absolute;
-    left: 56px;
-    right: 56px;
-    bottom: 44px;
+    position: relative;
     z-index: 2;
-    max-width: 850px;
+    min-width: 0;
+    max-width: 962px;
+    padding: 56px 56px 44px;
 }
 
 .blueprint-hero-content h1 {
@@ -42,13 +45,13 @@
     line-height: .88;
     letter-spacing: -.075em;
     margin: 18px 0;
+    overflow-wrap: anywhere;
 }
 
 .build-builder {
     color: var(--text-secondary);
     font-weight: 700;
     display: inline-block;
-    margin-bottom: 22px;
 }
 
 .badge {
@@ -62,15 +65,12 @@
 }
 
 @media (max-width: 900px) {
-    .blueprint-cover,
-    .blueprint-cover img {
+    .blueprint-cover {
         min-height: 520px;
     }
 
     .blueprint-hero-content {
-        left: 28px;
-        right: 28px;
-        bottom: 36px;
+        padding: 28px 28px 36px;
     }
 }
 
@@ -85,6 +85,28 @@
 .build-builder {
     position: relative;
     z-index: 5;
+}
+
+.build-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: var(--space-2) 0;
+    padding: 0;
+    list-style: none;
+}
+
+.build-tags[hidden] {
+    display: none;
+}
+
+.build-tags .badge {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    padding: 4px 12px;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
 }
 
 .blueprint-hero-footer {

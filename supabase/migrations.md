@@ -2496,3 +2496,21 @@ not reapply it. Roll back `0056` and `0055` in either order.
   restore it.
 - **Testing**: `migration_0063_archive_projects.test.sql`,
   `access_matrix.test.sql`, `tests/workshopProjects.test.html`.
+
+## 0064_tags
+
+- **Status**: **PROPOSED — not applied.** Needs `0042`, and none of `0057` to
+  `0063`.
+- **File**: `migrations/0064_tags.sql`
+- **Rollback**: `rollbacks/0064_tags_rollback.sql`. It deletes the tags; read them
+  out first.
+- A project has up to ten tags. `publish_draft()` copies them from the draft and
+  `restore_revision_to_draft()` copies them back; otherwise both are the
+  functions of `0042`. A version from before `0064` does not know its tags, so
+  restoring it leaves the tags of the draft alone.
+- **Order**: apply it **before** its website goes live, or Search fails for
+  everybody, and a draft in which somebody types a tag cannot be saved or
+  published any more. The website of today works with it as before.
+- **After applying**: give a test project a tag, publish it, and search for it.
+- **Testing**: `migration_0064_tags.test.sql`, `tests/tags.test.html`,
+  `tests/searchBuilds.test.html`, `tests/searchPage.test.html`.

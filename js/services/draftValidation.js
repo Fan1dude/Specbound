@@ -93,3 +93,31 @@ export function normalizeProgress(value) {
 export function isDraftReady(checks) {
     return checks.every(check => check.passed);
 }
+
+// Must match the CHECK constraints of supabase/migrations/0064_tags.sql. Tags are
+// saved as one text with commas between them.
+export const MAX_TAGS = 10;
+export const MAX_TAG_LENGTH = 30;
+
+// What a builder typed, as they would write it again: "#ESP32,  Raspberry Pi"
+// becomes ["esp32", "raspberry pi"].
+export function parseTags(text) {
+    const tags = (text || "")
+        .split(",")
+        .map(tag => tag.replace(/\s+/g, " ").trim().replace(/^#+\s*/, "").toLowerCase())
+        .filter(Boolean);
+
+    return [...new Set(tags)];
+}
+
+export function toTagText(tags) {
+    return tags.filter(isShortTag).slice(0, MAX_TAGS).join(",");
+}
+
+export function areTagsValid(tags) {
+    return tags.length <= MAX_TAGS && tags.every(isShortTag);
+}
+
+function isShortTag(tag) {
+    return tag.length <= MAX_TAG_LENGTH;
+}

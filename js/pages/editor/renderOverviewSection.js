@@ -1,9 +1,11 @@
-import { isValidStatus, normalizeProgress } from "../../services/draftValidation.js";
+import { areTagsValid, isValidStatus, normalizeProgress, parseTags, toTagText } from "../../services/draftValidation.js";
 
 export function renderOverviewSection(draft, autosave) {
     const titleField = document.getElementById("fieldTitle");
     const descriptionField = document.getElementById("fieldDescription");
     const categoryField = document.getElementById("fieldCategory");
+    const tagsField = document.getElementById("fieldTags");
+    const tagsProblem = document.getElementById("fieldTagsProblem");
     const statusField = document.getElementById("fieldStatus");
     const progressField = document.getElementById("fieldProgress");
     const progressValue = document.getElementById("fieldProgressValue");
@@ -21,6 +23,7 @@ export function renderOverviewSection(draft, autosave) {
         title: draft.title || "",
         description: draft.description || "",
         category: draft.category || "",
+        tags: draft.tags || "",
         status: draft.status || "planning",
         progress: normalizeProgress(draft.progress) ?? 0
     };
@@ -54,6 +57,29 @@ export function renderOverviewSection(draft, autosave) {
         lastKnownValues.category = value;
         autosave.scheduleSave({ category: value });
     });
+
+    tagsField.addEventListener("input", () => {
+        const tags = parseTags(tagsField.value);
+        const value = toTagText(tags);
+
+        tagsProblem.hidden = areTagsValid(tags);
+
+        if (value === lastKnownValues.tags) return;
+
+        lastKnownValues.tags = value;
+        autosave.scheduleSave({ tags: value });
+    });
+
+    // Shows the tags as they were saved. Not while typing: that would move the
+    // cursor. Not with a problem either: what does not fit would be gone.
+    tagsField.addEventListener("change", () => {
+        if (areTagsValid(parseTags(tagsField.value))) showTags(lastKnownValues.tags);
+    });
+
+    function showTags(value) {
+        tagsField.value = parseTags(value).join(", ");
+        tagsProblem.hidden = true;
+    }
 
     // Product decision: status = 'completed' requires progress = 100,
     // enforced two ways — selecting Completed here forces progress to
@@ -139,6 +165,11 @@ export function renderOverviewSection(draft, autosave) {
         if (fields.category !== undefined) {
             categoryField.value = fields.category || "";
             lastKnownValues.category = fields.category || "";
+        }
+
+        if (fields.tags !== undefined) {
+            lastKnownValues.tags = toTagText(parseTags(fields.tags));
+            showTags(lastKnownValues.tags);
         }
 
         // Used both for the initial, server-trusted bootstrap (always

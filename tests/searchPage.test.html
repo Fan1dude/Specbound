@@ -64,6 +64,10 @@
                 return globalThis.__mock.resultsByQuery[query] || [];
             }
 
+            export async function searchBuildsByTag(query) {
+                globalThis.__mock.calls.push(["searchBuildsByTag", query]);
+                return [];
+            }
             export async function searchBuildsByTitle(query) {
                 globalThis.__mock.calls.push(["searchBuildsByTitle", query]);
                 await delayFor(query);
@@ -142,7 +146,7 @@
 
             const freshScope = document.createElement("select");
             freshScope.id = "searchPageScope";
-            ["all", "build", "creator", "category"].forEach(value => {
+            ["all", "build", "creator", "category", "tag"].forEach(value => {
                 const option = document.createElement("option");
                 option.value = value;
                 freshScope.appendChild(option);
@@ -350,6 +354,19 @@
         await waitFor(() => calls.some(c => c[0] === "searchBuildsByCategoryIds"));
         test("\"category\" scope hides the Builders section", buildersEl.hidden === true);
         test("\"category\" scope matches the technology config and queries by its id", calls.some(c => c[0] === "searchBuildsByCategoryIds" && c[1] === "setup"), JSON.stringify(calls));
+
+        setInput("esp32");
+        calls.length = 0;
+        setScope("tag");
+        await waitFor(() => calls.some(c => c[0] === "searchBuildsByTag"));
+        test("\"tag\" scope looks for the tag only, and is in the address",
+            calls.every(c => c[0] === "searchBuildsByTag" && c[1] === "esp32") && buildersEl.hidden
+            && new URLSearchParams(location.search).get("scope") === "tag", JSON.stringify(calls));
+
+        calls.length = 0;
+        setInput("c");
+        await waitFor(() => calls.length);
+        test("a tag can be one letter", calls[0]?.[0] === "searchBuildsByTag" && calls[0][1] === "c", JSON.stringify(calls));
 
         // --- Render + report ------------------------------------------------
         const resultsListEl = document.getElementById("results");

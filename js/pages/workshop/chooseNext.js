@@ -4,7 +4,7 @@
 const RESTING_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 // What publishing copies from the draft to the project (publish_draft).
-const PUBLISHED_FIELDS = ["title", "description", "category", "specifications", "setup_inventory", "status", "progress"];
+const PUBLISHED_FIELDS = ["title", "description", "category", "specifications", "setup_inventory", "status", "progress", "tags"];
 
 // One entry per project: `build` is null for a draft that was never published,
 // `draft` for a project whose draft is gone.
