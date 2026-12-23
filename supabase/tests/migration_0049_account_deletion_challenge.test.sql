@@ -68,6 +68,9 @@ on conflict (id) do nothing;
 update public.profiles
     set avatar_path = 'avatars/00000000-0000-0000-0000-000000001501/512.jpg'
     where id = '00000000-0000-0000-0000-000000001501';
+-- Since 0054 only files that exist in Storage are captured.
+insert into storage.objects (bucket_id, name, owner_id) values
+    ('project-images', 'avatars/00000000-0000-0000-0000-000000001501/512.jpg', '00000000-0000-0000-0000-000000001501');
 
 -- ---------------------------------------------------------------------
 -- Test 1: the OLD zero-argument self_delete_account() no longer exists
@@ -569,6 +572,8 @@ rollback to savepoint test_9;
 -- ---------------------------------------------------------------------
 -- Cleanup.
 -- ---------------------------------------------------------------------
+-- As Auth itself does: no signed-in user (0054's write guard checks).
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);
 delete from auth.users where email like 'm0049-%@example.invalid';
 drop function if exists pg_temp.set_test_jwt(uuid, jsonb);
 

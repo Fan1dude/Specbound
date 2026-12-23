@@ -2159,3 +2159,30 @@ recorded as applied, not the original application date or actor.
   end-to-end execution, not static review or SQL-only tests. Found and
   fixed before this feature was deployed anywhere; no production
   account was ever affected (this feature has never been deployed).
+
+---
+
+## 0054_account_deletion_security_hardening
+
+- **File**: `migrations/0054_account_deletion_security_hardening.sql`
+- **Rollback**: `rollbacks/0054_account_deletion_security_hardening_rollback.sql`
+  (turns self-service deletion off; never restores the unsafe version)
+- **Status**: **PROPOSED — not yet applied.** Hard blocker for deploying
+  `delete-account` or `account-deletion-recovery`.
+- **Purpose**: fixes the pre-rollout adversarial review: files are deleted
+  only if Storage records the account as their sole owner; legal holds are
+  enforced inside the deleting transaction and outlive the account; the
+  queue is fair and bounded; an account with a deletion job cannot write;
+  and only a missing `auth.users` row counts as a completed Auth deletion.
+  See the migration's own header.
+- **New tables**: any table added to `public` after this needs the
+  `account_deletion_guard` trigger; its test fails until it has one.
+- **Testing**: `migration_0054_account_deletion_security_hardening.test.sql`,
+  `migration_0054_legacy_upgrade.test.sql`, and
+  `integration/account_deletion.integration.mjs` (real Auth, Storage and
+  Edge Functions). `0050`'s own test is now in `superseded/`.
+- **Rollback files corrected alongside it**: `0044` (no longer adds
+  cascades production never had), `0049` (no longer restores a deletion
+  function with no password check), `0050` (no longer blocked by a dead
+  worker's claim), `0052`/`0053` (what they restore can no longer be
+  called).

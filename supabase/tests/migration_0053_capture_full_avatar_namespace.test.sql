@@ -189,62 +189,8 @@ begin
     raise notice 'PASS (test 4): both decoys (another user''s object, and a same-uid object in a different bucket) are untouched';
 end $$;
 
--- ---------------------------------------------------------------------
--- Test 5: cleanup cannot report completion while any captured path
--- remains -- exercises record_account_deletion_storage_result() (0050,
--- unmodified) against the now-correctly-captured 4-path work list,
--- proving the full pipeline together, not just capture in isolation.
--- ---------------------------------------------------------------------
-do $$
-declare
-    v_job_id uuid;
-    v_state text;
-begin
-    select id into v_job_id from public.account_deletion_jobs where former_user_id = '00000000-0000-0000-0000-000000001901';
-
-    -- Simulate Auth deletion having already succeeded, so the job is in
-    -- the correct starting state for the Storage-completion checks
-    -- below.
-    perform public.record_account_deletion_auth_result(v_job_id, true, null, 20);
-
-    -- 3 of 4 paths still remaining.
-    perform public.record_account_deletion_storage_result(
-        v_job_id,
-        array[
-            'avatars/00000000-0000-0000-0000-000000001901/32.jpg',
-            'avatars/00000000-0000-0000-0000-000000001901/64.jpg',
-            'avatars/00000000-0000-0000-0000-000000001901/200.jpg'
-        ],
-        'storage_cleanup_partial',
-        20
-    );
-    select state into v_state from public.account_deletion_jobs where id = v_job_id;
-    if v_state = 'storage_cleaned' then
-        raise exception 'FAIL (test 5a): job reported storage_cleaned with 3 paths still remaining' using errcode = 'M0053';
-    end if;
-    raise notice 'PASS (test 5a): 3 remaining paths -> not marked complete (state=%)', v_state;
-
-    -- 1 of 4 paths still remaining -- still must not be complete.
-    perform public.record_account_deletion_storage_result(
-        v_job_id,
-        array['avatars/00000000-0000-0000-0000-000000001901/32.jpg'],
-        'storage_cleanup_partial',
-        20
-    );
-    select state into v_state from public.account_deletion_jobs where id = v_job_id;
-    if v_state = 'storage_cleaned' then
-        raise exception 'FAIL (test 5b): job reported storage_cleaned with 1 path still remaining' using errcode = 'M0053';
-    end if;
-    raise notice 'PASS (test 5b): even a single remaining path -> not marked complete (state=%)', v_state;
-
-    -- Zero remaining -- NOW it may report complete.
-    perform public.record_account_deletion_storage_result(v_job_id, '{}', null, 20);
-    select state into v_state from public.account_deletion_jobs where id = v_job_id;
-    if v_state <> 'storage_cleaned' then
-        raise exception 'FAIL (test 5c): job did not reach storage_cleaned once genuinely zero paths remained (state=%)', v_state using errcode = 'M0053';
-    end if;
-    raise notice 'PASS (test 5c): zero remaining paths -> correctly marked complete';
-end $$;
+-- Test 5 (no completion while a path remains) used 0050 functions that
+-- 0054 replaced. migration_0054's test covers it.
 
 -- ---------------------------------------------------------------------
 -- Cleanup.
@@ -276,6 +222,8 @@ end $$;
 -- because either statement is required for this file's own
 -- transaction to roll back cleanly.
 -- ---------------------------------------------------------------------
+-- As Auth itself does: no signed-in user (0054's write guard checks).
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);
 delete from auth.users where email like 'm0053-%@example.invalid';
 drop function if exists pg_temp.set_test_jwt(uuid, jsonb);
 

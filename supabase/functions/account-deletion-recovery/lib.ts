@@ -4,12 +4,8 @@
 // access.
 //
 // This function has no client-facing "user" at all — everything here
-// exists to (a) gate the function itself behind a server-held secret,
-// never a user's session, and (b) sanitize whatever Auth Admin API /
-// Storage errors it sees before they ever touch account_deletion_jobs.last_error_code,
-// the same "sanitized code only, never a raw exception message" posture
-// supabase/functions/delete-account/lib.ts's DeleteAccountErrorCode
-// already establishes for the user-facing function.
+// exists to gate the function behind a server-held secret, never a user's
+// session. What it does with a job is in ../_shared/accountDeletionWorker.ts.
 
 // Constant-time string comparison — deliberately not `a === b`, so
 // comparing the caller-supplied secret against the real one does not
@@ -51,47 +47,4 @@ export function isAuthorizedRecoveryRequest(
     if (!configuredSecret || configuredSecret.length === 0) return false;
     if (!providedSecret || providedSecret.length === 0) return false;
     return timingSafeEqual(providedSecret, configuredSecret);
-}
-
-// Sanitized, enum-like error codes only — stored in
-// account_deletion_jobs.last_error_code, mirroring
-// delete-account/lib.ts's DeleteAccountErrorCode. Never the raw
-// Auth Admin API / Storage error message, which could carry internal
-// detail (request ids, backend hostnames, etc.) into a column with no
-// access control beyond "service_role only," but which this function's
-// own JSON response summary also never echoes verbatim either.
-export type RecoveryErrorCode = "auth_admin_failed" | "storage_cleanup_partial" | "recovery_internal_error";
-
-export function sanitizeRecoveryError(_error: unknown, fallback: RecoveryErrorCode): RecoveryErrorCode {
-    // Deliberately ignores the actual error content for the STORED code
-    // — only ever one of the fixed values above ever reaches the
-    // database or this function's own summary response. The real
-    // error is still passed to logInternal() by the caller (index.ts)
-    // for server-side-only logs.
-    return fallback;
-}
-
-// Best-effort classification of an Auth Admin API deleteUser() failure
-// as "the user is already gone" (idempotent success — see this
-// function's own index.ts header for why a recovery pass must treat a
-// missing auth.users row as a success, not a failure) versus a genuine
-// failure that should count against the job's bounded retry budget.
-//
-// NOT verified against a live Supabase project in this environment (no
-// reachable instance — see this PR's own report for the disclosed
-// limitation). Supabase's GoTrue Admin API is documented to return a
-// 404-shaped error for an unknown user id; this checks both an explicit
-// `status`/`code` of 404 and a case-insensitive "not found" in the
-// message, so it degrades safely either way this actually renders in
-// practice. If it never matches (message text differs from what this
-// expects on the real deployed GoTrue version), the practical effect is
-// only that a follow-up-of-a-follow-up deletion is retried a bounded
-// number of extra times before landing in 'failed' for manual review —
-// never silent data loss, never a false "success."
-export function isUserAlreadyDeletedError(error: { message?: string; status?: number; code?: string } | null): boolean {
-    if (!error) return false;
-    if (error.status === 404) return true;
-    if (error.code === "user_not_found") return true;
-    const message = (error.message ?? "").toLowerCase();
-    return message.includes("not found") || message.includes("does not exist");
 }

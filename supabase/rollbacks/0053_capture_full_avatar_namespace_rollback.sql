@@ -124,7 +124,9 @@ begin
 end;
 $$;
 
-revoke all on function public.self_delete_account(uuid) from public;
-grant execute on function public.self_delete_account(uuid) to authenticated;
+-- Fails closed: 0054's review found every version of this function before
+-- 0054 unsafe (a user could have another user's files deleted), so the
+-- restored one is kept for reference but nobody may call it.
+revoke all on function public.self_delete_account(uuid) from public, anon, authenticated, service_role;
 
 commit;

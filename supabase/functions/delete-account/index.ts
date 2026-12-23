@@ -2,8 +2,7 @@
 //
 // Self-service account deletion — the orchestration half. The
 // transactional database work happens entirely inside
-// public.self_delete_account(uuid) (migration 0049, replacing 0048's
-// zero-argument version); this function's job is everything that RPC
+// public.self_delete_account(uuid) (migration 0054); this function's job is everything that RPC
 // cannot do itself: verify the caller, request a short-lived deletion
 // challenge, consume it via the RPC, then call Supabase Auth's Admin
 // API (service-role only — never reachable from browser code) to
@@ -32,7 +31,8 @@
 // than the verified caller.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { errorResponseBody, removeStoragePathsIndividually, type DeleteAccountErrorCode } from "./lib.ts";
+import { claimJob, describeError, fetchWithTimeout, processClaimedJob } from "../_shared/accountDeletionWorker.ts";
+import { errorResponseBody, type DeleteAccountErrorCode } from "./lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -42,7 +42,9 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 // runtime.
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const PROJECT_IMAGES_BUCKET = "project-images";
+// How long the user waits for their files to go before account-deletion-
+// recovery takes over the rest.
+const STORAGE_BUDGET_MS = 15_000;
 
 const CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
@@ -65,55 +67,7 @@ function fail(code: DeleteAccountErrorCode, status: number): Response {
 // logOutcome() convention) — never echoed to the client, which only
 // ever receives one of lib.ts's sanitized codes.
 function logInternal(stage: string, error: unknown) {
-    console.error(`delete-account: ${stage} failed:`, error);
-}
-
-// Records an Auth-deletion outcome via record_account_deletion_auth_result()
-// (0050) — the same service-role-only RPC the account-deletion-recovery
-// worker uses for its own retries, so a job's state transitions happen
-// through exactly one code path regardless of which caller drove them.
-// Never throws — a failure to update job bookkeeping must never mask or
-// override the actual deletion outcome it's trying to record.
-async function recordAuthResult(
-    adminClient: ReturnType<typeof createClient>,
-    jobId: string,
-    success: boolean,
-    errorCode: string | null
-) {
-    try {
-        const { error } = await adminClient.rpc("record_account_deletion_auth_result", {
-            p_job_id: jobId,
-            p_success: success,
-            p_error_code: errorCode
-        });
-        if (error) logInternal("record_account_deletion_auth_result", error);
-    } catch (error) {
-        logInternal("record_account_deletion_auth_result", error);
-    }
-}
-
-// Records a Storage-cleanup outcome via
-// record_account_deletion_storage_result() (0050) — `remainingPaths` is
-// the full set still outstanding after this attempt, not a delta; the
-// RPC only marks the job complete when this is empty, and only
-// increments storage_cleanup_attempts here, never anywhere else. Never
-// throws, for the same reason as recordAuthResult() above.
-async function recordStorageResult(
-    adminClient: ReturnType<typeof createClient>,
-    jobId: string,
-    remainingPaths: string[],
-    errorCode: string | null
-) {
-    try {
-        const { error } = await adminClient.rpc("record_account_deletion_storage_result", {
-            p_job_id: jobId,
-            p_remaining_paths: remainingPaths,
-            p_error_code: errorCode
-        });
-        if (error) logInternal("record_account_deletion_storage_result", error);
-    } catch (error) {
-        logInternal("record_account_deletion_storage_result", error);
-    }
+    console.error(`delete-account: ${stage} failed:`, describeError(error));
 }
 
 Deno.serve(async req => {
@@ -185,7 +139,10 @@ Deno.serve(async req => {
     // steps that genuinely require it (Auth Admin API, job-row updates
     // after this point, and Storage cleanup once the user's own session
     // is no longer reliable). Never receives the caller's own JWT.
-    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: fetchWithTimeout }
+    });
 
     // --- Step 1: database preparation (transactional, inside the RPC) ---
     // Passes the just-issued challenge token, consumed atomically inside
@@ -193,7 +150,6 @@ Deno.serve(async req => {
     // missing/expired/foreign/already-used token is rejected identically
     // to any other db_prep_failed cause here, never distinguished.
     let jobId: string;
-    let storagePaths: string[];
 
     try {
         const { data, error } = await userClient.rpc("self_delete_account", {
@@ -212,83 +168,34 @@ Deno.serve(async req => {
         }
 
         jobId = row.job_id;
-        storagePaths = Array.isArray(row.storage_paths) ? row.storage_paths : [];
     } catch (error) {
         logInternal("self_delete_account", error);
         return fail("db_prep_failed", 500);
     }
 
-    // --- Step 2: Auth Admin deletion — irreversible, the point of no ---
-    // --- return. Only reached after step 1 has genuinely committed. ---
-    try {
-        const { error } = await adminClient.auth.admin.deleteUser(userId);
+    // --- Step 2: Auth deletion, then files --------------------------------
+    // Auth deletion is the point of no return. Success is reported once the
+    // database confirms the auth.users row is gone, whatever happens to the
+    // files: the job keeps track of those, and account-deletion-recovery
+    // finishes them. If Auth deletion did not happen the job stays queued,
+    // and the user, whose session still works, can also simply try again.
+    let authDeleted = false;
 
-        if (error) {
-            logInternal("admin.deleteUser", error);
-            // record_account_deletion_auth_result() (0050) leaves the
-            // job in 'db_prepared' with recovery_attempts incremented
-            // (moving to 'failed' only once its own bound is reached) —
-            // this function's own first attempt counts as attempt 1 of
-            // that same bound, not a separate, uncounted try. The
-            // database side already committed and is safely retryable
-            // (self_delete_account() resolves to the same job row on a
-            // second call, per 0049's own header) — the caller's session
-            // is still valid at this point, since Auth deletion did not
-            // succeed, so a retry from the client is a legitimate
-            // recovery path, not a dead end; the account-deletion-
-            // recovery worker (0050) is a second, independent path that
-            // does not require the client to retry at all. A client
-            // retry will request and consume a fresh challenge token
-            // (the one used here is already gone) — that's expected, not
-            // a problem, since the underlying account still exists and a
-            // fresh `amr` password entry is still required either way.
-            await recordAuthResult(adminClient, jobId, false, "auth_admin_failed");
-            return fail("auth_admin_failed", 500);
+    try {
+        const workerId = crypto.randomUUID();
+        const job = await claimJob(adminClient, workerId, jobId);
+
+        if (job) {
+            await processClaimedJob(
+                adminClient, job, workerId, Date.now() + STORAGE_BUDGET_MS, logInternal,
+                () => { authDeleted = true; }
+            );
         }
     } catch (error) {
-        logInternal("admin.deleteUser", error);
-        await recordAuthResult(adminClient, jobId, false, "auth_admin_failed");
-        return fail("auth_admin_failed", 500);
+        logInternal("process_job", error);
     }
 
-    await recordAuthResult(adminClient, jobId, true, null);
-
-    // --- Step 3: Storage cleanup — best-effort, never blocks or ---
-    // --- reverses the deletion above, which has already succeeded. ---
-    // Removes each path individually (removeStoragePathsIndividually(),
-    // lib.ts) so one bad path cannot make every OTHER path look like it
-    // also failed, then records ONLY the genuinely still-outstanding
-    // remainder — record_account_deletion_storage_result() (0050) is
-    // what decides whether the job is actually complete, never this
-    // function directly, and it only reaches 'storage_cleaned' when that
-    // remainder is empty. If anything remains, the job stays in
-    // 'auth_deleted' and account-deletion-recovery (0050) will retry it
-    // on its own schedule — this function does not loop or block on
-    // that itself, matching its own "best-effort, never blocks" success
-    // response below.
-    let remainingPaths: string[] = [];
-    let storageErrorCode: string | null = null;
-
-    if (storagePaths.length > 0) {
-        const outcome = await removeStoragePathsIndividually(
-            adminClient.storage,
-            PROJECT_IMAGES_BUCKET,
-            storagePaths
-        );
-        remainingPaths = outcome.remainingPaths;
-        if (remainingPaths.length > 0) {
-            logInternal("storage.remove", new Error(`${remainingPaths.length} path(s) still outstanding`));
-            storageErrorCode = "storage_cleanup_partial";
-        }
-    }
-
-    await recordStorageResult(adminClient, jobId, remainingPaths, storageErrorCode);
-
-    // Success is reported once Auth deletion has succeeded, regardless
-    // of Storage outcome — an orphaned Storage object is a disclosed,
-    // low-severity, already-accepted limitation elsewhere in this
-    // codebase (0043_delete_build.sql's identical posture), never a
-    // reason to tell the user their account deletion failed when it
-    // did not.
-    return jsonResponse({ success: true });
+    return authDeleted
+        ? jsonResponse({ success: true })
+        : fail("auth_admin_failed", 500);
 });

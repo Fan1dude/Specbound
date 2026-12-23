@@ -7,7 +7,8 @@
 -- `storage_cleanup_attempts` counter on rollback, when nothing is
 -- actually mid-claim, is just resetting a retry count, not destroying a
 -- record anything else depends on. Still refuses to proceed if any job
--- is CURRENTLY claimed (`claimed_at is not null`) — rolling back while a
+-- is CURRENTLY claimed (within the last 10 minutes; leases last two, so
+-- an older claim belongs to a worker that died) — rolling back while a
 -- recovery worker genuinely believes it holds a lease on a row would
 -- silently orphan that in-flight attempt with no trace of which worker
 -- had it or why. Resolve or wait out any live claim first.
@@ -25,8 +26,8 @@ begin;
 
 do $$
 begin
-    if exists (select 1 from public.account_deletion_jobs where claimed_at is not null) then
-        raise exception 'Cannot roll back 0050: at least one account_deletion_jobs row is currently claimed (claimed_at is not null). Wait for the claim''s lease to be released or expire, or resolve it manually, before rolling back -- this refuses to silently orphan an in-flight recovery attempt.';
+    if exists (select 1 from public.account_deletion_jobs where claimed_at > now() - interval '10 minutes') then
+        raise exception 'Cannot roll back 0050: at least one account_deletion_jobs row is currently claimed (within the last 10 minutes). Wait for the claim''s lease to be released or expire, or resolve it manually, before rolling back -- this refuses to silently orphan an in-flight recovery attempt.';
     end if;
 end $$;
 

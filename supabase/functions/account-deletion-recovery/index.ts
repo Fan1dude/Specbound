@@ -36,16 +36,9 @@
 // it would suggest a signed-in user's session is a relevant credential
 // for this function, when it is not.
 //
-// Underneath this function's own gate, `claim_account_deletion_jobs()`
-// and `record_account_deletion_auth_result()`/
-// `record_account_deletion_storage_result()` (all supabase/migrations/
-// 0050_account_deletion_recovery.sql) are themselves granted EXECUTE
-// only to the `service_role` Postgres role — `revoke all ... from
-// public` first, matching every other privileged function in this
-// codebase. Even if this Edge Function's own secret check were somehow
-// bypassed, an ordinary `anon`/`authenticated` PostgREST caller still
-// could not invoke those RPCs directly: permission denied at the
-// database level, a second, independent boundary below the first.
+// Underneath this gate, every RPC used here (migration 0054) is granted to
+// `service_role` only, so getting past the secret check would still not let
+// an `anon`/`authenticated` caller reach them.
 //
 // --- Invocation / scheduling ---
 //
@@ -66,13 +59,20 @@
 //      "never through an intermediate file" posture docs/DEPLOYMENT.md
 //      already requires for the service-role key itself.
 //
-// Safe to invoke concurrently or more often than scheduled — every unit
-// of work is claimed via `FOR UPDATE SKIP LOCKED` (0050's own header),
-// so two overlapping runs can never process the same job.
+// Safe to invoke concurrently or more often than scheduled: jobs are claimed
+// with `FOR UPDATE SKIP LOCKED` and a lease, and every later step checks that
+// this worker still holds the claim.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { removeStoragePathsIndividually } from "../delete-account/lib.ts";
-import { isAuthorizedRecoveryRequest, isUserAlreadyDeletedError, sanitizeRecoveryError } from "./lib.ts";
+import {
+    claimJob,
+    describeError,
+    type DeletionClient,
+    fetchWithTimeout,
+    type JobOutcome,
+    processClaimedJob
+} from "../_shared/accountDeletionWorker.ts";
+import { isAuthorizedRecoveryRequest } from "./lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 // Never SUPABASE_SERVICE_ROLE_KEY by any other name, never hardcoded,
@@ -83,33 +83,14 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // header. Read once; never included in any response body or log line.
 const RECOVERY_SECRET = Deno.env.get("ACCOUNT_DELETION_RECOVERY_SECRET");
 
-const PROJECT_IMAGES_BUCKET = "project-images";
-
-// Bounded, small batch per invocation — a scheduled run that finds more
-// work than this simply leaves the remainder for its next scheduled
-// firing (or a concurrent run, safely, per the claim mechanism above)
-// rather than this single invocation trying to process an unbounded
-// number of jobs against Edge Function execution time limits.
-const JOBS_PER_RUN = 10;
-// A claim older than this is treated as an abandoned worker (crashed or
-// timed out mid-job) and becomes reclaimable by anyone — see 0050's own
-// header for why this is a lease, not the actual concurrency guarantee.
-const LEASE_SECONDS = 120;
-// Shared bound for both the Auth-phase (recovery_attempts) and
-// Storage-phase (storage_cleanup_attempts) retry counters — a job that
-// exhausts either moves to 'failed' (0047's existing "requires manual
-// attention" terminal state), never retried forever.
-const MAX_ATTEMPTS = 20;
-
-interface AccountDeletionJob {
-    id: string;
-    former_user_id: string;
-    state: string;
-    storage_paths: string[];
-}
+// Jobs are claimed one at a time until none is due or time is up. The
+// scheduled request waits 60 seconds, so stop starting work well before.
+const RUN_BUDGET_MS = 40_000;
+// One large job gets a slice, then goes behind the others in the queue.
+const JOB_BUDGET_MS = 10_000;
 
 function logInternal(stage: string, error: unknown) {
-    console.error(`account-deletion-recovery: ${stage} failed:`, error);
+    console.error(`account-deletion-recovery: ${stage} failed:`, describeError(error));
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -119,100 +100,19 @@ function jsonResponse(body: unknown, status = 200): Response {
     });
 }
 
-async function recordAuthResult(
-    adminClient: ReturnType<typeof createClient>,
-    jobId: string,
-    success: boolean,
-    errorCode: string | null
-) {
-    try {
-        const { error } = await adminClient.rpc("record_account_deletion_auth_result", {
-            p_job_id: jobId,
-            p_success: success,
-            p_error_code: errorCode,
-            p_max_attempts: MAX_ATTEMPTS
-        });
-        if (error) logInternal("record_account_deletion_auth_result", error);
-    } catch (error) {
-        logInternal("record_account_deletion_auth_result", error);
+// Failed or overdue jobs need a person. This line is what a log alert should
+// match; the counts are also in the response. See docs/OPERATIONS.md §10.16.
+async function reportHealth(client: DeletionClient) {
+    const { data, error } = await client.rpc("account_deletion_health", {});
+    if (error) {
+        logInternal("account_deletion_health", error);
+        return null;
     }
-}
-
-async function recordStorageResult(
-    adminClient: ReturnType<typeof createClient>,
-    jobId: string,
-    remainingPaths: string[],
-    errorCode: string | null
-) {
-    try {
-        const { error } = await adminClient.rpc("record_account_deletion_storage_result", {
-            p_job_id: jobId,
-            p_remaining_paths: remainingPaths,
-            p_error_code: errorCode,
-            p_max_attempts: MAX_ATTEMPTS
-        });
-        if (error) logInternal("record_account_deletion_storage_result", error);
-    } catch (error) {
-        logInternal("record_account_deletion_storage_result", error);
+    const health = (data as Record<string, unknown>[])?.[0] ?? null;
+    if (health?.needs_attention) {
+        console.error("ACCOUNT_DELETION_ALERT", JSON.stringify(health));
     }
-}
-
-// One claimed job's worth of work — the Auth-deletion retry for a
-// 'db_prepared' job, OR the Storage-cleanup retry for an 'auth_deleted'
-// job (claim_account_deletion_jobs() never returns any other state, see
-// 0050's own header). Deliberately does NOT chain from one phase into
-// the other within a single pass, even for a job whose Auth deletion
-// this same invocation just completed — record_account_deletion_auth_result()
-// clears the claim as part of recording success, so continuing to treat
-// this invocation as still "holding" the job past that point would be
-// exactly the kind of unguarded concurrent access the claim mechanism
-// exists to prevent. The job simply becomes claimable again (by this
-// same worker's next batch iteration, or a concurrent one, or the next
-// scheduled run) in its new 'auth_deleted' state.
-async function processJob(adminClient: ReturnType<typeof createClient>, job: AccountDeletionJob) {
-    if (job.state === "db_prepared") {
-        try {
-            const { error } = await adminClient.auth.admin.deleteUser(job.former_user_id);
-
-            if (!error) {
-                await recordAuthResult(adminClient, job.id, true, null);
-                return { jobId: job.id, phase: "auth", outcome: "succeeded" };
-            }
-
-            if (isUserAlreadyDeletedError(error)) {
-                // Idempotent success — see lib.ts's own disclosed
-                // reasoning for this classification.
-                await recordAuthResult(adminClient, job.id, true, null);
-                return { jobId: job.id, phase: "auth", outcome: "already_deleted" };
-            }
-
-            logInternal("admin.deleteUser", error);
-            await recordAuthResult(adminClient, job.id, false, sanitizeRecoveryError(error, "auth_admin_failed"));
-            return { jobId: job.id, phase: "auth", outcome: "failed" };
-        } catch (error) {
-            logInternal("admin.deleteUser", error);
-            await recordAuthResult(adminClient, job.id, false, sanitizeRecoveryError(error, "auth_admin_failed"));
-            return { jobId: job.id, phase: "auth", outcome: "failed" };
-        }
-    }
-
-    // job.state === "auth_deleted" — Storage-cleanup retry. An empty
-    // storage_paths array (nothing was ever captured, or a previous pass
-    // already reduced it to empty but the completing update itself
-    // somehow didn't land) is still handled correctly here: zero paths
-    // means zero remaining, which record_account_deletion_storage_result()
-    // treats as completion.
-    const outcome = await removeStoragePathsIndividually(adminClient.storage, PROJECT_IMAGES_BUCKET, job.storage_paths);
-
-    const errorCode = outcome.remainingPaths.length > 0 ? "storage_cleanup_partial" : null;
-    await recordStorageResult(adminClient, job.id, outcome.remainingPaths, errorCode);
-
-    return {
-        jobId: job.id,
-        phase: "storage",
-        outcome: outcome.remainingPaths.length === 0 ? "completed" : "partial",
-        remaining: outcome.remainingPaths.length
-    };
+    return health;
 }
 
 Deno.serve(async req => {
@@ -227,46 +127,35 @@ Deno.serve(async req => {
         return jsonResponse({ error: "unauthorized" }, 401);
     }
 
-    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: fetchWithTimeout }
+    });
     const workerId = crypto.randomUUID();
+    const runDeadline = Date.now() + RUN_BUDGET_MS;
+    const results: ({ jobId: string } & (JobOutcome | { phase: "unknown"; outcome: "error" }))[] = [];
 
-    let claimed: AccountDeletionJob[];
-    try {
-        const { data, error } = await adminClient.rpc("claim_account_deletion_jobs", {
-            p_worker_id: workerId,
-            p_limit: JOBS_PER_RUN,
-            p_lease_seconds: LEASE_SECONDS,
-            p_max_attempts: MAX_ATTEMPTS
-        });
-
-        if (error) {
-            logInternal("claim_account_deletion_jobs", error);
+    while (Date.now() < runDeadline) {
+        let job;
+        try {
+            job = await claimJob(adminClient, workerId);
+        } catch (error) {
+            logInternal("claim_account_deletion_job", error);
             return jsonResponse({ error: "claim_failed" }, 500);
         }
+        if (!job) break;
 
-        claimed = Array.isArray(data) ? data : [];
-    } catch (error) {
-        logInternal("claim_account_deletion_jobs", error);
-        return jsonResponse({ error: "claim_failed" }, 500);
-    }
-
-    const results = [];
-    for (const job of claimed) {
         try {
-            results.push(await processJob(adminClient, job));
+            const deadline = Math.min(runDeadline, Date.now() + JOB_BUDGET_MS);
+            const outcome = await processClaimedJob(adminClient, job, workerId, deadline, logInternal);
+            results.push({ jobId: job.job_id, ...outcome });
         } catch (error) {
-            // A single job's own unexpected failure must never abort
-            // the rest of the batch — each job is independent, and this
-            // job's claim will simply expire (LEASE_SECONDS) and become
-            // reclaimable again.
-            logInternal("processJob", error);
-            results.push({ jobId: job.id, phase: "unknown", outcome: "error" });
+            // Never let one job stop the others. Its claim expires.
+            logInternal("processClaimedJob", error);
+            results.push({ jobId: job.job_id, phase: "unknown", outcome: "error" });
         }
     }
 
-    // Deliberately a minimal summary only — job ids (opaque, no PII) and
-    // outcomes, never former_user_id, storage paths, or any raw error
-    // text. This response is intended for operator/cron logs, not a
-    // client.
-    return jsonResponse({ claimed: claimed.length, results });
+    // Job ids and outcomes only: never a user id, file path or error text.
+    return jsonResponse({ claimed: results.length, results, health: await reportHealth(adminClient) });
 });

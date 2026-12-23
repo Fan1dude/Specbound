@@ -135,38 +135,45 @@ Metadata extraction is always best-effort — manual product entry (title, price
 supabase functions deploy delete-account --project-ref <project-ref>
 ```
 
-**Requires one new secret, set once before first deploy:**
+**Needs no secret to be set.** Supabase already gives every deployed function `SUPABASE_SERVICE_ROLE_KEY`, along with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and rejects custom secrets whose names start with `SUPABASE_`. Nobody should ever copy or handle that key. (An earlier version of this section said to set it by hand; that was wrong.) Supabase now lists it as a legacy key: before turning legacy keys off, move both functions to `SUPABASE_SECRET_KEYS`.
 
-```
-supabase secrets set SUPABASE_SERVICE_ROLE_KEY=<the project's actual service-role key, from the Supabase dashboard's API settings> --project-ref <project-ref>
-```
-
-**Never**: paste the service-role key into this repository, a commit, a terminal transcript that gets saved anywhere, a screenshot, or this document. The command above is written with a placeholder deliberately — the real value is entered directly wherever you run the `supabase secrets set` command, from the Supabase dashboard, not copied through any intermediate file. `SUPABASE_URL`/`SUPABASE_ANON_KEY` continue to be auto-provided by Supabase for every deployed function, same as `product-metadata`.
-
-**Required migrations, in order, before this function is deployed** (see `supabase/migrations/0044`-`0049`'s own headers for the full rationale behind each):
+**Required migrations, in order, before this function is deployed** (see `supabase/migrations/0044`-`0054`'s own headers for the full rationale behind each):
 
 1. `0044_normalize_user_deletion_fks.sql` — converges the `profiles`/`builds`/`build_revisions` foreign-key discrepancy between the reconstructed baseline and production's actual, confirmed shape.
 2. `0045_moderation_actions_preserve_audit.sql` — `moderation_actions.actor_id` becomes nullable, `ON DELETE SET NULL` instead of `CASCADE`. **Deploying `delete-account` before this migration is applied would mean every self-deletion's own audit row destroys itself the instant the Auth user is actually removed** — see `0049_account_deletion_challenge.sql`'s own header for why this isn't just a departing-moderator edge case.
 3. `0046_legal_holds.sql` — the private hold table and its two staff-gated RPCs.
 4. `0047_account_deletion_jobs.sql` — the durable orchestration table.
 5. `0049_account_deletion_challenge.sql` — the private, single-use challenge table, `request_account_deletion_challenge()`, and `self_delete_account(uuid)`, the RPC this Edge Function calls. **Supersedes `0048_self_delete_account.sql`** — that migration's zero-argument function is dropped by `0049`, not left callable alongside it; `0048` must still be applied first (`0049` depends on it), but `0049` is what this Edge Function actually targets. See `0049`'s own header for why the zero-argument version was insufficient (it relied on a caller-checked JWT `iat` claim, which Supabase's own routine token-refresh advances without re-verifying the password) and `docs/DEPLOYMENT.md`'s own PR history for the security-review finding that produced this migration.
-6. `0050_account_deletion_recovery.sql` — three new `account_deletion_jobs` columns (`claimed_at`/`claimed_by`/`recovery_attempts`) and the three `service_role`-only functions `§8.2` below's Edge Function calls. Also changes what `delete-account`'s own Step 2/3 job bookkeeping calls (`record_account_deletion_auth_result()`/`record_account_deletion_storage_result()` instead of a raw table update) — deploy `delete-account` itself no earlier than this migration, or its first two RPC calls to those functions will fail (function does not exist yet).
+6. `0050_account_deletion_recovery.sql` — the claim columns, and the first version of the recovery functions, which `0054` replaces.
 7. `0051_account_deletion_jobs_wall_clock_updated_at.sql` — not a hard functional blocker for either Edge Function (nothing fails without it), but should be applied before real production use: fixes `account_deletion_jobs.updated_at` so it genuinely reflects wall-clock time across multiple UPDATEs within one transaction (real local testing found the shared, codebase-wide `updated_at` trigger does not — see that migration's own header for the full root cause and why the fix is deliberately scoped to this one table).
 8. `0052_fix_self_delete_account_column_ambiguity.sql` — **hard blocker, do not deploy without it.** Real local execution found `self_delete_account(uuid)`'s RETRY branch (i.e. every self-deletion attempt after the first for the same account — a crash recovery, or a client retry after `admin.deleteUser()` failed) raises `column reference "storage_paths" is ambiguous` and fails outright. This migration recreates the function with every column reference explicitly qualified. See that migration's own header for the full root cause and its audit of the `0050` recovery functions for the same bug class (none found).
 9. `0053_capture_full_avatar_namespace.sql` — **hard blocker, do not deploy without it.** Real local browser/HTTP end-to-end testing found a genuine account deletion leaves 3 of a real account's 4 avatar Storage objects permanently orphaned, while `account_deletion_jobs` still reports `storage_cleaned` — `self_delete_account()`'s avatar-path capture read only `profiles.avatar_path` (one canonical path) even though `uploadAvatar()` writes four real size variants. This migration captures the caller's entire real `avatars/<user id>/` namespace directly from `storage.objects` instead. See that migration's own header for the full root cause and its review of `revision_media`/`project_media` for the same bug class (not affected).
+10. `0054_account_deletion_security_hardening.sql` — **hard blocker, do not deploy without it.** The pre-rollout review found that everything before it let any user have another user's files deleted, ignored a legal hold placed mid-deletion, and could record a deletion that never happened. See that migration's own header.
 
-**Running the SQL test suite — corrected.** A previous version of this section documented a single loop over `supabase/tests/*.test.sql` as if every file in that glob could run independently against one full `db reset --local`. **That was wrong**, caught by real local testing: three files are NOT independently runnable that way — each requires its own destructive, version-pinned reset plus a specific legacy fixture loaded BEFORE the remaining migrations run, or every assertion in it fails immediately with errors like `relation public._legacy_upgrade_pre_components does not exist`:
+Apply `0044`-`0054` in one push, then confirm it finished before deploying anything. If it stops partway, `0048` leaves a deletion function callable with no password check, and `0049`-`0053` leave the unsafe one. Until the push can be completed, close both:
+
+```sql
+drop function if exists public.self_delete_account();
+drop function if exists public.self_delete_account(uuid);
+```
+
+(`0054` recreates the second; `0052` and `0053` do too.) To confirm, this must return `11`: `select count(*) from supabase_migrations.schema_migrations where version between '0044' and '0054';`. (`max(version)` is not enough: a separate fix with a higher number may have gone out first. In that case the push also needs `--include-all`; check its dry run lists exactly `0044`-`0054`.)
+
+Two separate fixes, for private files (`enforce_media_file_ownership`) and build ownership (`enforce_draft_build_ownership`), must be live before `delete-account` is deployed: without the first, someone who knows a file's path can reference it and send its owner's deletion to manual review. Also check that and `supabase/tests/migration_0054_account_deletion_security_hardening.test.sql` passes locally at the same commit.
+
+**Running the SQL test suite — corrected.** A previous version of this section documented a single loop over `supabase/tests/*.test.sql` as if every file in that glob could run independently against one full `db reset --local`. **That was wrong**, caught by real local testing: four files are NOT independently runnable that way — each requires its own destructive, version-pinned reset plus a specific legacy fixture loaded BEFORE the remaining migrations run, or every assertion in it fails immediately with errors like `relation public._legacy_upgrade_pre_components does not exist`:
 
 - `migration_0020_0033_legacy_upgrade.test.sql` — reset to version `0019`, then `fixtures/legacy_catalog_fixture.sql`.
 - `migration_0042_legacy_upgrade.test.sql` — reset to version `0041`, then `fixtures/legacy_build_status_fixture.sql`.
 - `migration_0044_legacy_upgrade.test.sql` — reset to version `0043`, then `fixtures/production_shaped_user_deletion_fks_fixture.sql`.
+- `migration_0054_legacy_upgrade.test.sql` — reset to version `0053`, then `fixtures/pre_0054_account_deletion_fixture.sql`.
 
-Each of those three files' own header already documents its exact required sequence (reset → inject fixture → `migration up` → run the test) — this section does not repeat it, only makes explicit that these three must be run **separately from, and never interleaved with,** the main loop below, and that the main loop must **exclude** them. `migration_0020_0033_fresh_install.test.sql` and `migration_0044_fresh_install.test.sql` are NOT in this category — despite the similar naming, both use a normal full `db reset --local` and belong in the main loop.
+Each of those four files' own header already documents its exact required sequence (reset → inject fixture → `migration up` → run the test) — this section does not repeat it, only makes explicit that these four must be run **separately from, and never interleaved with,** the main loop below, and that the main loop must **exclude** them. `migration_0020_0033_fresh_install.test.sql` and `migration_0044_fresh_install.test.sql` are NOT in this category — despite the similar naming, both use a normal full `db reset --local` and belong in the main loop.
 
 **PowerShell (Windows — the primary shell for this repository):**
 
 ```powershell
-# 1. Main loop — every test EXCEPT the three legacy-upgrade files above,
+# 1. Main loop — every test EXCEPT the four legacy-upgrade files above,
 #    against one full db reset (0000-latest).
 npx supabase db reset --local
 $dbUrl = (npx supabase status -o env --local | Where-Object { $_ -match '^DB_URL=' }) -replace '^DB_URL=', '' -replace '"', ''
@@ -183,7 +190,7 @@ foreach ($f in $mainTests) {
 ```
 
 ```powershell
-# 2. The three legacy-upgrade files — run separately, each in its own
+# 2. The four legacy-upgrade files — run separately, each in its own
 #    version-pinned reset + fixture-injection cycle. Requires the local
 #    Supabase Postgres container's name (find it once with
 #    `docker ps --format "{{.Names}}"` -- the one whose image is
@@ -195,7 +202,8 @@ $container = "<the container name found above>"
 $legacyTests = @(
     @{ Version = "0019"; Fixture = "supabase/tests/fixtures/legacy_catalog_fixture.sql"; Test = "supabase/tests/migration_0020_0033_legacy_upgrade.test.sql" },
     @{ Version = "0041"; Fixture = "supabase/tests/fixtures/legacy_build_status_fixture.sql"; Test = "supabase/tests/migration_0042_legacy_upgrade.test.sql" },
-    @{ Version = "0043"; Fixture = "supabase/tests/fixtures/production_shaped_user_deletion_fks_fixture.sql"; Test = "supabase/tests/migration_0044_legacy_upgrade.test.sql" }
+    @{ Version = "0043"; Fixture = "supabase/tests/fixtures/production_shaped_user_deletion_fks_fixture.sql"; Test = "supabase/tests/migration_0044_legacy_upgrade.test.sql" },
+    @{ Version = "0053"; Fixture = "supabase/tests/fixtures/pre_0054_account_deletion_fixture.sql"; Test = "supabase/tests/migration_0054_legacy_upgrade.test.sql" }
 )
 
 foreach ($t in $legacyTests) {
@@ -214,9 +222,11 @@ foreach ($t in $legacyTests) {
 npx supabase db reset --local
 ```
 
-**A fresh `db reset --local` is required**, not optional — three separate times in the sequence above (once before the main loop; implicitly once per legacy-upgrade file, since each pins to a different historical version; once more at the end to restore full-chain state) — and once again right now regardless, before running any of this, since this PR's own `0051` migration (and everything in this PR) did not exist in whatever local database state was used for the previous test run reported.
+**A fresh `db reset --local` is required**, not optional — several separate times in the sequence above (once before the main loop; implicitly once per legacy-upgrade file, since each pins to a different historical version; once more at the end to restore full-chain state) — and once again right now regardless, before running any of this, since this PR's own `0051` migration (and everything in this PR) did not exist in whatever local database state was used for the previous test run reported.
 
-**Accuracy correction**: the previous version of this section implied every file under `supabase/tests/*.test.sql` could be executed independently by the same simple loop. That is not true for the three legacy-upgrade files above, and is not claimed here. `supabase/tests/superseded/*.superseded.sql` remains excluded by the glob itself (see that directory's own `README.md`) — those files test an earlier, now-replaced design and are expected to fail if run directly against the current migration chain; that is not a regression.
+**Accuracy correction**: the previous version of this section implied every file under `supabase/tests/*.test.sql` could be executed independently by the same simple loop. That is not true for the four legacy-upgrade files above, and is not claimed here. `supabase/tests/superseded/*.superseded.sql` remains excluded by the glob itself (see that directory's own `README.md`) — those files test an earlier, now-replaced design and are expected to fail if run directly against the current migration chain; that is not a regression.
+
+**Integration tests.** `supabase/tests/integration/account_deletion.integration.mjs` drives the same rules through real local Auth, Storage and Edge Functions, including two-user isolation and races. SQL alone cannot show that Storage kept a file. Its header explains how to run it; use a disposable stack.
 
 **Production verification checklist, once deployed** (none of this has been performed yet — this function has not been deployed anywhere beyond implementation review):
 
@@ -239,19 +249,25 @@ Closes a gap `§8.1`'s own original review disclosed: once `auth.admin.deleteUse
 supabase functions deploy account-deletion-recovery --project-ref <project-ref>
 ```
 
-**Requires one new secret, set once before first deploy** (independent of `delete-account`'s own `SUPABASE_SERVICE_ROLE_KEY`, which this function also needs and shares):
+**Requires one new secret, set once before first deploy:**
 
 ```
 supabase secrets set ACCOUNT_DELETION_RECOVERY_SECRET=<a long, random value generated for this purpose only> --project-ref <project-ref>
 ```
 
-**Never**: reuse any other secret in this codebase for this value, paste it into this repository, a commit, a terminal transcript that gets saved anywhere, a screenshot, or this document. Generate it fresh (e.g. `openssl rand -hex 32`, run locally, output entered directly into `supabase secrets set` — never saved to an intermediate file). Same posture `§8.1` already requires for the service-role key itself.
+**Never**: reuse any other secret in this codebase for this value, paste it into this repository, a commit, a terminal transcript that gets saved anywhere, a screenshot, or this document. Generate it fresh (e.g. `openssl rand -hex 32`, run locally, output entered directly into `supabase secrets set` — never saved to an intermediate file).
 
-**Requires migration `0050_account_deletion_recovery.sql`** applied first (see the migration list in `§8.1` above) — this function's every RPC call (`claim_account_deletion_jobs`, `record_account_deletion_auth_result`, `record_account_deletion_storage_result`) will fail with "function does not exist" until it is.
+**Requires migrations through `0054`** (see the list in `§8.1` above). Every RPC this function calls is defined there.
 
 **How it is invoked/scheduled** — two supported options, neither of which is set up yet (this function has not been deployed anywhere beyond implementation review):
 
-1. **Supabase's own scheduled Cron** (`pg_cron` + `pg_net`, configured via the Supabase dashboard's Database → Cron Jobs, or a migration calling `cron.schedule()`) — the recommended option for ongoing production use. The scheduled job calls this function's deployed URL via `net.http_post()`, with `x-recovery-secret` sourced from a Supabase Vault secret, never hardcoded into the cron job definition itself. A reasonable starting cadence is every 15-30 minutes — frequent enough that a failed Storage cleanup or Auth-deletion attempt does not sit unresolved for long, infrequent enough that it is never a meaningful load concern (`JOBS_PER_RUN = 10` per invocation, see the function's own `index.ts`).
+1. **Supabase's own scheduled Cron** (`pg_cron` + `pg_net`), every 15 minutes — the option for ongoing production use. The job reads the secret from Vault at run time and sends it only to this project's exact function address, which is fixed in the job's own code rather than configurable. It sends nothing when no job is due. A second job, hourly, fails visibly while any deletion needs a person (`docs/OPERATIONS.md` §10.16).
+
+   Creating the Vault secret safely (a *failed* `vault.create_secret` call writes the value to the Postgres log):
+   - Check first that the name is free: `select count(*) from vault.secrets where name = 'account_deletion_recovery_secret';`
+   - Add it in the dashboard (Integrations → Vault), not in the SQL Editor, where the statement would be saved.
+   - If creating it ever fails, treat the value as exposed: generate a new one and set it in both places.
+   - Never add the `net`, `cron`, `vault` or `private` schemas to the project's exposed API schemas. `net` in particular is open to every database role, and briefly holds the secret while a request is queued.
 2. **Manual, operator-run invocation** — for a one-off check or before Cron is set up:
 
 ```
@@ -266,7 +282,7 @@ curl -X POST "https://<project-ref>.supabase.co/functions/v1/account-deletion-re
 - Confirm a request with no `x-recovery-secret` header, and a request with a wrong one, both return `401 {"error":"unauthorized"}` with zero database activity (check no new rows/updates in `account_deletion_jobs`, and nothing in Postgres logs for this request).
 - Confirm the correct secret, POSTed with no claimable jobs queued, returns `200 {"claimed":0,"results":[]}`.
 - Using a genuinely disposable test account only: drive it through `delete-account` far enough to land in `'db_prepared'` or `'auth_deleted'` deliberately (e.g. by having Storage cleanup fail — a bucket policy or path that will not remove cleanly on a disposable test project only), then invoke this function manually and confirm the job reaches `'auth_deleted'`/`'storage_cleaned'` as appropriate, with `storage_paths` reduced correctly, not reset to the original list.
-- Confirm `anon`/`authenticated` PostgREST calls to `claim_account_deletion_jobs`/`record_account_deletion_auth_result`/`record_account_deletion_storage_result` are rejected with a permission error, directly against the REST API with a real anon/authenticated key — not just the SQL-level `has_function_privilege()` check `migration_0050_account_deletion_recovery.test.sql` already covers.
+- Confirm `anon`/`authenticated` PostgREST calls to the `0054` functions this worker uses are rejected, directly against the REST API with real keys (the integration tests' `access` section does this locally).
 
 ---
 

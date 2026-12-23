@@ -67,3 +67,6 @@ begin
         add constraint build_updates_user_id_fkey
         foreign key (user_id) references auth.users(id);
 end $$;
+
+-- Also confirmed on production (2026-12-22): this column is nullable.
+alter table public.build_revisions alter column user_id drop not null;

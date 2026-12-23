@@ -9,16 +9,11 @@
 // pure, side-effect-free exported functions so `deno test` is the only
 // thing needed to run them for real before this function is deployed.
 //
-// This file deliberately does NOT test claim_account_deletion_jobs(),
-// record_account_deletion_auth_result(), or
-// record_account_deletion_storage_result() — those are SQL, covered by
-// supabase/tests/migration_0050_account_deletion_recovery.test.sql
-// instead, including the concurrent-claim, partial-path, repeated-
-// execution, already-deleted-Auth-user, and final-completion coverage
-// this PR's own review explicitly required.
+// What it does with a job is tested in ../_shared/accountDeletionWorker.test.ts,
+// and the SQL behind it in migration_0054's test.
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { isAuthorizedRecoveryRequest, isUserAlreadyDeletedError, sanitizeRecoveryError, timingSafeEqual } from "./lib.ts";
+import { isAuthorizedRecoveryRequest, timingSafeEqual } from "./lib.ts";
 
 Deno.test("timingSafeEqual: equal strings", () => {
     assertEquals(timingSafeEqual("secret-value", "secret-value"), true);
@@ -59,30 +54,4 @@ Deno.test("isAuthorizedRecoveryRequest: unconfigured secret fails closed, even a
     assertEquals(isAuthorizedRecoveryRequest("", undefined), false);
     assertEquals(isAuthorizedRecoveryRequest("anything", undefined), false);
     assertEquals(isAuthorizedRecoveryRequest("anything", ""), false);
-});
-
-Deno.test("isUserAlreadyDeletedError: 404 status counts as already-deleted", () => {
-    assertEquals(isUserAlreadyDeletedError({ status: 404, message: "User not found" }), true);
-});
-
-Deno.test("isUserAlreadyDeletedError: user_not_found code counts as already-deleted", () => {
-    assertEquals(isUserAlreadyDeletedError({ code: "user_not_found" }), true);
-});
-
-Deno.test("isUserAlreadyDeletedError: message text match, case-insensitive", () => {
-    assertEquals(isUserAlreadyDeletedError({ message: "USER DOES NOT EXIST" }), true);
-});
-
-Deno.test("isUserAlreadyDeletedError: an unrelated failure is NOT idempotent success", () => {
-    assertEquals(isUserAlreadyDeletedError({ status: 500, message: "internal server error" }), false);
-});
-
-Deno.test("isUserAlreadyDeletedError: null error is not a not-found", () => {
-    assertEquals(isUserAlreadyDeletedError(null), false);
-});
-
-Deno.test("sanitizeRecoveryError: always returns the fixed fallback code, never raw error content", () => {
-    assertEquals(sanitizeRecoveryError(new Error("some internal detail with a stack trace"), "auth_admin_failed"), "auth_admin_failed");
-    assertEquals(sanitizeRecoveryError({ message: "leaky internal message" }, "storage_cleanup_partial"), "storage_cleanup_partial");
-    assertEquals(sanitizeRecoveryError(undefined, "recovery_internal_error"), "recovery_internal_error");
 });

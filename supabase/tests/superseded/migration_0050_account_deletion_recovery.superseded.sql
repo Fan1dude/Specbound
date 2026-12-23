@@ -1,3 +1,7 @@
+-- SUPERSEDED by migration_0054_account_deletion_security_hardening.test.sql:
+-- 0054 dropped the three functions this file tests. Kept as history; it is
+-- expected to fail against the current migration chain.
+--
 -- Migration 0050 test —
 -- supabase/tests/migration_0050_account_deletion_recovery.test.sql
 --
