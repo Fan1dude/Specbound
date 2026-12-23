@@ -21,6 +21,7 @@
     <div id="workshopContinue"></div>
     <div id="workshopDraftsSection" hidden><div id="workshopDrafts"></div></div>
     <div id="workshopStats"></div>
+    <div id="workshopArchivedSection" hidden><ul id="workshopArchived"></ul></div>
     <div id="workshopProjectCount"></div>
     <div id="workshopProjects"></div>
     <div id="workshopSavedCount"></div>
@@ -87,6 +88,9 @@
             '"../../components/BlueprintCard.js"': blueprintCardUrl,
             '"../../components/DraftCard.js"': blobUrl(draftCardSrc),
             '"../../repositories/savedRepository.js"': blobUrl(savedRepoSrc),
+            '"../../repositories/draftRepository.js"': blobUrl("export function setDraftArchived() {}"),
+            '"../../repositories/publishRepository.js"': blobUrl("export function setBuildArchived() {}"),
+            '"./chooseNext.js"': new URL("../js/pages/workshop/chooseNext.js", location.href).href,
             '"../../core/toast.js"': blobUrl(toastSrc),
             '"../../utils/escapeHtml.js"': escapeHtmlUrl,
             '"../../utils/progressBar.js"': progressBarUrl,
@@ -119,9 +123,9 @@
             profile: { username: "me" },
             builds: [],
             revisionCount: 0,
-            drafts: [],
-            latestBuild: null,
-            latestRevision: null
+            projects: [],
+            next: null,
+            nextStep: null
         };
 
         const savedBuild1 = {

@@ -108,7 +108,7 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 
 | What a function does | Who can |
 |---|---|
-| Publish, write and correct a Build Log, restore an older version, show or hide, delete a build | The owner |
+| Publish, write and correct a Build Log, restore an older version, show or hide, archive, delete a build | The owner |
 | Comment | Everybody signed in, on public builds; the owner on private ones too |
 | Delete a comment | Who wrote it, and the owner of the build |
 | Like, save, follow, report, send feedback, use an invitation, agree to the terms | Everybody signed in, for themselves |

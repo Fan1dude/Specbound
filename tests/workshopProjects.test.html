@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Workshop — what to continue, resting and archived projects</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <h1 id="workshopGreeting"></h1>
+    <div id="workshopStats"></div>
+    <div id="workshopContinue"></div>
+    <div id="workshopDraftsSection" hidden><div id="workshopDrafts"></div></div>
+    <h2 id="workshopProjectCount" tabindex="-1"></h2>
+    <div id="workshopProjects"></div>
+    <div id="workshopArchivedSection" hidden><ul id="workshopArchived"></ul></div>
+    <h2 id="workshopSavedCount"></h2>
+    <div id="workshopSaved"></div>
+    <a id="workshopProfileLink"></a>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const blobUrl = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+        const $ = selector => document.querySelector(selector);
+        const text = selector => $(selector).textContent.replace(/\s+/g, " ").trim();
+
+        const DAY = 24 * 60 * 60 * 1000;
+        const daysAgo = days => new Date(Date.now() - days * DAY).toISOString();
+
+        // A small stand-in for the database.
+        const db = { builds: [], drafts: [], nextSteps: {}, fails: false };
+        const toasts = [];
+        window.__mock = {
+            db, toasts,
+            archive(rows, id, archived) {
+                if (db.fails) throw new Error("internal detail");
+                rows.find(row => row.id === id).archived_at = archived ? new Date().toISOString() : null;
+            }
+        };
+
+        const stubs = {
+            "core/auth.js": `export async function requireAuth() { return { id: "me" }; }`,
+            "core/toast.js": `export function showToast(message, type) { window.__mock.toasts.push({ message, type }); }`,
+            "repositories/profileRepository.js": `
+                export async function getProfile() { return null; }
+                export async function attachBuildProfiles(builds) { return builds; }`,
+            "repositories/dashboardRepository.js": `
+                export async function getMyBuilds() { return window.__mock.db.builds; }
+                export async function getMyRevisionCount() { return 0; }`,
+            "repositories/buildRepository.js": `export async function getBuildsByIds() { return []; }`,
+            "repositories/revisionRepository.js": `
+                export async function getLatestBuildRevision(id) { return { next_step: window.__mock.db.nextSteps[id] }; }`,
+            "repositories/draftRepository.js": `
+                export async function getMyDrafts() { return window.__mock.db.drafts; }
+                export async function setDraftArchived(id, archived) { window.__mock.archive(window.__mock.db.drafts, id, archived); }`,
+            "repositories/publishRepository.js": `
+                export async function setBuildArchived(id, archived) { window.__mock.archive(window.__mock.db.builds, id, archived); }`,
+            "repositories/savedRepository.js": `
+                export async function getSavedBuildRefs() { return []; }
+                export async function setBuildSaved() {}`,
+            "repositories/mediaRepository.js": `export async function resolveBuildImageUrls(builds) { return builds; }`
+        };
+
+        // The real module, with its imports of the database replaced.
+        async function load(path, replaced = {}) {
+            const base = new URL(`../js/${path}`, location.href);
+            const source = await (await fetch(base)).text();
+
+            return blobUrl(source.replace(/from "(\.[^"]+)"/g, (_, target) => {
+                const url = new URL(target, base).href;
+                const name = url.split("/js/")[1];
+                return `from "${replaced[name] || (stubs[name] ? blobUrl(stubs[name]) : url)}"`;
+            }));
+        }
+
+        const { chooseNext, isResting, listProjects } = await import("../js/pages/workshop/chooseNext.js");
+        const renderUrl = await load("pages/workshop/renderWorkshop.js");
+        const { loadWorkshop } = await import(
+            await load("pages/workshop/loadWorkshop.js", { "pages/workshop/renderWorkshop.js": renderUrl })
+        );
+
+        const build = (id, days, more = {}) =>
+            ({ id, slug: id, title: id, status: "in_progress", progress: 40, updated_at: daysAgo(days), ...more });
+        const draft = (id, days, more = {}) =>
+            ({ id, title: id, status: "planning", progress: 5, updated_at: daysAgo(days), published_build_id: null, ...more });
+        const choose = (builds, drafts = []) => chooseNext(listProjects(builds, drafts))?.title;
+
+        // --- Which project comes first --------------------------------------
+        test("the unfinished project that changed last comes first", choose([build("old", 5), build("new", 2)]) === "new");
+        test("a finished project does not", choose([build("done", 1, { status: "completed" }), build("open", 9)]) === "open");
+        test("nor an archived one", choose([build("gone", 1, { archived_at: daysAgo(0) }), build("open", 9)]) === "open");
+        test("a paused one comes after the others", choose([build("paused", 1, { status: "paused" }), build("open", 90)]) === "open");
+        test("but before nothing", choose([build("paused", 1, { status: "paused" })]) === "paused");
+        test("a draft that was never published counts", choose([build("open", 9)], [draft("idea", 1)]) === "idea");
+        test("work in the draft counts as a change of the project",
+            choose([build("a", 3), build("b", 5)], [draft("b, better", 1, { published_build_id: "b" })]) === "b, better");
+        test("a draft older than its project says nothing new",
+            choose([build("a", 3)], [draft("a, before", 8, { published_build_id: "a", status: "completed" })]) === "a");
+        test("nothing unfinished: nothing", choose([build("done", 1, { status: "completed" })]) === undefined);
+        test("without a date it still works", choose([{ id: "x", title: "x", status: "planning" }]) === "x");
+
+        const rests = (...args) => isResting(listProjects([build(...args)], [])[0]);
+        test("a project rests after a month", rests("a", 31) && !rests("a", 29));
+        test("a finished or archived one does not",
+            !rests("a", 90, { status: "completed" }) && !rests("a", 90, { archived_at: daysAgo(1) }));
+
+        // --- The page --------------------------------------------------------
+        await loadWorkshop();
+        test("somebody new is asked to start", text("#workshopContinue").includes("Start your first project"), text("#workshopContinue"));
+        test("and sees no archive", $("#workshopArchivedSection").hidden);
+
+        db.builds = [build("Desk", 2), build("Lamp", 60), build("Robot", 1, { status: "completed", progress: 100 })];
+        db.drafts = [draft("Shelf", 4)];
+        db.nextSteps = { Desk: "Sand <b>it</b>\nthen paint" };
+        await loadWorkshop();
+        test("the card names the project", text("#workshopContinue h2") === "Desk");
+        test("with the next step of the last log, as text",
+            $(".workshop-next-step p").textContent === "Sand <b>it</b>\nthen paint", $("#workshopContinue").innerHTML);
+        test("and how far the project is now", $("#workshopContinue [role=progressbar]").getAttribute("aria-valuenow") === "40");
+        test("the resting one says since when, the others nothing",
+            document.querySelectorAll("#workshopProjects .workshop-project-footer span").length === 1
+            && text("#workshopProjects").includes("Resting since"));
+
+        db.drafts.push(draft("Desk", 1, { id: "desk-draft", published_build_id: "Desk", progress: 60 }));
+        await loadWorkshop();
+        test("changes that are not published are mentioned", text("#workshopContinue").includes("changes that are not published yet"));
+        test("the button opens the draft", $("#workshopContinue a.btn").getAttribute("href") === "build/edit.html?draft=desk-draft");
+        test("the draft of a published project is not listed twice", text("#workshopDrafts h3") === "Shelf"
+            && document.querySelectorAll("#workshopDrafts h3").length === 1);
+
+        // --- Archive and restore ---------------------------------------------
+        const settled = () => new Promise(done => setTimeout(done, 60));
+        const click = async selector => { $(selector).click(); await settled(); };
+
+        db.fails = true;
+        await click('[data-archive="Desk"]');
+        test("a failure changes nothing and says so", toasts.at(-1).type === "error"
+            && toasts.at(-1).message.includes("Nothing changed") && !toasts.at(-1).message.includes("internal")
+            && !$('[data-archive="Desk"]').disabled, JSON.stringify(toasts.at(-1)));
+        db.fails = false;
+
+        await click('[data-archive="Desk"]');
+        test("an archived project leaves the list", !$('[data-archive="Desk"]') && text("#workshopProjectCount") === "2 projects");
+        test("and is in the archive", !$("#workshopArchivedSection").hidden && text("#workshopArchived h3") === "Desk");
+        test("its address still works from there", $("#workshopArchived a").getAttribute("href") === "build/build.html?slug=Desk");
+        test("the next project moves up", text("#workshopContinue h2") === "Shelf", text("#workshopContinue h2"));
+        test("the keyboard is not left nowhere", document.activeElement.id === "workshopProjectCount", document.activeElement.outerHTML.slice(0, 80));
+
+        await click('[data-archive="Shelf"]');
+        test("a draft can be archived too", $("#workshopDraftsSection").hidden && document.querySelectorAll("#workshopArchived li").length === 2);
+
+        await click('[data-archive="Lamp"]');
+        test("with everything finished or archived nothing is pushed", text("#workshopContinue").includes("Nothing is waiting for you"));
+
+        await click('[data-restore="Desk"]');
+        test("one click brings a project back", $('[data-archive="Desk"]') && text("#workshopContinue h2") === "Desk");
+        test("every button says which project it means",
+            [...document.querySelectorAll("[data-archive], [data-restore]")].every(button =>
+                button.getAttribute("aria-label").endsWith(button.dataset.archive || button.dataset.restore)));
+
+        // --- Report -----------------------------------------------------------
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`workshopProjects.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

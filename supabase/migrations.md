@@ -2479,3 +2479,18 @@ not reapply it. Roll back `0056` and `0055` in either order.
   `agreements`.
 - **Testing**: `integration/sign_up_agreements.integration.mjs`,
   `access_matrix.test.sql`, `tests/signUpAgreements.test.html`.
+
+## 0063_archive_projects
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0062`.
+- **File**: `migrations/0063_archive_projects.sql`
+- **Rollback**: `rollbacks/0063_archive_projects_rollback.sql`. It forgets which
+  projects were archived.
+- A project can be archived and restored. It leaves the main list of the
+  Workshop; who can read it does not change.
+- **Order**: apply it before the website with the Archive button goes live. The
+  website of today works with it as before.
+- **After applying**: archive a test project, open its address signed out, and
+  restore it.
+- **Testing**: `migration_0063_archive_projects.test.sql`,
+  `access_matrix.test.sql`, `tests/workshopProjects.test.html`.
