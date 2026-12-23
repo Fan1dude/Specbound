@@ -31,15 +31,20 @@ async function stack(folder) {
     const sql = (query, user = "postgres") => inside(["psql", "-U", user, "-d", "postgres", "-XAtq", "-v", "ON_ERROR_STOP=1", "-f", "-"], query);
     const api = (path, key = anon, init = {}) => fetch(url + path, { ...init, headers: { apikey: key === server ? server : anon, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...init.headers } });
     const signIn = async ({ email, password }) => (await (await api("/auth/v1/token?grant_type=password", anon, { method: "POST", body: JSON.stringify({ email, password }) })).json()).access_token;
-    const move = (one, other) => inside(["mv", one, other], undefined, container.replace("_db_", "_storage_"));
-    return { folder, server, sql, api, signIn, move, dump: () => inside(["pg_dump", "-U", "postgres", "-d", "postgres", "--schema-only", "--schema=public", "--schema=private", "--schema=supabase_migrations"]).replace(/^\\(un)?restrict .*$/gm, "").replace(/, pg_attver=\d+/g, "") };
+    const storage = (...args) => inside(args, undefined, container.replace("_db_", "_storage_"));
+    return { folder, server, sql, api, signIn, storage, dump: () => inside(["pg_dump", "-U", "postgres", "-d", "postgres", "--schema-only", "--schema=public", "--schema=private", "--schema=supabase_migrations"]).replace(/^\\(un)?restrict .*$/gm, "").replace(/, pg_attver=\d+/g, "") };
 }
 const from = await stack(source), to = await stack(target);
 if (from.sql("select max(version) from supabase_migrations.schema_migrations") === "" || to.sql("select count(*) from auth.users") !== "0") throw new Error("See the top of this file for what the two stacks must be.");
 
 // --- Made-up people and awkward data
-const WRONG = `"${"0".repeat(32)}"`; // The checksum of no file. A rehearsal that was cut off can have left one with it.
-from.sql(`update storage.objects set metadata = metadata - 'eTag' where metadata->>'eTag' = '${WRONG}'`);
+const WRONG = `"${"0".repeat(32)}"`; // The checksum of no file.
+// Mends what the rehearsal damages at the source. One that was cut off can have left it so.
+const mend = () => {
+    from.storage("sh", "-c", `find /mnt/stub -name '*.lost' | while read -r file; do mv "$file" "\${file%.lost}"; done`);
+    from.sql(`update storage.objects set metadata = metadata - 'eTag' where metadata->>'eTag' = '${WRONG}'; drop table if exists public.rehearsal; drop type if exists public.rehearsal_state`);
+};
+mend();
 const image = (size = 900) => Buffer.concat([Buffer.from("ffd8ffe000104a46494600010100000100010000", "hex"), Buffer.from(MARK), randomBytes(size)]);
 const text = s => `'${s.replaceAll("'", "''")}'`;
 async function person(name) {
@@ -95,11 +100,16 @@ configure();
 check("without its second folder, the backup is still made, but the run fails", await run(home, say) === false && /the second copies in .* are not complete: the folder is not there/.test(last()));
 mkdirSync(copies);
 const lost = Object.keys(ana.files)[1], [lostId, version] = from.sql(`select id, version from storage.objects where name = ${text(lost)}`).split("|"), at = `/mnt/stub/stub/project-images/${lost}/${version}`;
-from.move(at, "/tmp/lost");
-const flawed = await run(home, say), told = last(), [, flawedId] = readdirSync(copies).filter(name => /^\d/.test(name)).sort();
-check("one lost file is named, and everything else is still backed up twice", flawed === false && told.includes(`1 file could not be read as the database describes. By id in storage.objects, with Storage's answer: ${lostId} (500)`) && !/second copies/.test(told) && !!flawedId, told);
-from.move("/tmp/lost", at);
-check("status and drill say so too", await status(home, say) === false && last().includes(`${flawedId}: made with problems: 0 differences, 1 unreadable file`) && await drill(drillFolder(home), code, say) === false && /1 file missing or different/.test(last()));
+from.storage("mv", at, `${at}.lost`);
+// A row with a value that Postgres can no longer write out, as if part of the disk were damaged.
+from.sql("create type public.rehearsal_state as enum ('fine'); create table public.rehearsal (state public.rehearsal_state); insert into public.rehearsal values ('fine')");
+from.sql("delete from pg_enum where enumtypid = 'public.rehearsal_state'::regtype", "supabase_admin");
+const flawed = await run(home, say), told = last(), [, flawedId] = readdirSync(copies).filter(name => /^\d/.test(name)).sort(), DAMAGED = "1 difference: rows public.rehearsal (unreadable, 22P03) |";
+check("one lost file and one damaged table are named, and everything else is still backed up twice", flawed === false && told.includes(`the restore test found ${DAMAGED}`)
+    && told.includes(`1 file could not be read as the database describes. By id in storage.objects, with Storage's answer: ${lostId} (500)`) && !/second copies/.test(told) && !!flawedId, told);
+mend();
+const seen = await status(home, say) === false && last(), drilled = await drill(drillFolder(home), code, say) === false && last();
+check("status and drill say so too", seen && seen.includes(`${flawedId}: made with problems: 1 difference, 1 unreadable file`) && drilled && drilled.includes(`PROBLEM: ${DAMAGED}`) && /1 file missing or different/.test(drilled), `${seen} / ${drilled}`);
 for (const folder of [join(home, "backups"), copies]) rmSync(join(folder, flawedId), { recursive: true });
 
 const containers = () => spawnSync("docker", ["ps", "-aq", "--filter", "label=specbound-backup"]).stdout.toString().trim(), wait = ms => new Promise(done => setTimeout(done, ms));
@@ -110,7 +120,8 @@ await wait(1000);
 killed.kill("SIGKILL");
 for (let i = 0; i < 30 && containers(); i++) await wait(500);
 check("a run that is killed leaves no container with a login or data behind", started && !containers(), `${started} / ${containers()}`);
-check("a complete run, right after that", await run(home, say) === true, last()); last();
+const next = await run(home, say), heard = last();
+check("the next run is complete, and says that the one before was cut off", next === false && /the run before this one was cut off/.test(heard) && / saved, /.test(heard) && heard.split("PROBLEM").length === 2, heard);
 const ids = readdirSync(join(home, "backups")).filter(name => /^\d/.test(name)).sort(), id = ids.at(-1);
 check("both folders hold the same backups, and what is needed to open them", [copies, join(home, "backups")].every(folder => readdirSync(folder).sort().join() === [...ids, "HOW TO RESTORE.txt", "private-key.asc", "signing-public-key.mac", "signing-public-key.pem"].sort().join()) && ids.length === 2, readdirSync(copies));
 const everything = readdirSync(work, { recursive: true }).filter(name => /\.\w+$/.test(name)).map(name => readFileSync(join(work, name)));

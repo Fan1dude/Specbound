@@ -37,7 +37,7 @@ function say(text) {
 // It stays open after this program has ended, until someone closes it.
 function openWindow() {
     const show = "Add-Type -AssemblyName System.Windows.Forms; $front = New-Object Windows.Forms.Form -Property @{ TopMost = $true }; [void][Windows.Forms.MessageBox]::Show($front, $env:TEXT, 'Specbound backup', 'OK', 'Warning')";
-    const env = { ...process.env, TEXT: `The Specbound backup needs a person.\n\n${said.slice(-8).join("\n\n").slice(0, 1500)}\n\nMore: ${join(home, "log.txt")}` };
+    const env = { ...process.env, TEXT: `The Specbound backup needs a person.\n\n${said.slice(-8).map(line => line.length > 250 ? `${line.slice(0, 250)} ...` : line).join("\n\n")}\n\nMore: ${join(home, "log.txt")}` };
     spawnSync("cmd.exe", ["/d", "/c", "start", "", "/min", "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(show, "utf16le").toString("base64")], { cwd: HERE, env, stdio: "ignore", windowsHide: true });
 }
 

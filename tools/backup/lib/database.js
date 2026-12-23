@@ -126,7 +126,7 @@ export function dump(place, ca = AUTHORITY) {
         const before = Date.now();
         await box.exec("Database dump", ["bash", "-s"], { input: script("dump.sh"), explain: true, timeout: 900_000 });
         const files = {};
-        for (const file of ["schema.sql", "data.sql", "managed.sql", "platform.sql", "fingerprint.json", "files.json", "again.json", "time"]) files[file] = await box.read(file);
+        for (const file of ["schema.sql", "data.sql", "managed.sql", "platform.sql", "fingerprint.json", "files.jsonl", "buckets.json", "again.json", "time"]) files[file] = await box.read(file);
         const [seconds, migration] = files.time.toString().trim().split("|");
         if (clockIsOff(seconds * 1000, before, Date.now())) throw new Problem("This computer's clock is more than ten minutes off. Correct it first: backups are kept and deleted by date.");
         return { files, migration, time: new Date(seconds * 1000) };
@@ -136,10 +136,11 @@ export function dump(place, ca = AUTHORITY) {
 // How fingerprint.sql marks what is not in a backup.
 export const BY_HAND = /^by hand: /;
 
-// What differs between two fingerprints, as readable names.
+// What differs between two fingerprints, as readable names. A table that could not be read is not in the backup.
 export function differences(source, copy) {
-    return [...new Set([...Object.keys(source), ...Object.keys(copy)])].filter(key => source[key] !== copy[key]).sort()
-        .map(key => `${key} (${!(key in copy) ? "missing" : key in source ? "different" : "extra"})`);
+    const unread = key => /^unreadable/.test(source[key]);
+    return [...new Set([...Object.keys(source), ...Object.keys(copy)])].filter(key => source[key] !== copy[key] || unread(key)).sort()
+        .map(key => `${key} (${unread(key) ? source[key] : !(key in copy) ? "missing" : key in source ? "different" : "extra"})`);
 }
 
 // Rebuilds the database from a backup's own files and returns every difference from what was recorded at the source.
@@ -163,7 +164,7 @@ export function restoreInto(place, files, upload, ca = AUTHORITY) {
     return withContainer(REMOTE, "", async box => {
         await box.write("ca.pem", readFileSync(ca));
         await box.write("fingerprint.sql", script("fingerprint.sql"));
-        for (const file of ["schema.sql", "data.sql", "managed.sql", "files.json"]) await box.write(file, files[file]);
+        for (const file of ["schema.sql", "data.sql", "managed.sql", "files.jsonl", "buckets.json"]) await box.write(file, files[file]);
         const step = (name, part) => box.exec(name, ["bash", "-s", part], { input: script("restore.sh"), explain: true, timeout: 900_000 });
         await signIn(box, place);
         await step("Restore of the database", "database"); // All of it, or nothing.

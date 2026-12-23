@@ -32,14 +32,15 @@ select format('alter default privileges for role postgres grant %s on %s to %s;'
     case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences' when 'f' then 'functions' when 'T' then 'types' when 'n' then 'schemas' end,
     case a.grantee when 0 then 'public' else a.grantee::regrole::text end)
 from pg_default_acl as d cross join aclexplode(d.defaclacl) as a where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 0;
-\o files.json
--- What it takes to upload every file again, and what an upload would change and has to be put back afterwards.
-select jsonb_build_object(
-    'buckets', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'file_size_limit', file_size_limit, 'allowed_mime_types', allowed_mime_types)), '[]') from storage.buckets),
-    'files', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'bucket', bucket_id, 'name', name, 'size', (metadata->>'size')::bigint,
-        'type', metadata->>'mimetype', 'encoding', metadata->>'contentEncoding', 'cache', metadata->>'cacheControl', 'etag', metadata->>'eTag', 'row', jsonb_build_object('owner', owner,
-        'owner_id', owner_id, 'created_at', created_at, 'updated_at', updated_at, 'user_metadata', user_metadata)) order by bucket_id, name), '[]')
-        from storage.objects as o where coalesce(to_jsonb(o)->>'archived_at', '') = '' and coalesce(to_jsonb(o)->>'is_delete_marker', 'false') = 'false'));
+\o buckets.json
+select coalesce(jsonb_agg(jsonb_build_object('id', id, 'file_size_limit', file_size_limit, 'allowed_mime_types', allowed_mime_types)), '[]') from storage.buckets;
+\o files.jsonl
+-- What it takes to upload every file again, and what an upload would change and has to be put back afterwards. One line
+-- for each file: people choose part of what is in it, and all of them together could be too much for one value.
+select jsonb_build_object('id', id, 'bucket', bucket_id, 'name', name, 'size', (metadata->>'size')::bigint,
+    'type', metadata->>'mimetype', 'encoding', metadata->>'contentEncoding', 'cache', metadata->>'cacheControl', 'etag', metadata->>'eTag', 'row', jsonb_build_object('owner', owner,
+    'owner_id', owner_id, 'created_at', created_at, 'updated_at', updated_at, 'user_metadata', user_metadata))
+from storage.objects as o where coalesce(to_jsonb(o)->>'archived_at', '') = '' and coalesce(to_jsonb(o)->>'is_delete_marker', 'false') = 'false' order by bucket_id, name;
 \o again.json
 -- Not in the backup. The names are kept, to show what has to be set up again.
 select jsonb_build_object(
@@ -65,8 +66,9 @@ while IFS= read -r name; do schemas+=(--schema="\"$name\""); done < schemas
 managed=(--schema='"auth"' --schema='"storage"')
 without=()
 for table in $(tr -d '{}' <<< "$SKIPPED" | tr ',' ' '); do without+=(--exclude-table-data="$table"); done
-# Supabase's own tables that are empty need no data, and a newer project may not have them or may refuse it.
-for table in $(grep -oE '"rows (auth|storage)\.[a-z0-9_]+": "0:' fingerprint.json | cut -d' ' -f2 | tr -d '":'); do without+=(--exclude-table-data="$table"); done
+# Supabase's own tables that are empty need no data, and a newer project may not have them or may refuse it. A table with
+# a row that cannot be read would end pg_dump, and with it the backup of all the others. The restore test names it.
+for table in $(grep -oE '"rows ((auth|storage)\.[a-z0-9_]+": "0:|[a-z0-9_.]+": "unreadable)' fingerprint.json | cut -d' ' -f2 | tr -d '":'); do without+=(--exclude-table-data="$table"); done
 
 pg_dump "${common[@]}" "${schemas[@]}" --schema-only > schema.body
 pg_dump "${common[@]}" "${schemas[@]}" "${managed[@]}" "${without[@]}" --data-only > data.body

@@ -11,6 +11,13 @@ export const sha256 = data => createHash("sha256").update(data).digest("hex");
 // A checkout on Windows can have CRLF line ends, which the shell inside a container cannot read.
 export const script = name => readFileSync(new URL(`../sql/${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
+// Reads JSON that has one value on each line. Never all of it as one text, because for that Node has a limit.
+export function rows(data) {
+    const found = [];
+    for (let at = 0, end; (end = data.indexOf("\n", at)) !== -1; at = end + 1) found.push(JSON.parse(data.toString("utf8", at, end)));
+    return found;
+}
+
 const secrets = new Set();
 export function hide(value) {
     if (value) secrets.add(String(value));
@@ -34,7 +41,7 @@ export const SAID = 20;
 // Runs a script of ours in a program of its own and waits for it. That can die without a word, for example if the memory
 // runs out, and this one still knows. Returns its lines, whether all went well, and how it was cut off, if it was.
 export function supervise(args, timeout) {
-    const { status, signal, error, stdout } = spawnSync(process.execPath, args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8", windowsHide: true, timeout });
+    const { status, signal, error, stdout } = spawnSync(process.execPath, args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8", windowsHide: true, timeout, maxBuffer: Infinity });
     return { lines: stdout?.split("\n").filter(Boolean) ?? [], fine: status === 0, cut: [0, SAID].includes(status) ? "" : error?.code ?? signal ?? `exit ${status}` };
 }
 

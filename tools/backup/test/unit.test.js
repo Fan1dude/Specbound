@@ -96,7 +96,7 @@ test("damage, a missing part, another signer and another name are all noticed", 
 test("what is opened is what was checked, even if the file changes in between", { skip: noGpg }, async t => {
     const place = folder("swapped"), code = newCode();
     for (const [name, content] of Object.entries(await newKeys(code))) writeFileSync(join(place, name), content);
-    const [real, forged] = await Promise.all(["real", "forged"].map(text => encrypt(pack({ "files.json": Buffer.from(JSON.stringify({ files: [], text })) }), join(place, "public-key.asc"))));
+    const [real, forged] = await Promise.all(["real", "forged"].map(text => encrypt(pack({ "files.jsonl": Buffer.from(`${JSON.stringify({ text })}\n`) }), join(place, "public-key.asc"))));
     const manifest = id => Buffer.from(JSON.stringify({ id, differences: 0, unreadable: 0, sha256: sha256(real) })), id = nameAt(new Date());
     save(place, id, { "backup.tar.gpg": real, "manifest.json": manifest(id), "manifest.sig": signature(manifest(id), readFileSync(join(place, "signing-key.pem"))) }, readFileSync(join(place, "signing-public-key.pem")));
     const read = fs.readFileSync;
@@ -104,7 +104,7 @@ test("what is opened is what was checked, even if the file changes in between", 
     t.mock.method(fs, "readFileSync", (...args) => String(args[0]).endsWith("backup.tar.gpg") && ++reads > 1 ? forged : read(...args));
     t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
     syncBuiltinESMExports();
-    assert.equal(JSON.parse((await openBackup(place, id, code)).entries["files.json"]).text, "real");
+    assert.deepEqual((await openBackup(place, id, code)).files, [{ text: "real" }]);
     assert.equal(reads, 1);
 });
 
@@ -177,16 +177,19 @@ test("deleting takes the three files only, and cleans up what an interrupted run
     assert.deepEqual(list(folder("unknown"), publicKey), { backups: [], unknown: [] });
 });
 
-test("one run at a time, and an abandoned lock does not matter", () => {
-    const place = folder("lock"), release = lock(place), [held] = readdirSync(place);
+test("one run at a time, and one that was cut off does not stop the next, but is noticed", () => {
+    const place = folder("lock"), { release } = lock(place), [held] = readdirSync(place);
     assert.throws(() => lock(place), /not finished yet/);
     assert.deepEqual(readdirSync(place), [held], "the one that was refused leaves nothing");
     release();
-    lock(place)();
-    writeFileSync(join(place, `lock-${spawnSync(process.execPath, ["-e", ""]).pid}-gone`), "");
-    writeFileSync(join(place, `lock-${process.pid}-old`), "");
-    utimesSync(join(place, `lock-${process.pid}-old`), new Date(), new Date(Date.now() - 4 * 3_600_000));
-    lock(place)();
+    const next = () => { const { release: end, cutOff } = lock(place); end(); return cutOff; };
+    const leave = { gone: `lock-${spawnSync(process.execPath, ["-e", ""]).pid}-gone`, old: `lock-${process.pid}-old` };
+    assert.equal(next(), false);
+    writeFileSync(join(place, leave.gone), "");
+    assert.deepEqual([next(), next()], [true, false], "once");
+    writeFileSync(join(place, leave.old), "");
+    utimesSync(join(place, leave.old), new Date(), new Date(Date.now() - 4 * 3_600_000));
+    assert.deepEqual([next(), next()], [true, false], "also if another program has its number by now");
     assert.deepEqual(readdirSync(place), []);
 });
 
@@ -200,7 +203,7 @@ test("two runs never hold the lock together, however close they start", async ()
         for (const end = Date.now() + 1500; Date.now() < end; ) {
             if (Math.random() < 0.2) try { writeFileSync(place + "/lock-999999-" + Math.random(), ""); } catch {} // One that was left behind.
             let release;
-            try { release = lock(place); } catch (error) { if (error.message !== "Another run is not finished yet.") throw error; continue; }
+            try { ({ release } = lock(place)); } catch (error) { if (error.message !== "Another run is not finished yet.") throw error; continue; }
             mkdirSync(inside); // Fails if another one is inside.
             for (const wait = Date.now() + 2; Date.now() < wait; );
             rmdirSync(inside);
@@ -244,7 +247,9 @@ test("prune only lists unless told otherwise, and treats every folder by itself"
     assert.throws(() => drillFolder(folder("not set up")), /say where the backups are/);
     const configure = text => writeFileSync(join(home, "config.json"), text);
     configure("{ \"copies\": [] }");
-    assert.equal(await prune(home, say, true), true);
+    writeFileSync(join(home, "lock-999999-left"), "");
+    said.length = 0;
+    assert.deepEqual([await prune(home, say, true), /cut off/.test(said[0]), await prune(home, say, true)], [false, true, true], "what cut off the run before is said once");
     symlinkSync(main, join(root, "the same place"), "junction");
     for (const same of [join(main, "inside"), join(root, "the same place")]) {
         configure(JSON.stringify({ copies: [same] }));
@@ -311,6 +316,7 @@ test("a scheduled run that dies without a word is noticed, and so is one that ne
         assert.equal(fine, false);
         assert.match(how, cut);
     }
+    assert.equal(supervise(["-e", "console.log('x\\n'.repeat(1e6))"], 20_000).lines.length, 1e6, "nor does it end because it says a lot");
     const { status, stdout } = spawnSync(process.execPath, [join(HERE, "backup.js"), "status", "--home", folder("nothing here")], { encoding: "utf8" });
     assert.match(stdout, /^Nothing is set up/);
     assert.equal(status, SAID, "a run that has said what is wrong ends in a way of its own");
@@ -336,6 +342,7 @@ test("a program that lies in the current folder is not started", { skip: process
 
 test("differences name what is missing, extra or changed", () => {
     assert.deepEqual(differences({ same: "1", changed: "1", missing: "1" }, { same: "1", changed: "2", extra: "1" }), ["changed (different)", "extra (extra)", "missing (missing)"]);
+    assert.deepEqual(differences({ rows: "unreadable, XX001" }, { rows: "unreadable, XX001" }), ["rows (unreadable, XX001)"], "what could not be read is never the same");
     assert.equal(locate("a".repeat(20)).url, `https://${"a".repeat(20)}.supabase.co`);
     const before = process.cwd(), stack = folder("stack");
     mkdirSync(join(stack, "supabase"));
@@ -412,7 +419,7 @@ test("a file that was read once stays read, also if reading everything again fai
     const reads = (...rounds) => gather(async () => {
         const next = rounds.shift();
         if (next instanceof Error) throw next;
-        return { files: { "files.json": JSON.stringify({ files: next }) }, round: next };
+        return { files: { "files.jsonl": Buffer.from(next.map(file => `${JSON.stringify(file)}\n`).join("")) }, round: next };
     }, access, Date.now() + 60_000, line => said.push(line));
     const first = [record("good"), record("late"), record("changed", 4)], second = [record("late"), record("changed"), record("good")];
     const { database, answers, wrong } = await reads(first, second);

@@ -109,9 +109,11 @@ export function checkPlace(folder) {
 }
 
 // Only one run at a time. Each run first leaves a file of its own and then looks for others. So of two that start
-// together at least one sees the other and stops. A file whose run is gone means nothing. Returns what ends the lock.
+// together at least one sees the other and stops. A file whose run is gone shows that the run was cut off, because
+// every other end removes it. Returns what ends the lock, and whether there was such a file.
 export function lock(home) {
     const own = `lock-${process.pid}-${randomBytes(4).toString("hex")}`, release = () => unlinkSync(join(home, own));
+    let cutOff = false;
     writeFileSync(join(home, own), "", { flag: "wx" });
     for (const name of readdirSync(home).filter(name => name.startsWith("lock-") && name !== own)) {
         if (isRunning(join(home, name), Number(name.split("-")[1]))) {
@@ -120,9 +122,10 @@ export function lock(home) {
         }
         try {
             unlinkSync(join(home, name));
-        } catch { /* It does no harm. */ }
+            cutOff = true;
+        } catch { /* That run has just ended by itself. */ }
     }
-    return release;
+    return { release, cutOff };
 }
 
 function isRunning(file, pid) {

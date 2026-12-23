@@ -5,6 +5,35 @@
 set local timezone = 'UTC'; set local datestyle = 'ISO'; set local intervalstyle = 'postgres';
 set local extra_float_digits = 1; set local bytea_output = 'hex'; set local search_path = '';
 
+-- First the rows, table by table: one that cannot be read, for example because part of it is damaged, must not hide the others.
+set local backup.platform = :'platform'; set local backup.skipped = :'skipped';
+do $$
+declare
+    v_table text;
+    v_digest text;
+    v_digests jsonb := '{}';
+begin
+    for v_table in
+        select format('%I.%I', n.nspname, c.relname)
+        from pg_class as c join pg_namespace as n on n.oid = c.relnamespace
+        where c.relkind = 'r'
+          and (n.nspname in ('auth', 'storage') or n.nspname !~ '^(pg_|_?timescaledb_)' and n.nspname <> all (current_setting('backup.platform')::name[]))
+          and not exists (select 1 from pg_depend as d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+          and format('%I.%I', n.nspname, c.relname) <> all (current_setting('backup.skipped')::text[])
+    loop
+        begin
+            execute format('select count(*) || '':'' || coalesce(sum(hashtextextended(x::text, 0)), 0) from %s as x',
+                -- An uploaded file gets a new version and new times in its metadata, so only what has to come back is compared.
+                case v_table when 'storage.objects' then '(select id, bucket_id, name, owner, owner_id, created_at, updated_at, user_metadata,
+                    metadata->>''size'', metadata->>''mimetype'', metadata->>''contentEncoding'', metadata->>''cacheControl'' from storage.objects)' else v_table end) into v_digest;
+        exception when others then
+            v_digest := 'unreadable, ' || sqlstate;
+        end;
+        v_digests := v_digests || jsonb_build_object(v_table, v_digest);
+    end loop;
+    perform set_config('backup.digests', v_digests::text, true);
+end $$;
+
 with app as (
     select oid, nspname from pg_namespace where nspname !~ '^(pg_|_?timescaledb_)' and nspname <> all (:'platform'::name[])
 ), rel as (
@@ -17,12 +46,7 @@ with app as (
     where p.pronamespace in (select oid from app)
       and not exists (select 1 from pg_depend as d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
 ), facts(kind, name, fact) as (
-    select 'rows', name, (xpath('/row/c/text()', query_to_xml(format(
-        'select count(*) || '':'' || coalesce(sum(hashtextextended(x::text, 0)), 0) as c from %s as x',
-        -- An uploaded file gets a new version and new times in its metadata, so only what has to come back is compared.
-        case name when 'storage.objects' then '(select id, bucket_id, name, owner, owner_id, created_at, updated_at, user_metadata,
-            metadata->>''size'', metadata->>''mimetype'', metadata->>''contentEncoding'', metadata->>''cacheControl'' from storage.objects)' else name end), false, true, '')))[1]::text
-    from rel where relkind = 'r' and name <> all (:'skipped'::text[])
+    select 'rows', key, value from jsonb_each_text(current_setting('backup.digests')::jsonb)
     union all
     select 'relation', name, concat_ws(' ', relkind, relowner::regrole, relpersistence, relrowsecurity, relforcerowsecurity,
         relispartition, relreplident, reloptions, case when relkind in ('v', 'm') then pg_get_viewdef(oid) end)

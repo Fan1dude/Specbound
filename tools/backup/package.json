@@ -3,7 +3,7 @@
     "private": true,
     "type": "module",
     "description": "Encrypted backups of the Specbound database and Storage. Never deployed; see README.md.",
-    "engines": { "node": ">=20" },
+    "engines": { "node": ">=22" },
     "scripts": { "test": "node --test test/unit.test.js" },
     "dependencies": { "supabase": "3.8.0" }
 }

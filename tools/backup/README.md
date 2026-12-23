@@ -36,7 +36,8 @@ password, is in it too. It stops working when it expires, as it would have anywa
 ## Setting it up
 
 **Each step needs the adult owner's approval**, because the result can read
-everything in production.
+everything in production. Migration `0060` has to be applied first: it limits how
+much one person can store, and with it how large a backup can get.
 
 1. **Decide two things.** How long backups are kept ([below](#how-long-they-are-kept));
    the privacy policy has to say so too. And where the second copy goes: storage
@@ -47,8 +48,8 @@ everything in production.
 2. **Turn on disk encryption** (BitLocker). Windows can write parts of memory to
    disk.
 3. **Install it** from a checkout of the reviewed commit that is used for nothing
-   else: `npm ci` in this folder. It needs Node 20, Docker Desktop, and Git for
-   Windows, which includes GnuPG. Let Docker Desktop start when you sign in: a
+   else: `npm ci` in this folder. It needs Node 22 or newer, Docker Desktop, and Git
+   for Windows, which includes GnuPG. Let Docker Desktop start when you sign in: a
    scheduled run waits for it, but only for ten minutes.
 4. **Create the keys:**
 
@@ -96,7 +97,9 @@ everything in production.
 
    It runs while that user is signed in, and catches up if the computer was off. If
    anything needs a person, it opens a window that says so, also if the run dies or
-   is not done after two and a half hours.
+   is not done after two and a half hours. **While it runs, there is an empty black
+   window. Leave it open:** closing it ends the run, and so does turning off the
+   computer. Then only the next run says that this one was cut off.
 
 ## Looking after it
 
@@ -130,6 +133,13 @@ Nothing is deleted until `deleteOld` is `true` in `config.json`. Until then,
 backup is over ten days old or the clock looks wrong, never more than ten at a
 time, and never a damaged one: a person has to look at that and delete it. The
 numbers are at the top of `lib/retention.js`.
+
+### If a table cannot be read
+
+A single damaged row can make a table unreadable. Everything else is still backed up
+and copied, and the run names the table: `rows public.builds (unreadable, XX001)`,
+with Postgres' code for the reason. Such a backup does not count as good, so older
+ones are kept. Find and repair the row soon: until then, no new backup has that table.
 
 ### If a file cannot be read
 
@@ -173,7 +183,7 @@ project that is not empty.
 4. **Repeat what happened after the backup was made:** first place again every
    legal hold, then delete again every account deleted since then. The old project
    lists both, in `legal_holds` and `account_deletion_jobs`, if it can still be
-   read. See `docs/OPERATIONS.md` §13.2.
+   read. See `docs/OPERATIONS.md` §10 and §10.15.
 5. Set up again what a backup does not hold (see the table above). The scripts in
    `supabase/schedules/` contain the old project's address.
 6. Point the site to the new project (`js/core/config.js` and `_headers`), as a
@@ -212,8 +222,8 @@ right code. This tool says so if that happens.
 
 - `node --test test/unit.test.js` needs nothing else. CI runs it too, on Windows.
 - `node test/rehearsal.mjs <source folder> <target folder>` does all of it on two
-  disposable local stacks: it makes a backup, loses a file, kills a run, tampers
-  with copies, runs a drill, restores into an empty project, and checks sign-ins,
-  files and access there. Run it after changing this tool or how tables, policies
-  or Storage are used.
+  disposable local stacks: it makes a backup, loses a file, damages a table, kills a
+  run, tampers with copies, runs a drill, restores into an empty project, and checks
+  sign-ins, files and access there. Run it after changing this tool or how tables,
+  policies or Storage are used.
 - **Not tried yet:** a real Supabase project, and the scheduled task.

@@ -14,7 +14,8 @@ const path = file => bundled ? file.replace(/^([a-z]):/i, (_, drive) => `/${driv
 async function withGpg(work) {
     const home = mkdtempSync(join(tmpdir(), "sb-"));
     const env = { LC_ALL: "C.UTF-8" }; // Without it, a folder with an umlaut in its name is not found.
-    const gpg = (step, args, input) => run(step, program("gpg"), ["--homedir", path(home), "--no-options", "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", ...args], { input, env, explain: true });
+    // A gigabyte can take a slow computer minutes.
+    const gpg = (step, args, input) => run(step, program("gpg"), ["--homedir", path(home), "--no-options", "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", ...args], { input, env, explain: true, timeout: 900_000 });
     try {
         return await work(gpg, home);
     } finally {

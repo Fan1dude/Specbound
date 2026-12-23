@@ -6,7 +6,7 @@ import { BY_HAND, dump, locate, restoreInto, testRestore, useToken, waitForDocke
 import { download, matches, storageAccess, upload } from "./files.js";
 import { expired } from "./retention.js";
 import { addKit, checkPlace, DRILL, inspect, KIT, list, lock, missingFromKit, nameAt, namesIn, partsOf, remove, removePartial, save } from "./store.js";
-import { Problem, run as command, sha256 } from "./util.js";
+import { Problem, rows, run as command, sha256 } from "./util.js";
 
 const DAY = 86_400_000;
 const LATE = { backup: 8, drill: 100 }; // days
@@ -15,14 +15,15 @@ const HOW_TO = `Encrypted backups of Specbound. Opening one needs the recovery c
 
 With the tool: see "Restoring" in tools/backup/README.md in the Specbound repository.
 
-Without it, in any terminal with GnuPG (Git for Windows brings one, "Git Bash"):
+Without it, in Git Bash (it comes with Git for Windows and brings GnuPG), or in a terminal on Linux or a Mac. Not in
+PowerShell: that changes the data between two programs, and the result looks like a broken backup.
 
     gpg --import private-key.asc
     gpg --decrypt <backup>/backup.tar.gpg | tar -x
 
 GnuPG asks for the recovery code. Type it with its capital letters and dashes. What comes out is personal data:
-unpack it only on an encrypted disk, and delete it afterwards. "files.json" lists the uploaded files in order: the
-first one in the list is "files/000001".
+unpack it only on an encrypted disk, and delete it afterwards. "files.jsonl" has one line for each uploaded file: the
+first line is about "files/000001".
 
 If it says "Bad passphrase" and the code is right, look at "gpg --version". With libgcrypt 1.12.0, which Ubuntu 26.04
 has, it sometimes says that by mistake. Use another version, such as the one in Git for Windows.
@@ -87,14 +88,22 @@ async function useSavedToken(home) {
     useToken((await command("Saved access token", "powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", read], { env: { TOKEN_FILE: file } })).toString().trim());
 }
 
-// Makes one backup. Returns false if anything needs a person.
-export async function run(home, say) {
-    const settings = open(home), release = lock(home);
+// Does something that only one run at a time may do. If the one before was cut off, for example because its window was
+// closed, nobody may have heard of it. So this one says so, and is not fine either.
+async function alone(home, say, work) {
+    const { release, cutOff } = lock(home);
     try {
-        return await backUp(home, settings, say);
+        if (cutOff) say("PROBLEM: the run before this one was cut off, so a backup may be missing");
+        return await work() && !cutOff;
     } finally {
         release();
     }
+}
+
+// Makes one backup. Returns false if anything needs a person.
+export async function run(home, say) {
+    const settings = open(home);
+    return alone(home, say, () => backUp(home, settings, say));
 }
 
 // Reads the database, then its files. Someone may upload or delete meanwhile, so if a file is not as the database says,
@@ -111,7 +120,7 @@ export async function gather(takeDump, access, until, say) {
             say(`Reading it all again failed, so this backup is from the try before: ${error.message}`);
             break;
         }
-        const { files } = JSON.parse(database.files["files.json"]), keys = files.map(file => JSON.stringify(file));
+        const files = rows(database.files["files.jsonl"]), keys = files.map(file => JSON.stringify(file));
         const answers = await download(access, files, until, keys.map(key => had.get(key)));
         const wrong = files.flatMap((file, index) => {
             const { status, data } = answers[index];
@@ -177,12 +186,8 @@ export function copyTo(home, main, folder, publicKey, newest) {
 }
 
 export async function prune(home, say, really) {
-    const { main, others, publicKey } = open(home), release = lock(home);
-    try {
-        return tidy([main, ...others], publicKey, say, really === true);
-    } finally {
-        release();
-    }
+    const { main, others, publicKey } = open(home);
+    return alone(home, say, () => tidy([main, ...others], publicKey, say, really === true));
 }
 
 // Returns false if a folder could not be tidied.
@@ -240,7 +245,7 @@ export async function openBackup(folder, id, code) {
     const { problem, manifest, archive } = inspect(folder, id, trustedKey(folder, code));
     if (problem) throw new Problem(`${id}: ${problem}`);
     const entries = unpack(await decrypt(archive, join(folder, "private-key.asc"), code));
-    const { files } = JSON.parse(entries["files.json"]);
+    const files = rows(entries["files.jsonl"]);
     return { manifest, entries, files, contents: files.map((_, index) => entries[nameOf(index)]) };
 }
 
