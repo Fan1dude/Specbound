@@ -110,7 +110,9 @@ table {
    box around the entire page's main-content landmark reads as broken UI, not
    a focus indicator, since #main isn't a real interactive control. The
    scroll-into-view that comes with the jump is the actual, correct visual
-   cue; no separate outline is needed on top of it. */
-#main:focus {
+   cue; no separate outline is needed on top of it. The same goes for the
+   heading that js/utils/unavailablePage.js moves the focus to. */
+#main:focus,
+.empty-state h1:focus {
     outline: none;
 }

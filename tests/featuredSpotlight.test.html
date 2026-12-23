@@ -26,6 +26,7 @@
     <div id="summary"></div>
 
     <!-- Minimal DOM matching index.html's own Featured Spotlight markup. -->
+    <section class="home-block featured">
     <button id="prevFeatured" type="button">Prev</button>
     <div id="featuredImage"><div class="featured-placeholder">Loading featured projects...</div></div>
     <p class="featured-label" id="featuredStage">Blueprint</p>
@@ -43,6 +44,7 @@
     <p class="version" id="featuredVersion">Current Version v1.0</p>
     <a href="#" class="btn btn-primary" id="featuredLink">View Blueprint</a>
     <button id="nextFeatured" type="button">Next</button>
+    </section>
 
     <script type="module">
         const results = [];
@@ -53,6 +55,12 @@
         function blobUrl(src) {
             return URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
         }
+
+        // The markup above is a copy. featured.js hides the .featured section
+        // around the arrows, so the real page needs one too.
+        const home = new DOMParser().parseFromString(await (await fetch("../index.html")).text(), "text/html");
+        test("index.html has both arrows inside one .featured section",
+            home.querySelectorAll(".featured #prevFeatured, .featured #nextFeatured").length === 2);
 
         // --- Fixture builds, one per required scenario -----------------------
         const builds = [
@@ -280,40 +288,98 @@
             test("auto-advance: the new slide's status/progress/version are all internally consistent (no mixed old/new fields)", after.stageLabel !== "" && after.progressText.endsWith("%") && after.version.startsWith("Current Version"), JSON.stringify(after));
         }
 
-        // --- Case 11: an empty result set must never show fake data as if it
-        // were a real, specific build's data -- it must leave the page in its
-        // pre-load state, not synthesize a 0%/v1.0 that looks committed. -------
-        {
-            const emptyRewrites = {
-                '"../repositories/buildRepository.js"': blobUrl(`export async function getNewestBuilds() { return []; }`),
-                '"../repositories/profileRepository.js"': blobUrl(profileRepoSrc),
-                '"../repositories/mediaRepository.js"': blobUrl(mediaRepoSrc),
-                '"../utils/escapeHtml.js"': escapeHtmlUrl,
-                '"../utils/formatCategory.js"': formatCategoryUrl,
-                '"../utils/buildStage.js"': buildStageUrl,
-                '"../utils/progressBar.js"': progressBarUrl
-            };
+        // --- Cases 11 and 12: with no builds, or if loading them fails, there
+        // is nothing true to show. The section must neither show fake data as
+        // if it were a real build's (0%/v1.0 that looks committed) nor stay on
+        // "Loading..." for good -- it goes away. --------------------------------
+        const spotlight = document.querySelector(".featured");
 
-            const src = await (await fetch("../js/features/featured.js")).text();
-            let rewritten = src;
-            for (const [from, to] of Object.entries(emptyRewrites)) {
-                rewritten = rewritten.replaceAll(from, `"${to}"`);
-            }
+        async function loadWithBuilds(getNewestBuildsSrc) {
+            // A fresh module instance on the same document. showBuild() is
+            // never reached on these paths, so the slide's own elements must
+            // stay exactly as they are.
+            rewrites['"../repositories/buildRepository.js"'] = blobUrl(getNewestBuildsSrc);
+            spotlight.hidden = false;
 
-            // A fresh module instance needs its own fresh DOM ids -- reuses
-            // the same document, but showBuild() is never reached on this
-            // path at all (loadFeaturedBuilds returns early on an empty
-            // array), so nothing should touch the DOM captured just above.
-            const beforeEmpty = readSlide();
-            await import(blobUrl(rewritten));
+            const before = JSON.stringify(readSlide());
+            await loadFeaturedModule();
             await wait(50);
-            const afterEmpty = readSlide();
 
-            test(
-                "empty result set: the DOM is untouched, not overwritten with fake/default values",
-                JSON.stringify(beforeEmpty) === JSON.stringify(afterEmpty),
-                JSON.stringify({ beforeEmpty, afterEmpty })
-            );
+            return { before, after: JSON.stringify(readSlide()), shown: spotlight.checkVisibility() };
+        }
+
+        {
+            const { before, after, shown } = await loadWithBuilds(`export async function getNewestBuilds() { return []; }`);
+
+            test("empty result set: the slide is not overwritten with fake/default values", before === after, `${before} -> ${after}`);
+            test("empty result set: the section is hidden, not left on its placeholders", !shown);
+        }
+
+        {
+            const { before, after, shown } = await loadWithBuilds(`export async function getNewestBuilds() { throw new Error("offline"); }`);
+
+            test("failed request: the slide is not overwritten with fake/default values", before === after, `${before} -> ${after}`);
+            test("failed request: the section is hidden, not left on its placeholders", !shown);
+        }
+
+        // --- Case 13: an arrow pressed before the builds have arrived must not
+        // break the carousel for the rest of the visit. -------------------------
+        {
+            const errors = [];
+            const onError = event => { errors.push(event.message); event.preventDefault(); };
+            window.addEventListener("error", onError);
+
+            rewrites['"../repositories/buildRepository.js"'] = blobUrl(`
+                export function getNewestBuilds() {
+                    return new Promise(resolve => { globalThis.__deliverBuilds = () => resolve(${JSON.stringify(builds)}); });
+                }
+            `);
+            spotlight.hidden = false;
+            await loadFeaturedModule();
+
+            document.getElementById("nextFeatured").click();
+            document.getElementById("prevFeatured").click();
+            globalThis.__deliverBuilds();
+            await wait(50);
+
+            const first = readSlide().title;
+            document.getElementById("nextFeatured").click();
+            const second = readSlide().title;
+            window.removeEventListener("error", onError);
+
+            test("early arrow press: nothing throws", errors.length === 0, errors.join(" | "));
+            test("early arrow press: the first build is shown once loaded", first === "Planning Rig", first);
+            test("early arrow press: the arrows still work afterwards", second === "In Progress Rig", second);
+        }
+
+        // --- Cases 14 and 15: the builders' names come last, or not at all. ----
+        {
+            const creator = () => document.getElementById("featuredCreator").textContent;
+            const reset = () => { document.getElementById("featuredTitle").textContent = "Loading..."; document.getElementById("featuredCreator").textContent = "Built by Creator"; };
+
+            rewrites['"../repositories/buildRepository.js"'] = blobUrl(buildRepoSrc);
+            rewrites['"../repositories/profileRepository.js"'] = blobUrl(`
+                export function getProfilesByIds(ids) {
+                    return new Promise(resolve => { globalThis.__deliverNames = () => resolve(ids.map(id => ({ id, username: "tester" }))); });
+                }
+            `);
+            reset();
+            await loadFeaturedModule();
+            await wait(50);
+            document.getElementById("nextFeatured").click();
+            const early = creator();
+            globalThis.__deliverNames();
+            await wait(50);
+
+            test("arrow pressed before the names arrive: no wrong name is shown", early === "Built by Creator", early);
+            test("arrow pressed before the names arrive: the first build comes with its name", readSlide().title === "Planning Rig" && creator() === "Built by tester", creator());
+
+            rewrites['"../repositories/profileRepository.js"'] = blobUrl(`export async function getProfilesByIds() { throw new Error("offline"); }`);
+            reset();
+            await loadFeaturedModule();
+            await wait(50);
+
+            test("only the names are missing: the builds are still shown", spotlight.checkVisibility() && readSlide().title === "Planning Rig" && creator() === "Built by Unknown Builder", creator());
         }
 
         } catch (crashError) {
