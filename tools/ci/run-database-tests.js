@@ -1,5 +1,5 @@
-// Runs the tests that need a database, against this checkout's local Supabase
-// stack (Docker and the Supabase CLI):
+// Runs the tests that need a database, on the local Supabase stack (Docker and
+// the Supabase CLI):
 //
 //   node tools/ci/run-database-tests.js current
 //       every supabase/tests/*.test.sql, then every supabase/tests/integration
@@ -8,7 +8,8 @@
 //       the *_legacy_upgrade tests, each on an older database that already
 //       holds data when the later migrations arrive
 //
-// It ERASES that stack and everything in it, so outside CI it wants
+// It ERASES that stack and everything in it. Every checkout and worktree of this
+// repository on a computer shares one, so outside GitHub Actions this wants
 // ERASE_LOCAL_STACK=yes. It never contacts a hosted project.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -62,7 +63,7 @@ function judge(name, { ok, output }) {
 
 const [part] = process.argv.slice(2);
 if (!["current", "upgrades"].includes(part)) stop("Say which tests to run: current or upgrades.");
-if (!process.env.CI && process.env.ERASE_LOCAL_STACK !== "yes") {
+if (!process.env.GITHUB_ACTIONS && process.env.ERASE_LOCAL_STACK !== "yes") {
     stop(`This erases the local Supabase stack "${PROJECT}" and everything in it. To go ahead, set ERASE_LOCAL_STACK=yes.`);
 }
 

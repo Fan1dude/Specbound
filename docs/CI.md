@@ -82,7 +82,7 @@ cd supabase/functions
 deno test --no-lock .
 ```
 
-The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase this checkout's local Supabase stack and everything in it**, so they run only if you say so:
+The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares, with everything in it**, so they run only if you say so:
 
 ```powershell
 $env:ERASE_LOCAL_STACK = "yes"

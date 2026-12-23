@@ -313,27 +313,34 @@ const sections = {
         await asStaff("is_platform_staff", { p_user_id: crypto.randomUUID() });
         const counts = user => `select (select count(*) from auth.users where id = '${user.id}') || '/' ||
             (select count(*) from storage.objects where owner_id = '${user.id}')`;
+        // The hold starts slowly, through Docker and psql, and on a busy
+        // computer far more slowly. So it gets that measured time as a head
+        // start, an eighth more after losing a round and an eighth less after
+        // winning one.
+        const before = performance.now();
+        await sqlAsync("select 1");
+        const startUp = performance.now() - before;
+        let headStart = startUp;
         for (let round = 0; round < rounds; round++) {
             const user = await newUser("race");
             await uploadAvatar(user);
             await prepareOnly(user);
             makeDue(user);
-            const lead = (round - rounds + 3) * 12;
-            const later = (ms, run) => new Promise(resolve => setTimeout(resolve, Math.max(0, ms))).then(run);
             const [held] = await Promise.all([
-                later(lead, () => sqlAsync(`begin;
+                sqlAsync(`begin;
                     set local role authenticated;
                     set local request.jwt.claims = '{"sub":"${staff.id}","role":"authenticated"}';
                     select 'x' || public.place_legal_hold('${user.id}', 'Synthetic race');
                     reset role;
                     ${counts(user)};
-                    commit;`)),
-                later(-lead, recover)
+                    commit;`),
+                new Promise(resolve => setTimeout(resolve, headStart)).then(recover)
             ]);
             makeDue(user);
             await recover();
             const atHold = held.out.split("\n").pop(), final = sql(counts(user));
             seen[final] = (seen[final] ?? 0) + 1;
+            headStart += (final.startsWith("1") ? -1 : 1) * startUp / 8;
             if (!held.ok || atHold !== final) { broken++; console.log("     ", held.err, atHold, final); }
         }
         check(`hold race: nothing is deleted once a hold commits (${rounds} rounds, users/files left: ${JSON.stringify(seen)})`, broken === 0);

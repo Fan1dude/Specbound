@@ -111,7 +111,7 @@ cd ../..
 node tools/ci/run-tests.js
 ```
 
-The database tests under `supabase/tests/` also run in CI. Running them here needs Docker and the Supabase CLI, and erases this checkout's local Supabase stack: see `docs/CI.md`, section 3.
+The database tests under `supabase/tests/` also run in CI. Running them here needs Docker and the Supabase CLI, and erases the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares: see `docs/CI.md`, section 3.
 
 ---
 
