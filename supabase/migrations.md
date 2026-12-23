@@ -2375,3 +2375,39 @@ not reapply it. Roll back `0056` and `0055` in either order.
   ```
 - **After applying**: save something in Settings, and change the picture.
 - **Testing**: `migration_0059_profile_integrity.test.sql`.
+
+## 0060_abuse_limits
+
+- **Status**: **PROPOSED — not applied.** Apply `0057` to `0059` first, or
+  together.
+- **File**: `migrations/0060_abuse_limits.sql`
+- **Rollback**: `rollbacks/0060_abuse_limits_rollback.sql`
+- Limits far above what anybody does by hand. The numbers are in the migration:
+  - how many comments, likes, reports, drafts and so on one person can add in an
+    hour or a day, and how long one may be;
+  - 2000 files and 200 MB for each person, so that a few people cannot use up
+    Storage. Raise it when Storage grows;
+  - a like, save or follow that is undone and done again tells the other person
+    once a day.
+- **It deletes something**: `build_view_cooldowns` remembers who viewed which
+  build, so that a second visit within 30 minutes does not count. Until now it
+  did so for ever. Now a visit goes when somebody next opens that build and it
+  is older than 30 minutes, except under a legal hold. The number of views
+  stays, and nothing on the site shows the visits.
+- **Check before applying** (read-only). Nobody should be near a limit. The
+  largest draft may have 200,000 bytes, and a person 2000 files and 200 MB. Who
+  has more keeps it and can still change it, but cannot add to it:
+
+  ```sql
+  select
+    (select max(octet_length(to_jsonb(d)::text)) from public.project_drafts d) as largest_draft,
+    (select max(n) from (select count(*) n from storage.objects where owner_id is not null group by owner_id) f) as most_files,
+    (select max(b) from (select sum((metadata->>'size')::bigint) b from storage.objects where owner_id is not null group by owner_id) f) as most_bytes;
+  ```
+- **After applying**: open a build and see that its number of views goes up by
+  one, once; upload a picture; write a comment.
+- **A new table that people can add rows to** needs its own `limit_writes`
+  trigger. The test fails if it is missing.
+- **Testing**: `migration_0060_abuse_limits.test.sql`, and
+  `integration/abuse_limits.integration.mjs` (real uploads and requests, also
+  several at once).

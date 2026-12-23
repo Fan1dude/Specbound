@@ -406,8 +406,10 @@ const sections = {
     async queue() {
         const big = await newUser("big"), small = await newUser("small");
         const real = await uploadAvatar(big), smallFiles = await uploadAvatar(small);
-        // Many files, created as rows only: enough to outlast several slices.
-        sql(`insert into storage.objects (bucket_id, name, owner_id, version, metadata)
+        // Many files, created as rows only: enough to outlast several slices, and
+        // more than one person can add since 0060.
+        sql(`set session_replication_role = replica;
+             insert into storage.objects (bucket_id, name, owner_id, version, metadata)
              select 'project-images', 'projects/${crypto.randomUUID()}/' || g || '.jpg', '${big.id}', gen_random_uuid()::text, '{}'
              from generate_series(1, 4000) g`);
         await prepareOnly(big);
