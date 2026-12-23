@@ -17,9 +17,8 @@
 // never invoked with a user's JWT, never calls userClient.auth.getUser(),
 // and never derives anything from auth.uid(). The ONLY question this
 // function's own authorization check answers is "does the caller know
-// ACCOUNT_DELETION_RECOVERY_SECRET" — a long, random value set once via
-// `supabase secrets set ACCOUNT_DELETION_RECOVERY_SECRET=<value>
-// --project-ref <project-ref>` (see docs/DEPLOYMENT.md §8.2), read here
+// ACCOUNT_DELETION_RECOVERY_SECRET" — a long, random value set once in the
+// Supabase dashboard (see docs/DEPLOYMENT.md §8.2), read here
 // only from Deno.env, compared in constant time
 // (isAuthorizedRecoveryRequest(), lib.ts) against the `x-recovery-secret`
 // request header, and never logged or echoed anywhere. A request
@@ -53,11 +52,9 @@
 //      function's deployed URL via `net.http_post()` with the
 //      `x-recovery-secret` header sourced from Supabase Vault — never
 //      hardcoded into the scheduled job definition itself.
-//   2. A manual, operator-run invocation (e.g. from a trusted machine,
-//      never from this repository's own client code) — a `curl` command
-//      with the secret entered directly at the command line, the same
-//      "never through an intermediate file" posture docs/DEPLOYMENT.md
-//      already requires for the service-role key itself.
+//   2. A manual, operator-run invocation from a trusted machine, never from
+//      this repository's own client code. Use the snippet in
+//      docs/DEPLOYMENT.md §8.2, which keeps the secret off the command line.
 //
 // Safe to invoke concurrently or more often than scheduled: jobs are claimed
 // with `FOR UPDATE SKIP LOCKED` and a lease, and every later step checks that

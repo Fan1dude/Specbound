@@ -11,6 +11,10 @@
 
 begin;
 
+-- If a table is busy, give up and change nothing, rather than hold up
+-- every request queued behind this.
+set local lock_timeout = '5s';
+
 do $$
 begin
     if exists (select 1 from public.legal_holds limit 1) then

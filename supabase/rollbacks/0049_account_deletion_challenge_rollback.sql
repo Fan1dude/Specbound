@@ -10,6 +10,10 @@
 
 begin;
 
+-- If a table is busy, give up and change nothing, rather than hold up
+-- every request queued behind this.
+set local lock_timeout = '5s';
+
 drop function if exists public.self_delete_account();
 drop function if exists public.self_delete_account(uuid);
 drop function if exists public.request_account_deletion_challenge();

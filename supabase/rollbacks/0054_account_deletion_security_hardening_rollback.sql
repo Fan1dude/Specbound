@@ -15,6 +15,10 @@
 
 begin;
 
+-- If a table is busy, give up and change nothing, rather than hold up
+-- every request queued behind this.
+set local lock_timeout = '5s';
+
 lock table public.account_deletion_jobs, public.legal_holds in share row exclusive mode;
 
 do $$
