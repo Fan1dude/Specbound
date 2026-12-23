@@ -2303,3 +2303,33 @@ not reapply it. Roll back `0056` and `0055` in either order.
   `migration_0057_legacy_upgrade.test.sql` for the rows left by earlier
   deletions (run on its own, its header says how); and the `leftovers` section
   of `integration/account_deletion.integration.mjs`.
+
+## 0058_build_cover_access
+
+- **Status**: **PROPOSED — not applied.** Apply `0057` first, or together.
+- **File**: `migrations/0058_build_cover_access.sql`
+- **Rollback**: `rollbacks/0058_build_cover_access_rollback.sql` (the bucket
+  stays private)
+- Lets whoever can see a build read its cover, if the build's owner uploaded
+  that file. Three older public builds show a placeholder without it: see
+  "Category B" in `docs/STORAGE_ARCHITECTURE.md` §8. No build or file is
+  changed.
+- Also marks the `project-images` bucket private. That changes nothing in
+  production, where it was done by hand, but `0000` creates the bucket public.
+- **Check before applying** (read-only): the files this opens. It was 3 on
+  2026-12-23. If it is more, look at which builds they belong to first:
+
+  ```sql
+  select b.slug, b.visibility, o.name
+  from public.builds b
+  join storage.objects o on o.bucket_id = 'project-images' and o.owner_id = b.user_id::text
+    and b.image_url in (o.name, 'https://xpxjqyraizntbtijzoyp.supabase.co/storage/v1/object/public/project-images/'
+      || replace(o.name, ' ', '%20'))
+  where not exists (
+    select 1 from public.revision_media m join public.build_revisions r on r.id = m.revision_id
+    where r.build_id = b.id and m.storage_path = o.name);
+  ```
+- **After applying**: open those builds while signed out. The covers show.
+- **Testing**: `migration_0058_build_cover_access.test.sql`. It passes on Postgres
+  17.6, which production has, and on 17.12, which uses indexes less freely when
+  a table has access rules.
