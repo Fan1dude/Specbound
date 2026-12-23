@@ -14,7 +14,7 @@ const path = file => bundled ? file.replace(/^([a-z]):/i, (_, drive) => `/${driv
 async function withGpg(work) {
     const home = mkdtempSync(join(tmpdir(), "sb-"));
     const env = { LC_ALL: "C.UTF-8" }; // Without it, a folder with an umlaut in its name is not found.
-    const gpg = (step, args, input) => run(step, program("gpg"), ["--homedir", path(home), "--no-options", "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", ...args], { input, env });
+    const gpg = (step, args, input) => run(step, program("gpg"), ["--homedir", path(home), "--no-options", "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", ...args], { input, env, explain: true });
     try {
         return await work(gpg, home);
     } finally {
@@ -65,7 +65,13 @@ export const decrypt = (sealed, privateKeyFile, code) => withGpg(async (gpg, hom
     await gpg("Opening the private key", ["--passphrase-fd", "0", "--import", path(privateKeyFile)], code);
     const file = join(home, "backup.gpg");
     writeFileSync(file, sealed);
-    return gpg("Decryption (is the recovery code right?)", ["--passphrase-fd", "0", "--decrypt", path(file)], code);
+    try {
+        return await gpg("Decryption", ["--passphrase-fd", "0", "--decrypt", path(file)], code);
+    } catch (error) {
+        // That library reads past the end of a key, and sometimes takes the right code for a wrong one.
+        if (!/libgcrypt 1\.12\.0\b/.test(await gpg("GnuPG", ["--version"]))) throw error;
+        throw new Problem(`${error.message}. The recovery code may still be right: this GnuPG has a known fault (libgcrypt 1.12.0). Use another version, such as the one in Git for Windows`);
+    }
 });
 
 export const signature = (data, privateKey) => sign(null, data, privateKey);

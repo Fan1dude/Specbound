@@ -147,13 +147,20 @@ const noticed = await Promise.all([
 ]);
 check("the restore test notices a lost row, open table, opened function and lost guard", /^rows public\.builds \(different\)$/.test(noticed[0]) && /relation public\.builds/.test(noticed[1]) && /^grant function/.test(noticed[2]) && /^trigger .*account_deletion_guard \(missing\)$/.test(noticed[3]), JSON.stringify(noticed));
 
-// --- Restore into the empty project
-check("it refuses to restore into the project the backup came from", /came from/.test(await refusal(() => restore(join(copies, id), `local:${source}`, code, say))));
-const restored = await restore(join(copies, id), `local:${target}`, code, say), report = last(), named = /PROBLEM: \d+ files not taken by Storage\. By id, with its answer: (.*?) \|/.exec(report)?.[1].split(", ").sort() ?? [];
+// --- Restore into the empty project. The backup is one in which a file is not what the database said.
+const mine = `where name = ${text(Object.keys(ana.files)[2])}`, [differentId, tag] = from.sql(`select id, metadata->>'eTag' from storage.objects ${mine}`).split("|");
+const setTag = value => from.sql(`update storage.objects set metadata = jsonb_set(metadata, '{eTag}', to_jsonb(${text(value)}::text)) ${mine}`);
+setTag(`"${"0".repeat(32)}"`);
+check("a file that is not what the database says is named", await run(home, say) === false && last().includes(`${differentId} (different)`));
+setTag(tag);
+const newest = readdirSync(copies).filter(name => /^\d/.test(name)).sort().at(-1);
+check("it refuses to restore into the project the backup came from", /came from/.test(await refusal(() => restore(join(copies, newest), `local:${source}`, code, say))));
+const restored = await restore(join(copies, newest), `local:${target}`, code, say), report = last(), named = /PROBLEM: \d+ files not taken by Storage\. By id, with its answer: (.*?) \|/.exec(report)?.[1].split(", ").sort() ?? [];
 const [refusedId, changedId] = odd.map(name => from.sql(`select id from storage.objects where name = ${text(name)}`)), FORMS = "metadata->>'mimetype' like 'multipart/form-data%'";
 check("files that Storage does not take back as they were are named, and the restore finishes", restored === false && named.includes(`${refusedId} (400)`) && named.includes(`${changedId} (kept differently)`)
     && named.map(one => one.slice(0, 36)).join() === from.sql(`select id from storage.objects where ${FORMS} order by id::text collate "C"`).replaceAll("\n", ","), report);
-check("and nothing else is wrong", report.split("PROBLEM").length === 3 && report.includes("PROBLEM: 1 difference: rows storage.objects (different) |"), report);
+check("so is the one that was wrong in the backup, and nothing else is wrong", report.split("PROBLEM").length === 4 && report.includes("PROBLEM: 1 difference: rows storage.objects (different) |")
+    && report.includes(`PROBLEM: 1 file missing or different in the backup already. By id in storage.objects: ${differentId} |`), report);
 check("and says what is left to do", ["scheduled jobs: ", "Vault secrets: ", "roles: ", "event trigger rehearsal (missing)", "published table supabase_realtime public.builds (missing)", "policy realtime.messages rehearsal (missing)", "setting of role authenticated statement_timeout (different)"].every(what => report.includes(what)), report);
 check("it refuses a project that is not empty", /not an empty project/.test(await refusal(() => restore(join(copies, id), `local:${target}`, code, say))));
 

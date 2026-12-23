@@ -23,6 +23,16 @@ jobs:
       - run: node tools/ci/check-security-headers.js
       - run: node tools/ci/check-crawl-policy.js
       - run: node tools/ci/check-deploy-artifact.js
+
+  backup-tool:
+    name: Backup tool tests
+    # Where it is used. Ubuntu's GnuPG has a fault: see "Restoring" in tools/backup/README.md.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - run: node --test tools/backup/test/unit.test.js
 
   browser-tests:

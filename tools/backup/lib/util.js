@@ -27,11 +27,15 @@ export function mask(text) {
 // and that could be one where someone has put a "docker.exe".
 export const HERE = fileURLToPath(new URL("..", import.meta.url));
 
+// The exit code that means: not all is well, and this program has said why. Not 1, which Windows gives to a program that
+// someone ends, and Node to one that fails unexpectedly.
+export const SAID = 20;
+
 // Runs a script of ours in a program of its own and waits for it. That can die without a word, for example if the memory
 // runs out, and this one still knows. Returns its lines, whether all went well, and how it was cut off, if it was.
 export function supervise(args, timeout) {
     const { status, signal, error, stdout } = spawnSync(process.execPath, args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8", windowsHide: true, timeout });
-    return { lines: stdout?.split("\n").filter(Boolean) ?? [], fine: status === 0, cut: [0, 1].includes(status) ? "" : error?.code ?? signal ?? `exit ${status}` };
+    return { lines: stdout?.split("\n").filter(Boolean) ?? [], fine: status === 0, cut: [0, SAID].includes(status) ? "" : error?.code ?? signal ?? `exit ${status}` };
 }
 
 // Runs a program and returns what it prints. An error says which step failed, and quotes the program's own message
@@ -54,8 +58,8 @@ export function run(step, command, args, { input, env, cwd = HERE, explain = fal
         child.on("close", code => {
             clearTimeout(timer);
             if (code === 0) return resolve(Buffer.concat(out));
-            // The Supabase CLI puts the message on its normal output when that is JSON.
-            const words = Buffer.concat(err).toString().trim() || /"message":"([^"]+)/.exec(Buffer.concat(out).toString())?.[1] || "";
+            // The Supabase CLI puts the message on its normal output when that is JSON. Another program's could be personal data.
+            const words = Buffer.concat(err).toString().trim() || (explain === "json" && /"message":"([^"]+)/.exec(Buffer.concat(out).toString())?.[1]) || "";
             const said = explain ? words.split(/\r?\n/).slice(-3).join(" | ").slice(-400) : "";
             reject(new Problem(mask(`${step}: ${late ? "took too long" : `failed (exit ${code})`}${said && `: ${said}`}`)));
         });

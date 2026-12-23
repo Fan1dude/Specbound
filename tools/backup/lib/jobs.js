@@ -24,6 +24,9 @@ GnuPG asks for the recovery code. Type it with its capital letters and dashes. W
 unpack it only on an encrypted disk, and delete it afterwards. "files.json" lists the uploaded files in order: the
 first one in the list is "files/000001".
 
+If it says "Bad passphrase" and the code is right, look at "gpg --version". With libgcrypt 1.12.0, which Ubuntu 26.04
+has, it sometimes says that by mistake. Use another version, such as the one in Git for Windows.
+
 This way, nothing checks who made the backup or whether someone has changed it. The tool does check that.
 `;
 
@@ -32,6 +35,8 @@ const nameOf = index => `files/${String(index + 1).padStart(6, "0")}`;
 const some = (count, thing) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 const idsWhere = (files, test) => files.filter(test).map(file => file.id);
 const shorten = names => names.slice(0, 20).join(", ") + (names.length > 20 ? `, and ${names.length - 20} more` : "");
+// The files that a backup lacks, or holds differently from how the database described them.
+const spoiled = (files, contents) => idsWhere(files, (file, index) => !contents[index] || !matches(file, contents[index]));
 
 const within = (outer, inner) => { const way = relative(outer, inner); return !way.startsWith("..") && !isAbsolute(way); };
 
@@ -92,6 +97,34 @@ export async function run(home, say) {
     }
 }
 
+// Reads the database, then its files. Someone may upload or delete meanwhile, so if a file is not as the database says,
+// both are read again. A file that was read once stays read: only the others are asked for again.
+export async function gather(takeDump, access, until, say) {
+    const had = new Map();
+    let best;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        let database;
+        try {
+            database = await takeDump();
+        } catch (error) {
+            if (!best || !(error instanceof Problem)) throw error;
+            say(`Reading it all again failed, so this backup is from the try before: ${error.message}`);
+            break;
+        }
+        const { files } = JSON.parse(database.files["files.json"]), keys = files.map(file => JSON.stringify(file));
+        const answers = await download(access, files, until, keys.map(key => had.get(key)));
+        const wrong = files.flatMap((file, index) => {
+            const { status, data } = answers[index];
+            if (!data || !matches(file, data)) return [`${file.id} (${data ? "different" : status})`];
+            had.set(keys[index], data);
+            return [];
+        });
+        best = { database, answers, wrong };
+        if (!wrong.length || Date.now() > until) break;
+    }
+    return best;
+}
+
 async function backUp(home, { source, main, others, deleteOld, publicKey }, say) {
     addKit(home, main);
     removePartial(main);
@@ -100,18 +133,7 @@ async function backUp(home, { source, main, others, deleteOld, publicKey }, say)
     const place = locate(source), access = await storageAccess(place);
 
     // If Storage never answers, the database still has to be saved, and within the time that a scheduled run has.
-    const until = Date.now() + READING;
-    let database, answers, wrong;
-    for (let attempt = 1; attempt <= 3; attempt++) { // Someone may upload or delete while this reads.
-        database = await dump(place);
-        const { files } = JSON.parse(database.files["files.json"]);
-        answers = await download(access, files, until);
-        wrong = files.flatMap((file, index) => {
-            const { status, data } = answers[index];
-            return data && matches(file, data) ? [] : [`${file.id} (${data ? "different" : status})`];
-        });
-        if (!wrong.length || Date.now() > until) break;
-    }
+    const { database, answers, wrong } = await gather(() => dump(place), access, Date.now() + READING, say);
 
     // The proof that it can be restored comes from the same bytes that are sealed next. A backup that fails the test is
     // still kept, because someone may be able to repair it.
@@ -123,9 +145,9 @@ async function backUp(home, { source, main, others, deleteOld, publicKey }, say)
     const id = nameAt(database.time), sealed = await encrypt(archive, join(home, "public-key.asc"));
     const manifest = Buffer.from(`${JSON.stringify({ id, source, migration: database.migration, files: answers.length, differences: found.length, unreadable: wrong.length, size: sealed.length, sha256: sha256(sealed) }, null, 4)}\n`);
     save(main, id, { "backup.tar.gpg": sealed, "manifest.json": manifest, "manifest.sig": signature(manifest, readFileSync(join(home, "signing-key.pem"))) }, publicKey);
-    say(`${id}: saved, ${some(answers.length, "file")}, ${Math.ceil(sealed.length / 1e6)} MB`);
-    if (found.length) say(`${id}: PROBLEM: the restore test found ${some(found.length, "difference")}: ${shorten(found)}`);
-    if (wrong.length) say(`${id}: PROBLEM: ${some(wrong.length, "file")} could not be read as the database describes. By id in storage.objects, with Storage's answer: ${shorten(wrong)}`);
+    say(`${id}: saved, ${some(answers.filter(({ data }) => data).length, "file")}, ${Math.ceil(sealed.length / 1e6)} MB`);
+    if (found.length) say(`${id}: PROBLEM: the restore test found ${some(found.length, "difference")}: ${found.join(", ")}`);
+    if (wrong.length) say(`${id}: PROBLEM: ${some(wrong.length, "file")} could not be read as the database describes. By id in storage.objects, with Storage's answer: ${wrong.join(", ")}`);
     let fine = !found.length && !wrong.length;
 
     for (const folder of others) {
@@ -236,9 +258,9 @@ export async function drill(folder, code, say) {
     if (!id) throw new Problem(`There is no backup in ${folder}.`);
     say(`Drill with ${id} from ${folder}`);
     const { entries, files, contents } = await openBackup(folder, id, code);
-    const found = await testRestore(entries), wrong = idsWhere(files, (file, index) => !contents[index] || !matches(file, contents[index]));
-    if (found.length) say(`PROBLEM: ${some(found.length, "difference")}: ${shorten(found)}`);
-    if (wrong.length) say(`PROBLEM: ${some(wrong.length, "file")} missing or different. By id in storage.objects: ${shorten(wrong)}`);
+    const found = await testRestore(entries), wrong = spoiled(files, contents);
+    if (found.length) say(`PROBLEM: ${some(found.length, "difference")}: ${found.join(", ")}`);
+    if (wrong.length) say(`PROBLEM: ${some(wrong.length, "file")} missing or different. By id in storage.objects: ${wrong.join(", ")}`);
     if (found.length || wrong.length) return false;
     say(`The drill passed: the database and ${some(files.length, "file")} came back complete`);
     rmSync(join(folder, DRILL), { force: true }); // On a drive, it could be a link to some other file.
@@ -254,13 +276,13 @@ export async function restore(from, to, code, say) {
     const access = await storageAccess(target);
     let answers;
     const found = await restoreInto(target, entries, async () => { answers = await upload(access, files, contents); });
-    const missing = idsWhere(files, (_, index) => !contents[index]), wrong = found.filter(name => !BY_HAND.test(name));
+    const bad = spoiled(files, contents), wrong = found.filter(name => !BY_HAND.test(name)), back = answers.filter(answer => answer.status === 200).length;
     const refused = files.flatMap(({ id }, index) => contents[index] && answers[index].status !== 200 ? [`${id} (${answers[index].status})`] : []);
-    if (wrong.length) say(`PROBLEM: ${some(wrong.length, "difference")}: ${shorten(wrong)}`);
-    if (missing.length) say(`PROBLEM: ${some(missing.length, "file")} not in the backup. By id in storage.objects: ${shorten(missing)}`);
-    if (refused.length) say(`PROBLEM: ${some(refused.length, "file")} not taken by Storage. By id, with its answer: ${shorten(refused)}`);
-    say(`Restored ${id}: the database and ${some(files.length - missing.length - refused.length, "file")}. Not finished yet: see "Restoring" in README.md. To set up again:`);
+    if (wrong.length) say(`PROBLEM: ${some(wrong.length, "difference")}: ${wrong.join(", ")}`);
+    if (bad.length) say(`PROBLEM: ${some(bad.length, "file")} missing or different in the backup already. By id in storage.objects: ${bad.join(", ")}`);
+    if (refused.length) say(`PROBLEM: ${some(refused.length, "file")} not taken by Storage. By id, with its answer: ${refused.join(", ")}`);
+    say(`Restored ${id}: the database and ${some(back, "file")}. Not finished yet: see "Restoring" in README.md. To set up again:`);
     const again = { ...JSON.parse(entries["again.json"]), "not the same as in the old project": found.filter(name => BY_HAND.test(name)).map(name => name.replace(BY_HAND, "")) };
     for (const [what, names] of Object.entries(again)) say(`  ${what}: ${names.join(", ") || "none"}`);
-    return !wrong.length && !missing.length && !refused.length;
+    return !wrong.length && !bad.length && !refused.length;
 }

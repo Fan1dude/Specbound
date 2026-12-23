@@ -60,14 +60,14 @@ async function request({ url, key }, method, path, { headers, body, limit, until
     }
 }
 
-// A name can contain two slashes in a row, and a server would take those for one.
-const pathOf = file => [file.bucket, ...file.name.split("/")].map(encodeURIComponent).join("/").replaceAll("//", "/%2F");
+// The slashes in a name are encoded too. Otherwise "a//b" would be taken for "a/b", and "a/../b" for "b": another file.
+const pathOf = file => `${encodeURIComponent(file.bucket)}/${encodeURIComponent(file.name)}`;
 
 // A server in between may unpack a file for whoever does not ask for it as it is stored.
 const read = (access, file, limit, until) => request(access, "GET", `authenticated/${pathOf(file)}`, { headers: { "accept-encoding": file.encoding ?? "identity" }, limit, until });
 
-async function each(files, work) {
-    const queue = files.entries(), results = [];
+async function each(files, work, order = () => 0) {
+    const queue = [...files.entries()].sort(([, a], [, b]) => order(a, b)).values(), results = [];
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
         for (const [index, file] of queue) results[index] = await work(file, index);
     }));
@@ -82,14 +82,17 @@ export function matches(file, data) {
 
 // Both say for each file how it went (200 is fine) and go on after one that fails. Otherwise a single file could stop
 // every backup or every restore, and any user can make one that Storage will not take back: they choose its type.
-export function download(access, files, until) {
-    let room = MOST;
-    return each(files, async file => {
+// The smallest come first, so that someone's few huge ones cannot use up the room or the time for everybody else's.
+// `had` holds what was read before, in the same order as the files.
+export function download(access, files, until, had = []) {
+    let room = MOST - had.reduce((sum, data) => sum + (data?.length ?? 0), 0);
+    return each(files, async (file, index) => {
+        if (had[index]) return { status: 200, data: had[index] };
         if (file.size > room) return { status: "too much to read at once", data: null };
         room -= file.size;
         const { status, data = null } = await read(access, file, file.size ?? MOST / 10, until);
         return { status, data };
-    });
+    }, (a, b) => a.size - b.size);
 }
 
 export function upload(access, files, contents) {

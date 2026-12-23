@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { newCode, readCode } from "./lib/crypt.js";
 import { checkNew, drill, drillFolder, prune, restore, run, setup, status } from "./lib/jobs.js";
-import { HERE, mask, Problem, supervise } from "./lib/util.js";
+import { HERE, mask, Problem, SAID, supervise } from "./lib/util.js";
 
 const USAGE = `Usage: node backup.js <command>
 
@@ -108,11 +108,11 @@ try {
     options = values;
     home = resolve(values.home ?? join(process.env.LOCALAPPDATA ?? join(homedir(), ".local", "share"), "Specbound", "backup"));
     if (!Object.hasOwn(commands, name ?? "")) throw new Problem(USAGE);
-    process.exitCode = (values.window ? runWatched() : await commands[name](rest, values)) ? 0 : 1;
+    process.exitCode = (values.window ? runWatched() : await commands[name](rest, values)) ? 0 : SAID;
 } catch (error) {
     // Only our own messages are known to be free of personal data.
     const text = error instanceof Problem ? error.message : `Unexpected: ${error.code ?? error.name} ${error.stack?.match(/^ +at .*$/m)?.[0].trim() ?? ""}`;
     if (home) say(text); else console.log(text);
-    process.exitCode = 1;
+    process.exitCode = SAID;
 }
 if (options.window && process.exitCode && process.platform === "win32") openWindow();

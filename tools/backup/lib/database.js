@@ -7,7 +7,7 @@ import { hide, Problem, run, script } from "./util.js";
 // Takes the dumps and hosts the restore test. Its major version must match the project's.
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.158@sha256:99b1729aeb0bac314445024fc149fbd39306170b61dd50800ccf180327ab3459";
 const LABEL = "specbound-backup";
-const LIMIT = 3600; // seconds that a container may live
+const LIMIT = 10_800; // seconds that a container may live
 
 // Schemas that Supabase creates and updates itself. Every other schema is Specbound's and is backed up, so a new one
 // is included without a change here. From auth and storage only the rows, policies and Specbound's triggers are used.
@@ -55,7 +55,7 @@ export function cli(step, args, options = {}) {
     } catch {
         throw new Problem("The Supabase CLI is not installed here. Run `npm ci` in this folder first.");
     }
-    return run(step, binary, [...args, "--agent", "no"], { explain: true, ...options, env: { SUPABASE_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1", ...token && { SUPABASE_ACCESS_TOKEN: token }, ...options.env } });
+    return run(step, binary, [...args, "--agent", "no"], { explain: "json", ...options, env: { SUPABASE_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1", ...token && { SUPABASE_ACCESS_TOKEN: token }, ...options.env } });
 }
 
 export function jsonIn(output) {
@@ -114,17 +114,21 @@ const LISTS = { PLATFORM: list(PLATFORM), SKIPPED: list(SKIPPED) };
 // Right before it is needed, because the login expires within minutes.
 const signIn = async (box, place) => box.write("env", settings({ ...await connection(place), ...LISTS }));
 
+// The server gave its time at some moment between the other two. A dump can take many minutes.
+export const clockIsOff = (server, before, after) => server < before - 600_000 || server > after + 600_000;
+
 // Reads the whole database at one moment. Returns the SQL files and what is needed to check them.
 export function dump(place, ca = AUTHORITY) {
     return withContainer(REMOTE, "", async box => {
         await box.write("ca.pem", readFileSync(ca));
         for (const file of ["fingerprint.sql", "before-schema.sql"]) await box.write(file, script(file));
         await signIn(box, place);
+        const before = Date.now();
         await box.exec("Database dump", ["bash", "-s"], { input: script("dump.sh"), explain: true, timeout: 900_000 });
         const files = {};
         for (const file of ["schema.sql", "data.sql", "managed.sql", "platform.sql", "fingerprint.json", "files.json", "again.json", "time"]) files[file] = await box.read(file);
         const [seconds, migration] = files.time.toString().trim().split("|");
-        if (Math.abs(Date.now() / 1000 - seconds) > 600) throw new Problem("This computer's clock is more than ten minutes off. Correct it first: backups are kept and deleted by date.");
+        if (clockIsOff(seconds * 1000, before, Date.now())) throw new Problem("This computer's clock is more than ten minutes off. Correct it first: backups are kept and deleted by date.");
         return { files, migration, time: new Date(seconds * 1000) };
     });
 }

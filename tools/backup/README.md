@@ -143,7 +143,8 @@ not needed.
 ### If a restore cannot put a file back
 
 It goes on, and names the file by its id, with Storage's answer. The new project
-then has the file's record without its content, so the site shows a broken image. If
+then has the file's record without its content, so the site shows a broken image.
+Files that were missing or different in the backup already are named too. If
 only the connection failed, start again with another new project. But Storage never
 takes some files back: whoever uploads a file chooses its type, and it refuses a few
 of those. Of others it keeps only a part; the restore reads every file again, and
@@ -184,7 +185,9 @@ project that is not empty.
 **On another computer** you need the folder with the second copy, the recovery
 code, and a checkout of this repository with what step 3 of
 [Setting it up](#setting-it-up) lists. `HOW TO RESTORE.txt` in that folder explains
-how to open a backup without this tool.
+how to open a backup without this tool. Not every GnuPG will do: with libgcrypt
+1.12.0, which Ubuntu 26.04 has (`gpg --version` shows it), it sometimes refuses the
+right code. This tool says so if that happens.
 
 ## Limits
 
@@ -194,10 +197,11 @@ how to open a backup without this tool.
   backups, and delete the real ones that this computer can reach. Old backups stay
   closed to them unless they see the recovery code: setup shows it on this
   computer, and a drill or restore here asks for it.
-- Everything is held in memory, about three times over. Tried with 500 MB; Specbound
-  has about 20 MB. One run reads at most 1 GB of files, and names those it left out.
-- Files are read just after the database. If one changes in between, everything is
-  read again, up to three times.
+- Everything is held in memory, about seven times over. Tried with 500 MB; Specbound
+  has about 20 MB. One run reads at most 1 GB of files, the smallest first, and
+  names those it left out.
+- Files are read just after the database. If one changes in between, the database is
+  read again, and with it the files that were not right, up to three times.
 - Grants that someone changed on Supabase's own tables (`auth`, `storage`) are
   neither backed up nor noticed. Specbound has none.
 - The Supabase CLI sometimes asks GitHub whether there is a newer version.
@@ -206,7 +210,7 @@ how to open a backup without this tool.
 
 ## Tests
 
-- `node --test test/unit.test.js` needs nothing else and also runs in CI.
+- `node --test test/unit.test.js` needs nothing else. CI runs it too, on Windows.
 - `node test/rehearsal.mjs <source folder> <target folder>` does all of it on two
   disposable local stacks: it makes a backup, loses a file, kills a run, tampers
   with copies, runs a drill, restores into an empty project, and checks sign-ins,

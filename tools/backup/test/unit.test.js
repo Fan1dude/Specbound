@@ -12,19 +12,19 @@ import { after, test } from "node:test";
 import { brotliCompressSync } from "node:zlib";
 import { pack, unpack } from "../lib/archive.js";
 import { decrypt, encrypt, newCode, newKeys, readCode, signature, trustedKey } from "../lib/crypt.js";
-import { differences, locate } from "../lib/database.js";
+import { clockIsOff, differences, locate } from "../lib/database.js";
 import { download, matches, upload } from "../lib/files.js";
-import { copyTo, drillFolder, openBackup, prune, status } from "../lib/jobs.js";
+import { copyTo, drillFolder, gather, openBackup, prune, status } from "../lib/jobs.js";
 import { expired, KEEP } from "../lib/retention.js";
 import { checkPlace, DRILL, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
-import { hide, mask, Problem, run, sha256, supervise } from "../lib/util.js";
+import { HERE, hide, mask, Problem, run, SAID, sha256, supervise } from "../lib/util.js";
 
 const DAY = 86_400_000;
 const root = realpathSync(mkdtempSync(join(tmpdir(), "specbound-unit-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 const folder = name => { const path = join(root, name); mkdirSync(path, { recursive: true }); return path; };
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-const noGpg = spawnSync("gpg", ["--version"]).status !== 0 && !existsSync("C:/Program Files/Git/usr/bin/gpg.exe") && "GnuPG is not installed";
+const noGpg = !process.env.CI && spawnSync("gpg", ["--version"]).status !== 0 && !existsSync("C:/Program Files/Git/usr/bin/gpg.exe") && "GnuPG is not installed";
 
 // A backup as `run` leaves it, but with an archive that is not encrypted.
 function add(place, time, { differences = 0, unreadable = 0, key = privateKey, archive = randomBytes(100) } = {}) {
@@ -296,7 +296,8 @@ test("messages show no secret, and another program's words only where they are h
     const fail = options => run("Step", process.execPath, ["-e", `console.error("personal data, ${secret}"); process.exit(3)`], options).catch(error => error.message);
     assert.equal(await fail(), "Step: failed (exit 3)");
     assert.equal(await fail({ explain: true }), "Step: failed (exit 3): personal data, ***");
-    assert.equal(await run("Step", process.execPath, ["-e", "console.log('{\"error\":{\"message\":\"Sign in first\"}}'); process.exit(1)"], { explain: true }).catch(error => error.message), "Step: failed (exit 1): Sign in first");
+    const printed = explain => run("Step", process.execPath, ["-e", "console.log('{\"error\":{\"message\":\"Sign in first\"}}'); process.exit(1)"], { explain }).catch(error => error.message);
+    assert.deepEqual([await printed("json"), await printed(true)], ["Step: failed (exit 1): Sign in first", "Step: failed (exit 1)"], "what a program prints can be the data itself");
     await assert.rejects(run("Step", "no-such-program-here", []), /Step: could not start/);
     await assert.rejects(run("Step", process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeout: 300 }), /took too long/);
 });
@@ -304,12 +305,20 @@ test("messages show no secret, and another program's words only where they are h
 test("a scheduled run that dies without a word is noticed, and so is one that never ends", () => {
     const after = code => supervise(["-e", `console.log("one\\ntwo"); ${code}`], 5000);
     assert.deepEqual(after(""), { lines: ["one", "two"], fine: true, cut: "" });
-    assert.deepEqual(after("process.exitCode = 1"), { lines: ["one", "two"], fine: false, cut: "" });
-    for (const [code, cut] of [["process.abort()", /^(exit \d+|SIGABRT)$/], ["setInterval(() => {}, 1000)", /^ETIMEDOUT$/]]) {
+    assert.deepEqual(after(`process.exitCode = ${SAID}`), { lines: ["one", "two"], fine: false, cut: "" });
+    for (const [code, cut] of [["process.exitCode = 1", /^exit 1$/], ["process.abort()", /^(exit \d+|SIGABRT)$/], ["setInterval(() => {}, 1000)", /^ETIMEDOUT$/]]) {
         const { fine, cut: how } = after(code);
         assert.equal(fine, false);
         assert.match(how, cut);
     }
+    const { status, stdout } = spawnSync(process.execPath, [join(HERE, "backup.js"), "status", "--home", folder("nothing here")], { encoding: "utf8" });
+    assert.match(stdout, /^Nothing is set up/);
+    assert.equal(status, SAID, "a run that has said what is wrong ends in a way of its own");
+});
+
+test("a dump that takes long does not make the clock look wrong", () => {
+    const start = Date.now(), end = start + 1_800_000;
+    assert.deepEqual([start - 660_000, start - 540_000, start + 1000, end + 540_000, end + 660_000].map(server => clockIsOff(server, start, end)), [true, false, false, false, true]);
 });
 
 test("a program that lies in the current folder is not started", { skip: process.platform !== "win32" && "only Windows looks there" }, async () => {
@@ -363,7 +372,7 @@ test("files: checked against the database's record, and keys are sent the way ea
     const named = name => ({ bucket: "b", name }), [dead, ...answers] = await download(modern, [named("dead"), file, ...["gone", "lost", "busy", "cut"].map(named)]);
     assert.deepEqual(answers, [{ status: 200, data }, { status: 400, data: null }, { status: 500, data: null }, { status: 200, data }, { status: 200, data }], "one lost file does not stop the others");
     assert.ok(dead.data === null && /^[A-Z_]+$/.test(dead.status), `nor does one that never answers: ${dead.status}`);
-    const one = seen.find(r => r.url === "/storage/v1/object/authenticated/b/a%20b/%C3%BC%3F%23.jpg");
+    const one = seen.find(r => r.url === "/storage/v1/object/authenticated/b/a%20b%2F%C3%BC%3F%23.jpg");
     assert.deepEqual([one.apikey, one.authorization], ["sb_secret_x", undefined]);
     seen.length = 0;
     await upload({ url, key: "eyJold" }, [file, file], [data, undefined]);
@@ -385,12 +394,33 @@ test("files: no label, name, size or delay stops a backup or changes a file unno
         more();
     });
     const file = (name, size, more) => ({ bucket: "b", name, size, ...more }), started = Date.now();
-    const answers = await download(access, [file("packed", packed.length, { encoding: "br" }), file("x//y///z", 5), file("endless", 10), file("silent", 5), file("huge", 2e9), file("last", 5)], started + 1500);
+    const answers = await download(access, [file("packed", packed.length, { encoding: "br" }), file("x//y///z", 5), file("endless", 10), file("silent", 5), file("huge", 2e9), file("mine/../theirs", 5)], started + 1500);
     assert.ok(answers[0].data.equals(packed), "it arrives as it is stored, not unpacked");
     assert.deepEqual(answers.map(answer => answer.status), [200, 200, "longer than recorded", "no answer in time", "too much to read at once", 200]);
     assert.deepEqual(answers.map(answer => answer.data?.length), [packed.length, 5, undefined, undefined, undefined, 5]);
     assert.ok(sent < 20_000_000 && Date.now() - started < 10_000, `${sent} bytes in ${Date.now() - started} ms`);
-    assert.deepEqual(access.seen.slice(0, 2).map(r => [r.url, r["accept-encoding"]]), [["/storage/v1/object/authenticated/b/packed", "br"], ["/storage/v1/object/authenticated/b/x/%2Fy/%2F/z", "identity"]]);
+    const asked = name => access.seen.find(r => r.url === `/storage/v1/object/authenticated/b/${name}`)?.["accept-encoding"];
+    assert.deepEqual(["packed", "x%2F%2Fy%2F%2F%2Fz", "mine%2F..%2Ftheirs"].map(asked), ["br", "identity", "identity"], "a name never leads to another file");
+    assert.deepEqual((await download(access, [file("large", 9e8), file("small", 2e8)])).map(answer => answer.status), ["too much to read at once", 200], "the smallest come first");
     assert.deepEqual(await upload(access, [file("packed", 0, { encoding: "br" }), file("form", 0), file("absent", 0)], [packed, Buffer.from("a form around: short"), undefined]), [{ status: 200 }, { status: "kept differently" }, {}]);
     assert.equal(access.seen.find(r => r.method === "POST" && r.url.endsWith("/packed"))["content-encoding"], "br");
+});
+
+test("a file that was read once stays read, also if reading everything again fails", async t => {
+    const access = await storage(t, ({ response, name, asked }) => response.writeHead(name === "late" && asked === 1 ? 404 : 200).end("short"));
+    const record = (id, size = 5) => ({ id, bucket: "b", name: id, size }), said = [];
+    const reads = (...rounds) => gather(async () => {
+        const next = rounds.shift();
+        if (next instanceof Error) throw next;
+        return { files: { "files.json": JSON.stringify({ files: next }) }, round: next };
+    }, access, Date.now() + 60_000, line => said.push(line));
+    const first = [record("good"), record("late"), record("changed", 4)], second = [record("late"), record("changed"), record("good")];
+    const { database, answers, wrong } = await reads(first, second);
+    assert.deepEqual([database.round, wrong, answers.map(answer => answer.data?.toString())], [second, [], ["short", "short", "short"]]);
+    assert.deepEqual(access.seen.map(r => r.url.split("/").at(-1)).sort(), ["changed", "changed", "good", "late", "late"], "only the others are asked for again");
+    access.seen.length = 0;
+    const kept = await reads(first, new Problem("the connection broke"));
+    assert.deepEqual([kept.wrong, kept.answers[0].data.toString(), said.length], [["late (404)", "changed (longer than recorded)"], "short", 1]);
+    await assert.rejects(reads(new Problem("no connection")), /no connection/);
+    await assert.rejects(reads(first, new TypeError("a mistake in the tool")), TypeError);
 });
