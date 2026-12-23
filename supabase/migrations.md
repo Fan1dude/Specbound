@@ -2545,3 +2545,23 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Testing**: `migration_0066_product_lookup_limit.test.sql`,
   `integration/product_lookup.integration.mjs`, `access_matrix.test.sql`,
   `supabase/functions/product-metadata/index.test.ts`.
+
+## 0067_production_column_types
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0066`.
+- **File**: `migrations/0067_production_column_types.sql`
+- **Rollback**: `rollbacks/0067_production_column_types_rollback.sql`. It lets
+  the columns be empty again; the types stay.
+- Production was compared with the migrations on 2026-12-23
+  (`docs/DATABASE.md`). This gives the oldest tables there the column types of
+  `0000`. The one that people notice: `builds.updated_at` had no time zone, so
+  browsers showed a project's last change hours off.
+- **Before applying**: count empty values in these columns once more. If there is
+  one, it stops and changes nothing. On 2026-12-23 there was none.
+- **Order**: after the others, by number. The tables would allow any order, but
+  after a newer migration `supabase db push` refuses the older ones
+  (`docs/OPERATIONS.md` §12.3). Every version of the website works with it.
+- **After applying**: `updated_at` of a public project ends in `+00:00` when the
+  website asks for it (the browser's network tab on Explore).
+- **Testing**: `migration_0067_legacy_upgrade.test.sql`. The upgrade test of
+  `0042` no longer expects the old type.
