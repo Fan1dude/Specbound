@@ -1,5 +1,4 @@
-import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
-import { isSafeHttpUrl } from "../../utils/safeUrl.js";
+import { renderExternalLink } from "../../utils/affiliateLink.js";
 
 // resources === null means "not recorded for this revision" (a revision
 // published before Milestone 5C captured per-revision snapshots) —
@@ -25,30 +24,12 @@ export function renderResources(resources) {
     container.innerHTML = items.map(renderResource).join("");
 }
 
-// A resource's url is user-controlled free text -- the editor's own
-// <input type="url"> (renderResourcesSection.js) doesn't stop a builder
-// from pasting a javascript:/data: scheme there, and HTML-attribute
-// escaping alone (escapeAttribute()) only stops markup injection, not a
-// syntactically-valid dangerous scheme from becoming a live href. Only a
-// genuine http(s) URL (isSafeHttpUrl(), js/utils/safeUrl.js -- the same
-// canonical check renderSpecifications.js already routes its own
-// link-shaped values through) becomes a clickable link.
-//
-// An unsafe url still has a real label worth showing, so it renders as
-// plain text instead of the whole resource silently disappearing -- the
-// same "keep what's useful, drop only the dangerous part" treatment
-// renderSetupInventory.js already gives an unsafe product link.
+// The url is whatever a builder typed, so renderExternalLink() decides whether
+// it can be a link. If not, its label still shows, as plain text.
 function renderResource(resource) {
-    const displayText = resource.label?.trim() || resource.url;
-
-    if (isSafeHttpUrl(resource.url)) {
-        return `
-            <a class="resource-link" href="${escapeAttribute(resource.url)}" target="_blank" rel="noopener noreferrer">
-                ${escapeHtml(displayText)}
-            </a>
-        `;
-    }
-
-    return `<p class="resource-link resource-link-unsafe">${escapeHtml(displayText)}</p>`;
+    return renderExternalLink({
+        url: resource.url,
+        text: resource.label?.trim() || resource.url,
+        className: "resource-link"
+    });
 }
-
