@@ -10,7 +10,7 @@ Share where it starts, not just where it finishes.
 
 ## What Specbound is
 
-Most project documentation ends up scattered across forum threads, social posts, and photo dumps that disappear over time. Specbound gives each project a permanent, structured home: a parts/specifications list, a revision history as the build changes, and a public page other builders can actually learn from — not just look at.
+Most project documentation ends up scattered across forum threads, social posts, and photo dumps that disappear over time. Specbound gives each project a permanent, structured home: a parts/specifications list, a Build Log for every step, and a public page other builders can actually learn from — not just look at.
 
 ---
 
@@ -19,13 +19,16 @@ Most project documentation ends up scattered across forum threads, social posts,
 Everything below is implemented in this repository and backed by a real Supabase schema, not a design placeholder.
 
 **Account & access**
-- Email/password sign-up with confirmation, login, logout, and password recovery
+- Email/password sign-up with confirmation, login, logout, and password recovery. Sign-up needs an invitation for now, and asks for age, country and agreement
+- Deleting one's own account, with its projects, pictures and comments
 - A short first-time onboarding flow (welcome + starting technology selection)
 - Discord account linking via Supabase Auth's native identity-linking, with an owner-controlled toggle for whether the connection shows on a public profile
 
 **Project documentation**
 - A project editor with autosaved drafts, a specifications/components section backed by a moderated parts catalog, a resources/links section, an image gallery, and a readiness checklist before publishing
-- Publish/unpublish control, with every published change tracked as a revision (a build log, not just a single edited page)
+- Publish/unpublish control. Every published change is a version that stays as it was, with a Build Log: what changed, why, what was learned, what is next
+- Tags, and an archive for projects that are finished or given up
+- A Workshop that shows which project to continue, and with what
 - A paste-based parts-list import (compatible with PCPartPicker/BuildCore-style exports) that suggests catalog matches for review — nothing is saved without the builder confirming it
 
 **Discovery**
@@ -90,12 +93,9 @@ docs/            Architecture, deployment, and setup documentation
 
 ## Local development
 
-There is no build step. To work on the frontend:
+There is no build step. Serve the repository root with any static file server. The repository includes one: `python .claude/nocache_server.py`. Opening an `.html` file directly does not work, because browsers do not load JavaScript modules from files.
 
-- Open any `.html` file directly in a browser, or
-- Serve the repository root with any static file server (the repo includes `.claude/nocache_server.py` for this, used by this project's own tooling)
-
-Either way, the app talks to Specbound's real Supabase project using the publishable client key already committed in `js/core/config.js` — safe for client-side exposure by design (see `docs/STORAGE_ARCHITECTURE.md` / `docs/AUTH_ARCHITECTURE.md` for why). No `.env` file or local secret is required to run the frontend.
+The app talks to Specbound's real Supabase project using the publishable client key already committed in `js/core/config.js` — safe for client-side exposure by design (see `docs/STORAGE_ARCHITECTURE.md` / `docs/AUTH_ARCHITECTURE.md` for why). No `.env` file or local secret is required to run the frontend.
 
 To run this repository's CI checks locally, see `docs/CI.md` §3 — briefly:
 
@@ -145,7 +145,7 @@ See `docs/CI.md` for exactly what each check covers and its known limitations.
 
 ## Current status
 
-Specbound is live at https://specboundapp.com and under active, ongoing development. Account creation, project documentation, discovery, and the core community features listed above are built, deployed, and — for Discord account linking specifically — manually verified end-to-end in production (connect, OAuth return, username sync, public visibility toggle, refresh, and disconnect). Database migrations are current in production through the latest applied migration.
+Specbound is live at https://specboundapp.com and under active, ongoing development. Account creation, project documentation, discovery, and the core community features listed above are built and — with the migrations that `supabase/migrations.md` names as applied — deployed, and — for Discord account linking specifically — manually verified end-to-end in production (connect, OAuth return, username sync, public visibility toggle, refresh, and disconnect). `supabase/migrations.md` says for each database migration whether it is applied in production.
 
 Not everything is finished: in-app generation of beta invite codes and final legal-page content are still open work, called out explicitly above rather than left implicit. In-app moderator tooling for reviewing content reports is built and deployed (a moderator-only report queue, resolvable per-report).
 
