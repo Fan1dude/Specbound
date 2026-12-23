@@ -19,6 +19,7 @@ Work goes on around these; none of them happens without a clear yes.
 | `0060`, because it deletes old view records | Odane |
 | Publishing the Privacy Policy, the Terms and the Affiliate Disclosure | Adult owner (packet, item 20) |
 | Accounts, permissions, secrets, dashboard settings, anything that costs money, messages to people outside | Adult owner |
+| Rewriting the visible texts (B6). `TERMINOLOGY.md` wants a separate approval for it: merging #66 is that | Odane |
 | Opening sign-up to everybody (`BETA_INVITE_REQUIRED`) | Adult owner, after everything in packet item 9 is live |
 
 ---
@@ -38,7 +39,7 @@ Work goes on around these; none of them happens without a clear yes.
 | A3 | Links to shops | Packet 23 | One function renders every link people enter; the disclosure page is in the footer; a link says "Affiliate link" only if Specbound itself enrolled it | in review (#62) |
 | A4 | What to do in an incident, and with a copyright complaint | Packet 15, 18 | Two checklists in `OPERATIONS.md` that a person can follow without knowing the code | in review (#62) |
 | A5 | Terms of Supabase and Cloudflare | Packet 17 | A summary with links and dates for the adult owner to confirm | in review (#62) |
-| A6 | Self-service account deletion, legal hold, moderation record without names | Packet 11, 12 | Live since 2026-12-23 | done |
+| A6 | Self-service account deletion, legal hold, moderation record without names | Packet 11, 12 | Live since 2026-12-23. Item 12 still asks the adult owner whether the internal id of a deleted account may stay in the moderation record | done; one question open |
 | A7 | Somebody is told when a deletion gets stuck (#47); encrypted backups (#51) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | waiting |
 | A8 | Limits and profile rules (#55, #56) | `ROADMAP.md` backlog, "anti-spam" | Merged and applied | waiting |
 
@@ -59,7 +60,7 @@ Create Project → Add Build Logs → Track Progress → Finish or Archive → R
 
 | | What | From | Done when | Status |
 |---|---|---|---|---|
-| C1 | Errors in the browser are recorded | `OPERATIONS.md` §7, §13.4 | As designed there: no texts, names or tokens; limited per person; old entries go | in review (#67) |
+| C1 | Errors in the browser are recorded | `OPERATIONS.md` §7, §13.4 | As designed there: no texts, names or tokens; limited per page and per day; old entries go | in review (#67) |
 | C2 | The live database equals the migrations | `ROADMAP.md` backlog | Compared read-only, every difference explained | in review (#73). Compared on 2026-12-23: the rules about who may do what are the same; `0067` corrects the column types of the oldest tables |
 | C3 | A private way to report a weakness | `SECURITY_AUDIT.md` §6 | `SECURITY.md` names the approved address | in review (#62) |
 | C4 | Remaining gaps of the access test | Review of #58 | The five cases are noticed | in review (#69) |
@@ -87,6 +88,8 @@ These are read in the narrow way until Odane decides otherwise.
 | "Build Logs: create, edit" and "a revision is immutable" (`STORAGE_ARCHITECTURE.md`) | The words of the log can be corrected (B2), the recorded state of the project cannot |
 | "Archive" | A state of the project, separate from its status and from "unpublished". Nothing is deleted or hidden from people who have the link |
 
+**Numbers that no document names**, chosen here and easy to change: ten tags for a project (B4), a month until a project counts as resting (B5), and the limits of `0060`, `0065` and `0066`.
+
 ## Not planned
 
-Trash, following single projects, collections, forks, AI, messages, marketplace, rankings, and everything else that `SCOPE.md` and `PARKING_LOT.md` rule out. Discord stays off until 100 published builds and its own review.
+Trash, collections, forks, AI, messages, marketplace, rankings, and everything else that `SCOPE.md` and `PARKING_LOT.md` rule out. Discord stays off until 100 published builds and its own review.
