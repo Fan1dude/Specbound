@@ -457,20 +457,26 @@ begin
         union all
         select 'bucket ' || id from storage.buckets where id <> 'project-images' or public
         union all
-        -- By name, too: a rule for a folder that no row above is in changes no result.
-        select 'rule for files "' || policyname || '"' from pg_policies where schemaname = 'storage' and (concat(qual, with_check) not like '%''project-images''%'
-            or tablename <> 'objects' or policyname <> all (array[
-                'Anyone can read avatar files',
-                'Build covers are readable with the build',
-                'Owners can delete their draft media files',
-                'Owners can insert their draft media files',
-                'Owners can read their revision media',
-                'Owners can select their draft media files',
-                'Owners can update their draft media files',
-                'Owners can update their own avatar files',
-                'Owners can upload their own avatar files',
-                'Public can read revision media for public builds'
-            ]))
+        -- By name and content, too: a rule for a folder that no row above is in
+        -- changes no result. After changing a rule on purpose, check that the
+        -- rows above cover it, and copy its new fingerprint from the message.
+        select format('rule for files "%s" (%s)', policyname, print) from (
+            select policyname, tablename, concat(qual, with_check) as rule,
+                md5(concat_ws('|', cmd, roles::text, permissive, qual, with_check)) as print
+            from pg_policies where schemaname = 'storage'
+        ) as rules
+        where tablename <> 'objects' or rule not like '%''project-images''%' or (policyname, print) not in (values
+            ('Anyone can read avatar files', '55b14c094100cd99150a603564cf937e'),
+            ('Build covers are readable with the build', 'c00e45d58ade1a037e7fff03bbc743ed'),
+            ('Owners can delete their draft media files', 'e4c735d10bf807a22a4168c056986b03'),
+            ('Owners can insert their draft media files', 'e8451e1d6866fae61af5f091ec67d4a5'),
+            ('Owners can read their revision media', 'd17da35a0223045575ec19f26920b053'),
+            ('Owners can select their draft media files', '1e239bcdb67edd6b2ffcfc4c64f4c96e'),
+            ('Owners can update their draft media files', '1d1e80de21567a7d6a1bc9f0705d03b9'),
+            ('Owners can update their own avatar files', '8da1d3516e9c7d965bae6c591cbe7838'),
+            ('Owners can upload their own avatar files', 'ec6c60db9ac569a1a2a68c45745544f4'),
+            ('Public can read revision media for public builds', '2a5b42bd405429f97894bab6c60b82f6')
+        )
     loop
         v_bad := v_bad + 1;
         raise warning 'FAIL: % has no line here', v_missing;
