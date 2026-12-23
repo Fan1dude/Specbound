@@ -50,12 +50,13 @@ function showReportDialog(targetType, targetId) {
     const label = REPORT_TARGET_LABELS[targetType] || "content";
     const dialog = document.createElement("dialog");
     dialog.className = "modal";
+    dialog.setAttribute("aria-labelledby", "reportTitle");
 
     const previouslyFocused = document.activeElement;
 
     dialog.innerHTML = `
         <div class="modal-body">
-            <h2 class="modal-title">Report this ${escapeHtml(label)}</h2>
+            <h2 class="modal-title" id="reportTitle">Report this ${escapeHtml(label)}</h2>
             <p class="modal-message">Tell us what's wrong. A moderator will review it.</p>
             <label for="reportReasonInput" class="sr-only">Reason</label>
             <textarea id="reportReasonInput" rows="4" maxlength="500" placeholder="What's the issue?"></textarea>

@@ -26,12 +26,13 @@ export function deleteAccountDialog() {
     return new Promise(resolve => {
         const dialog = document.createElement("dialog");
         dialog.className = "modal modal-delete-account";
+        dialog.setAttribute("aria-labelledby", "deleteAccountTitle");
 
         const previouslyFocused = document.activeElement;
 
         dialog.innerHTML = `
             <div class="modal-body">
-                <h2 class="modal-title">Delete your account?</h2>
+                <h2 class="modal-title" id="deleteAccountTitle">Delete your account?</h2>
                 <p class="modal-message">
                     This permanently deletes your profile, published projects,
                     drafts, comments, likes, saves, and follows. Feedback you

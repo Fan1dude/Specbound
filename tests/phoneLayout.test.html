@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Phone layout and loading</title>
+</head>
+<body>
+    <h1>Phone layout and loading</h1>
+    <p>The real stylesheet and the real &lt;main&gt; of the pages, in a frame as narrow as a small phone.</p>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+
+        async function show(html, width = 320) {
+            const frame = document.body.appendChild(document.createElement("iframe"));
+            frame.width = width;
+            frame.height = 700;
+            const css = new URL("../css/styles.css", location.href);
+            await new Promise(done => {
+                frame.onload = done;
+                frame.srcdoc = `<!DOCTYPE html><link rel="stylesheet" href="${css}"><body>${html}`;
+            });
+            return frame.contentDocument;
+        }
+        const mainOf = async page => {
+            const text = await (await fetch(`../pages/${page}`)).text();
+            return new DOMParser().parseFromString(text, "text/html").querySelector("main").outerHTML;
+        };
+        const isShown = element => element.getClientRects().length > 0;
+
+        // --- Nothing scrolls sideways ------------------------------------------
+        const long = "a_name_as_long_as_they_can_get_1";
+        const narrow = await show(`
+            <main class="profile-page">
+                <section class="profile-hero"><div class="profile-avatar">A</div><div class="profile-hero-info">
+                    <h1>${long}</h1>
+                    <div class="manage-roles-control"><div class="manage-roles-grant">
+                        <select><option>A role with quite a long name, longer than a phone</option></select><button class="btn">Grant</button>
+                    </div></div>
+                </div></section>
+                <div class="comments-list"><article class="comment-item">
+                    <div class="comment-avatar">A</div>
+                    <div class="comment-body-wrap"><div class="comment-meta"><a href="#" class="comment-author">${long}</a></div><p class="comment-body">Nice</p></div>
+                    <div class="comment-item-actions"><button class="btn btn-small">Report</button><button class="btn btn-small">Delete</button></div>
+                </article></div>
+            </main>`);
+        const right = Math.max(...[...narrow.querySelectorAll("main *")].map(element => element.getBoundingClientRect().right));
+        test("a long name, its comment and the role menu fit on a small phone", right <= 320, right);
+
+        // --- Links that a finger can hit ---------------------------------------
+        const small = ["blueprint-card-link", "build-builder", "comment-author", "editor-view-live-link", "featured-creator",
+            "follow-list-back", "journal-version", "profile-follow-count", "setup-item-public-link", "view-all"];
+        const links = await show(small.map(name => `<p><a href="#" class="${name}">A link</a></p>`).join(""));
+        const low = small.filter(name => links.querySelector(`.${name}`).getBoundingClientRect().height < 24);
+        test("links that stand alone are at least 24 px high", low.length === 0, low.join());
+
+        // --- While it loads, and after -----------------------------------------
+        for (const [page, first, later] of [
+            ["build/build.html", ".build-loading", ".blueprint-hero-content, .build-layout"],
+            ["workshop.html", ".workshop-continue", ".workshop-stats, .workshop-section:not([hidden])"],
+            ["profile.html", ".profile-hero", ".profile-overview"]
+        ]) {
+            const main = (await show(await mainOf(page))).querySelector("main");
+            const parts = [...main.querySelectorAll(later)];
+            test(`${page}: while it loads, only what will stay in its place`,
+                main.classList.contains("is-loading") && isShown(main.querySelector(first)) && parts.length > 0 && !parts.some(isShown));
+            main.classList.remove("is-loading");
+            test(`${page}: then everything`, parts.every(isShown));
+        }
+
+        const editor = (await show(await mainOf("build/edit.html"))).querySelector("main");
+        const tab = editor.querySelector("[role=tab]");
+        test("the editor shows its form only once it can be used", getComputedStyle(tab).visibility === "hidden"
+            && getComputedStyle(editor.querySelector("h1")).visibility === "visible");
+        editor.removeAttribute("inert");
+        test("and then does", getComputedStyle(tab).visibility === "visible");
+
+        // --- Dialogs say what they are -----------------------------------------
+        const { confirmDialog } = await import("../js/utils/modal.js");
+        const answer = confirmDialog({ title: "Delete it?", body: "For good." });
+        const dialog = document.querySelector("dialog");
+        test("a dialog has its title as its name", document.getElementById(dialog.getAttribute("aria-labelledby"))?.textContent === "Delete it?");
+        dialog.querySelector("[data-action=cancel]").click();
+        test("and answers", await answer === false);
+
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`phoneLayout.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

@@ -16,12 +16,13 @@ const CATEGORIES = [
 export function showFeedbackModal() {
     const dialog = document.createElement("dialog");
     dialog.className = "modal";
+    dialog.setAttribute("aria-labelledby", "feedbackTitle");
 
     const previouslyFocused = document.activeElement;
 
     dialog.innerHTML = `
         <div class="modal-body">
-            <h2 class="modal-title">Send Feedback</h2>
+            <h2 class="modal-title" id="feedbackTitle">Send Feedback</h2>
             <p class="modal-message">Help us improve Specbound.</p>
 
             <fieldset class="feedback-category-fieldset">

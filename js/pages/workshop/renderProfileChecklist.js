@@ -70,5 +70,7 @@ export function renderProfileChecklist(profile) {
     document.getElementById("profileChecklistDismiss")?.addEventListener("click", () => {
         setOnboardingFlag(dismissKey);
         card.hidden = true;
+        // The button that had the focus is gone.
+        document.getElementById("workshopProjectCount")?.focus({ preventScroll: true });
     });
 }

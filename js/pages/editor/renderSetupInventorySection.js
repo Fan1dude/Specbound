@@ -182,7 +182,7 @@ export function renderSetupInventorySection(draft, autosave) {
         const card = container.querySelector(`.setup-item[data-item-id="${cssEscape(itemId)}"]`);
         if (!card) return;
 
-        if (scroll) card.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (scroll) card.scrollIntoView({ block: "center" });
 
         card.querySelector('[data-action="edit-item-title"]')?.focus();
 
