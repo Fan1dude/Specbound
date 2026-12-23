@@ -13,6 +13,7 @@ export function renderUnavailablePage({ title, description, link = null }) {
     if (!main) return;
 
     main.className = "content-page";
+    main.inert = false;
     main.innerHTML = `
         <div class="empty-state" role="status">
             <h1>${escapeHtml(title)}</h1>

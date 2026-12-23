@@ -90,7 +90,10 @@
             }
         });
 
-        const openEditor = getDraft => openPage({
+        // The editor's sections, as far as app.js calls them.
+        const section = name => `export function ${name}() { return { update() {}, applyFields() {}, refresh() {} }; }`;
+
+        const openEditor = (getDraft, part = mock) => openPage({
             file: "edit.html",
             query: "draft=draft-1",
             script: "../js/pages/editor/app.js",
@@ -105,13 +108,13 @@
                 "../../services/draftAutosave.js": mock("createAutosaveController"),
                 "../../components/FirstPublishDialog.js": mock("showFirstPublishDialog"),
                 "../../components/GuidelinesGate.js": mock("requireGuidelinesAcceptance"),
-                "./renderOverviewSection.js": mock("renderOverviewSection"),
-                "./renderSpecificationsSection.js": mock("renderSpecificationsSection"),
-                "./renderSetupInventorySection.js": mock("renderSetupInventorySection"),
-                "./renderResourcesSection.js": mock("renderResourcesSection"),
+                "./renderOverviewSection.js": part("renderOverviewSection"),
+                "./renderSpecificationsSection.js": part("renderSpecificationsSection"),
+                "./renderSetupInventorySection.js": part("renderSetupInventorySection"),
+                "./renderResourcesSection.js": part("renderResourcesSection"),
                 "./renderGallerySection.js": mock("renderGallerySection"),
-                "./renderReadinessChecklist.js": mock("renderReadinessChecklist"),
-                "./renderDangerZoneSection.js": mock("renderDangerZoneSection"),
+                "./renderReadinessChecklist.js": part("renderReadinessChecklist"),
+                "./renderDangerZoneSection.js": part("renderDangerZoneSection"),
                 "./renderContextualHints.js": mock("renderContextualHints"),
                 "./editorTabs.js": mock("setupEditorTabs"),
                 "./editorStatus.js": mock("setEditorStatus"),
@@ -184,6 +187,56 @@
                 );
                 test("editor: exactly one heading, an h1", headings(main) === "H1", headings(main));
                 test("editor: nothing was started for a draft that isn't there", !globalThis.__calls.some(call => /^(create|render)/.test(call)), globalThis.__calls.join());
+                test("editor: Try Again can be reached", !main.inert);
+            }
+
+            // --- The editor's form can be used once it holds the draft, not before ---
+            {
+                const waiting = await openEditor("return new Promise(() => {});", section);
+                test("editor: nothing can be typed while the draft is loading", waiting.inert && Boolean(waiting.querySelector("#fieldTitle")));
+
+                const ready = await openEditor(`return { id: "draft-1", title: "Mine" };`, section);
+                test("editor: the form is usable once the draft is there", !ready.inert && textOf(document.getElementById("editorTitle")) === "Mine");
+            }
+
+            // --- What the repositories make of the database's answers ---
+            {
+                // As the real client answers: single() treats "no row" as an error, maybeSingle() does not.
+                const read = async (file, call, answer) => {
+                    const url = new URL(`../js/repositories/${file}.js`, location.href);
+                    const client = blobUrl(`export const supabase = { from: () => ({ select: () => ({ eq: () => ({
+                        single: async () => ({ data: null, error: { code: "PGRST116" } }),
+                        maybeSingle: async () => (${JSON.stringify(answer)})
+                    }) }) }) };`);
+                    const src = (await (await fetch(url)).text())
+                        .replace(/from "(\.[^"]+)"/g, (_, path) => `from "${path === "../core/supabase.js" ? client : new URL(path, url).href}"`);
+                    return (await import(blobUrl(src)))[call]("x").catch(error => `failed: ${error.code}`);
+                };
+
+                for (const [file, call] of [["buildRepository", "getBuildBySlug"], ["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"]]) {
+                    test(`${call}: no row is null, not a failure`, await read(file, call, { data: null, error: null }) === null);
+                    test(`${call}: a failure is one`, await read(file, call, { data: null, error: { code: "503" } }) === "failed: 503");
+                }
+                for (const [file, call] of [["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"]]) {
+                    test(`${call}: a cut-off id is null, not a failure`, await read(file, call, { data: null, error: { code: "22P02" } }) === null);
+                }
+            }
+
+            // --- Try Again loads the page again ---
+            {
+                const frame = document.createElement("iframe");
+                let times = 0;
+                const drawn = new Promise(resolve => addEventListener("message", () => {
+                    if (++times === 2) resolve(true);
+                    else frame.contentDocument.querySelector("button").click();
+                }));
+                frame.srcdoc = `<main id="main"></main><script type="module">
+                    import { renderUnavailablePage } from "${new URL("../js/utils/unavailablePage.js", location.href)}";
+                    renderUnavailablePage({ title: "x", description: "x" });
+                    parent.postMessage("drawn", "*");
+                <\/script>`;
+                document.getElementById("fixture").replaceChildren(frame);
+                test("Try Again loads the page again", await Promise.race([drawn, new Promise(resolve => setTimeout(resolve, 3000, false))]), `drawn ${times} time(s)`);
             }
         } catch (crashError) {
             test("no scenario threw before the file finished running", false, String(crashError?.stack || crashError));

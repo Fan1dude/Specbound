@@ -19,7 +19,8 @@ export async function getDraft(draftId) {
         .eq("id", draftId)
         .maybeSingle();
 
-    if (error) throw error;
+    // 22P02: this is not an id at all, for example from a link that was cut off.
+    if (error && error.code !== "22P02") throw error;
 
     return data;
 }

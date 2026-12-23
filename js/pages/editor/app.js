@@ -331,6 +331,10 @@ async function initEditor(id) {
     const resources = renderResourcesSection(draft, autosave);
     const setupInventory = renderSetupInventorySection(draft, autosave);
 
+    // Until here, edit.html keeps the whole form inert: the draft would have
+    // replaced whatever was typed while it was loading.
+    document.getElementById("main")?.removeAttribute("inert");
+
     // Launch Readiness Audit Finding 02 — published-build deletion only;
     // hidden/disabled by renderDangerZoneSection() itself for a draft
     // that's never been published (see that module's own comment).

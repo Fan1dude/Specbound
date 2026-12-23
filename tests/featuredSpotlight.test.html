@@ -56,6 +56,12 @@
             return URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
         }
 
+        // The markup above is a copy. featured.js hides the .featured section
+        // around the arrows, so the real page needs one too.
+        const home = new DOMParser().parseFromString(await (await fetch("../index.html")).text(), "text/html");
+        test("index.html has both arrows inside one .featured section",
+            home.querySelectorAll(".featured #prevFeatured, .featured #nextFeatured").length === 2);
+
         // --- Fixture builds, one per required scenario -----------------------
         const builds = [
             // 0: planning, partial progress, non-default/no-"v"-prefix version.
