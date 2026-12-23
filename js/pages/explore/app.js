@@ -60,9 +60,8 @@ if (categoryParam) {
 
 async function initExplore() {
     try {
-        allBuilds = await resolveBuildImageUrls(
-            await attachBuildProfiles(await getNewestBuilds(100) || [])
-        );
+        const newest = await getNewestBuilds(100) || [];
+        allBuilds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
         renderTechnologyFilters();
         render();
     } catch (error) {

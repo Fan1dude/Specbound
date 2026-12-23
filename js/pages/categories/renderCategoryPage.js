@@ -25,9 +25,8 @@ export async function renderCategoryPage(pathPrefix = "../../") {
     renderShell(main, category, pathPrefix);
 
     try {
-        const builds = await resolveBuildImageUrls(
-            await attachBuildProfiles(await getBuildsByCategory(category.id, 6))
-        );
+        const newest = await getBuildsByCategory(category.id, 6);
+        const builds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
 
         BlueprintFeed({
             container: "#categoryFeaturedGrid",

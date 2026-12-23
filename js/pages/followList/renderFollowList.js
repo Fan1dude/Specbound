@@ -79,18 +79,17 @@ export async function renderFollowList(type, profileUserId, currentUser) {
 
         if (!ids.length) return [];
 
-        const profiles = await getProfilesByIds(ids);
+        const [profiles, followedIds] = await Promise.all([
+            getProfilesByIds(ids),
+            currentUser
+                ? getFollowedIds(currentUser.id, ids).catch(error => {
+                    console.error("Follow status batch load error:", error);
+                    return [];
+                })
+                : []
+        ]);
         const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
-
-        let followedSet = new Set();
-
-        if (currentUser) {
-            try {
-                followedSet = new Set(await getFollowedIds(currentUser.id, ids));
-            } catch (error) {
-                console.error("Follow status batch load error:", error);
-            }
-        }
+        const followedSet = new Set(followedIds);
 
         const avatarUrlByProfileId = await resolveAvatarUrls(profiles);
 

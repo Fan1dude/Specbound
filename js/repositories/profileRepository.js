@@ -94,14 +94,17 @@ export async function getProfilesByIds(ids) {
 // lookup comes back empty (shouldn't normally happen) simply get
 // profiles: null — BlueprintCard already falls back to "Unknown Creator"
 // for that case.
-export async function attachBuildProfiles(builds) {
+//
+// `prepared` can be a promise of the same builds with something else done to
+// them, such as their pictures: then both requests run at the same time.
+export async function attachBuildProfiles(builds, prepared = builds) {
     if (!builds.length) return builds;
 
-    const uniqueUserIds = [...new Set(builds.map(build => build.user_id))];
-    const profiles = await getProfilesByIds(uniqueUserIds);
+    const uniqueUserIds = [...new Set(builds.map(build => build.user_id).filter(Boolean))];
+    const [profiles, preparedBuilds] = await Promise.all([getProfilesByIds(uniqueUserIds), prepared]);
     const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
 
-    return builds.map(build => ({
+    return preparedBuilds.map(build => ({
         ...build,
         profiles: profilesById.get(build.user_id) || null
     }));

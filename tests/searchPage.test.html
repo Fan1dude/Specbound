@@ -86,8 +86,8 @@
         `;
 
         const profileRepoSrc = `
-            export async function getProfilesByIds(ids) {
-                return ids.map(id => ({ id, username: "user-" + id }));
+            export async function attachBuildProfiles(builds, prepared = builds) {
+                return (await prepared).map(build => ({ ...build, profiles: { id: build.user_id, username: "user-" + build.user_id } }));
             }
 
             export async function searchProfiles(query) {
