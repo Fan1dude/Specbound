@@ -145,6 +145,7 @@
                 calls,
                 signInResult: { data: { user: { id: "u1", user_metadata: {} } }, error: null },
                 signUpResult: { data: { session: null, user: { id: "u1" } }, error: null },
+                isUsernameTaken: async () => false,
                 ...extraMocks
             };
 
@@ -158,7 +159,10 @@
             `;
             const toastSrc = `export function showToast(message, type) { globalThis.__mock.calls.push(["showToast", message, type]); }`;
             const layoutSrc = `export function loadNavbar() {} export function loadFooter() {}`;
-            const profileSrc = `export async function ensureProfile() { globalThis.__mock.calls.push(["ensureProfile"]); }`;
+            const profileSrc = `
+                export async function ensureProfile() { globalThis.__mock.calls.push(["ensureProfile"]); }
+                export function isUsernameTaken(username) { globalThis.__mock.calls.push(["isUsernameTaken", username]); return globalThis.__mock.isUsernameTaken(); }
+            `;
             const inviteSrc = `export async function redeemBetaInvite(code) { globalThis.__mock.calls.push(["redeemBetaInvite", code]); }`;
 
             const rewrites = {
@@ -429,6 +433,44 @@
             test("signup: a failed signUp() call never navigates anywhere", s.navigation.length === 0, JSON.stringify(s.navigation));
 
             localStorage.removeItem(CONTINUATION_KEY);
+        }
+
+        // Cases 10-12: what somebody is told when signing up doesn't work
+        async function signUpWith(extraMocks, lastCall) {
+            const s = await runScenario(signupSrc, {
+                pagePath: "/pages/signup.html",
+                formId: "signupForm",
+                switchLinkHref: "login.html",
+                extraFixtureHtml: `
+                    <input id="username" value="Builder_1">
+                    <div id="inviteCodeGroup" hidden><input id="inviteCode" value="INVITE1"></div>
+                `,
+                extraMocks
+            });
+            s.container.querySelector("#email").value = "new@example.com";
+            s.container.querySelector("#password").value = "correct horse battery staple";
+            s.form.dispatchEvent(new Event("submit", { cancelable: true }));
+            await waitFor(() => s.calls.some(c => c[0] === lastCall));
+            await new Promise(r => setTimeout(r, 50));
+            s.toast = s.calls.find(c => c[0] === "showToast")?.[1];
+            s.button = s.container.querySelector("#signupSubmit");
+            return s;
+        }
+        {
+            const s = await signUpWith({ isUsernameTaken: async () => true }, "showToast");
+            test("signup: a taken username is said plainly", s.toast === "That username is already taken. Please choose another one.", s.toast);
+            test("signup: it is the typed name that was looked up", s.calls[0][0] === "isUsernameTaken" && s.calls[0][1] === "Builder_1", JSON.stringify(s.calls));
+            test("signup: and no account is made", !s.calls.some(c => c[0] === "signUp"), JSON.stringify(s.calls));
+            test("signup: the form can be sent again with another name", !s.button.disabled && s.button.textContent === "Create Account", s.button.outerHTML);
+        }
+        {
+            const s = await signUpWith({ isUsernameTaken: async () => { throw new Error("offline"); } }, "signUp");
+            test("signup: goes on when the name can't be looked up", s.toast?.startsWith("Account created."), s.toast);
+        }
+        {
+            const s = await signUpWith({ signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
+            test("signup: a server error is a sentence, not \"{}\"", s.toast === "Your account couldn't be created. Please try again later.", s.toast);
+            test("signup: and the form can be sent again", !s.button.disabled && s.button.textContent === "Create Account", s.button.outerHTML);
         }
 
         } catch (crashError) {
