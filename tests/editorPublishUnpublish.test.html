@@ -73,8 +73,8 @@
             export async function updateDraft(id, fields) { return { id, ...fields }; }
         `;
         const publishRepoSrc = `
-            export async function publishDraft(draftId) {
-                globalThis.__mock.calls.push(["publishDraft", draftId]);
+            export async function publishDraft(draftId, { log } = {}) {
+                globalThis.__mock.calls.push(["publishDraft", draftId, log]);
                 if (globalThis.__mock.publishShouldFail) throw new Error("publish failed");
                 return { id: "build-1", slug: "my-project", visibility: "public" };
             }
@@ -156,6 +156,7 @@
             '"../../components/GuidelinesGate.js"': blobUrl(`
                 export async function requireGuidelinesAcceptance() { return true; }
             `),
+            '"../../components/BuildLogDialog.js"': new URL("../js/components/BuildLogDialog.js", location.href).href,
             // Launch Readiness Audit Finding 02 addition to app.js — mocked
             // the same way as the other sections above: this test doesn't
             // exercise build deletion at all, it just needs app.js's module
@@ -209,6 +210,7 @@
         await waitFor(() => calls.some(c => c[0] === "publishDraft"));
         await waitFor(() => badge.textContent === "Published");
 
+        test("first publish asks for no Build Log", !document.querySelector("dialog"));
         test("first publish calls publishDraft with the draft id", calls.find(c => c[0] === "publishDraft")?.[1] === "draft-1");
         test("after first publish: badge reads \"Published\"", badge.textContent === "Published");
         test("after first publish: unpublish button becomes visible (build is public)", unpublishBtn.hidden === false);
@@ -231,12 +233,48 @@
         test("after unpublish: view-live link switches to the preview label", liveLink.textContent === "Preview (unpublished) →", liveLink.textContent);
 
         // --- Case 4: click Publish again — restores public automatically ----
+        localStorage.removeItem("specbound:draft:log:draft-1");
         calls.length = 0;
-        publishBtn.click();
-        await waitFor(() => calls.some(c => c[0] === "publishDraft"));
-        await waitFor(() => badge.textContent === "Published");
 
-        test("\"Publish Again\" restores the Published badge with a single click (no separate republish-visibility step)", badge.textContent === "Published");
+        const openLog = async () => {
+            publishBtn.click();
+            publishBtn.click(); // twice in a row opens one dialog
+            await waitFor(() => document.querySelector("dialog[open]"));
+            return document.querySelector("dialog");
+        };
+        const closed = () => waitFor(() => !document.querySelector("dialog"));
+
+        let logDialog = await openLog();
+        test("publishing again asks for a Build Log, once", document.querySelectorAll("dialog").length === 1);
+        test("nothing is published before that is answered", calls.length === 0, JSON.stringify(calls));
+
+        logDialog.querySelector("#buildLogTitle").value = "Quieter fan";
+        logDialog.querySelector("#buildLogTitle").dispatchEvent(new Event("input", { bubbles: true }));
+        logDialog.querySelector('[data-action="cancel"]').click();
+        await closed();
+        test("cancelling publishes nothing", calls.length === 0 && badge.textContent === "Unpublished", JSON.stringify(calls));
+
+        logDialog = await openLog();
+        test("what was typed is back the next time", logDialog.querySelector("#buildLogTitle").value === "Quieter fan");
+
+        publishShouldFail = true;
+        logDialog.querySelector('[type="submit"]').click();
+        await waitFor(() => logDialog.querySelector('[role="alert"]').textContent);
+        test("a failed publish keeps the dialog and the text",
+            logDialog.open && logDialog.querySelector("#buildLogTitle").value === "Quieter fan");
+        test("and says what happened, and that the text is safe",
+            logDialog.querySelector('[role="alert"]').textContent === "publish failed Your text is still here. Try again.",
+            logDialog.querySelector('[role="alert"]').textContent);
+
+        publishShouldFail = false;
+        calls.length = 0;
+        logDialog.querySelector('[type="submit"]').click();
+        await waitFor(() => badge.textContent === "Published");
+        await closed();
+
+        test("the Build Log is published with the version", calls.find(c => c[0] === "publishDraft")?.[2]?.title === "Quieter fan", JSON.stringify(calls));
+        test("after that, nothing of it stays on this device", !localStorage.getItem("specbound:draft:log:draft-1"));
+        test("\"Publish Again\" restores the Published badge (no separate republish-visibility step)", badge.textContent === "Published");
         test("after publishing again: unpublish button reappears", unpublishBtn.hidden === false);
         test("after publishing again: publish button reads \"Update Live Version\" again", publishBtn.textContent === "Update Live Version", publishBtn.textContent);
         test("no setBuildVisibility call was needed to bring it back — publish alone did it", !calls.some(c => c[0] === "setBuildVisibility"), JSON.stringify(calls));

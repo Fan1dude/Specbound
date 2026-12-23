@@ -3,7 +3,7 @@ import { getBuildRevisions, getRevisionById } from "../../repositories/revisionR
 import { getPublicProfile } from "../../repositories/profileRepository.js";
 import { getRevisionMedia } from "../../repositories/mediaRepository.js";
 import { getDraftByPublishedBuildId } from "../../repositories/draftRepository.js";
-import { restoreRevisionToDraft } from "../../repositories/publishRepository.js";
+import { editBuildLog, restoreRevisionToDraft } from "../../repositories/publishRepository.js";
 import { getCurrentUser } from "../../core/auth.js";
 import { showToast } from "../../core/toast.js";
 import { renderErrorState, renderLoadingState } from "../../utils/listState.js";
@@ -16,6 +16,7 @@ import { renderSpecifications } from "./renderSpecifications.js";
 import { renderResources } from "./renderResources.js";
 import { renderSetupInventory } from "./renderSetupInventory.js";
 import { renderTimeline } from "./renderTimeline.js";
+import { showBuildLogDialog } from "../../components/BuildLogDialog.js";
 import { renderComments } from "./renderComments.js";
 import { renderLike } from "./renderLike.js";
 import { renderSave } from "./renderSave.js";
@@ -154,11 +155,11 @@ export async function loadBuild() {
     if (revisionsFailed) {
         renderErrorState(document.getElementById("revisionTimeline"), {
             message: "Could not load this project's revision history. Try again.",
-            onRetry: () => retryTimeline(build)
+            onRetry: () => retryTimeline(build, currentUser)
         });
     } else {
         try {
-            await renderTimeline(revisions, build.slug);
+            await showTimeline(revisions, build, currentUser);
         } catch (error) {
             console.error("Timeline render error:", error);
         }
@@ -238,19 +239,43 @@ function renderReportAction(build, currentUser) {
     wireReportButtons(container);
 }
 
-async function retryTimeline(build) {
+async function showTimeline(revisions, build, currentUser) {
+    const isOwner = Boolean(currentUser && currentUser.id === build.user_id);
+
+    await renderTimeline(revisions, build.slug, { onEdit: isOwner ? editLog : null });
+
+    async function editLog(revision) {
+        const saved = await showBuildLogDialog({
+            heading: "Edit Build Log",
+            message: `This changes what you wrote about ${revision.version || "this version"}. The version itself stays as you published it.`,
+            submitLabel: "Save",
+            log: revision,
+            titleRequired: true,
+            save: log => editBuildLog(revision.id, log)
+        });
+
+        if (!saved) return;
+
+        Object.assign(revision, saved);
+        await showTimeline(revisions, build, currentUser);
+        document.querySelector(`[data-edit-log="${CSS.escape(revision.id)}"]`)?.focus();
+        showToast("Build Log saved.", "success");
+    }
+}
+
+async function retryTimeline(build, currentUser) {
     const container = document.getElementById("revisionTimeline");
 
     renderLoadingState(container, "Loading revision history...", listSkeleton(3));
 
     try {
         const revisions = await getBuildRevisions(build.id);
-        await renderTimeline(revisions, build.slug);
+        await showTimeline(revisions, build, currentUser);
     } catch (error) {
         console.error("Revision history load error:", error);
         renderErrorState(container, {
             message: "Could not load this project's revision history. Try again.",
-            onRetry: () => retryTimeline(build)
+            onRetry: () => retryTimeline(build, currentUser)
         });
     }
 }

@@ -2428,3 +2428,21 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Testing**: `migration_0060_abuse_limits.test.sql`, and
   `integration/abuse_limits.integration.mjs` (real uploads and requests, also
   several at once).
+
+## 0061_build_logs
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0060`.
+- **File**: `migrations/0061_build_logs.sql`
+- **Rollback**: `rollbacks/0061_build_logs_rollback.sql`. It deletes three of the
+  five answers; read them out first.
+- A Build Log has room for all of its questions: what changed (`title`), why
+  (`reason`), what happened (`description`), what was learned (`learned`) and
+  what is next (`next_step`).
+- `publish_draft_with_log()` publishes and writes the log, or does neither.
+  `edit_build_log()` changes the text of a published log, for the builder only.
+  What a version contains still never changes.
+- **Order**: apply it before the website that asks for logs goes live. The
+  website of today works with it as before.
+- **After applying**: update a test project with a log, then correct the log.
+- **Testing**: `migration_0061_build_logs.test.sql`, `access_matrix.test.sql`,
+  `tests/buildLogs.test.html`.

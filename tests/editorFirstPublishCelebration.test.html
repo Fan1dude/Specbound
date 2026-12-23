@@ -166,6 +166,10 @@
             '"../../components/GuidelinesGate.js"': blobUrl(`
                 export async function requireGuidelinesAcceptance() { return true; }
             `),
+            // Written and submitted at once: this file is not about the text.
+            '"../../components/BuildLogDialog.js"': blobUrl(`
+                export async function showBuildLogDialog({ save }) { return save({ title: "Quieter fan" }); }
+            `),
             // Launch Readiness Audit Finding 02 addition to app.js — mocked
             // the same way as the other sections above; this file's cases
             // are about first-publish celebration, not build deletion.

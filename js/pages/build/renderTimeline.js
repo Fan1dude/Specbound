@@ -5,10 +5,20 @@ import { icon } from "../../utils/icons.js";
 
 const INITIAL_REVISION_COUNT = 3;
 
-export async function renderTimeline(revisions, slug) {
+// Shown under what happened. The columns are those of 0061_build_logs.sql.
+const LOG_ANSWERS = [
+    ["reason", "Why"],
+    ["learned", "What I learned"],
+    ["next_step", "What is next"]
+];
+
+// onEdit(revision): only for the builder, who can correct the text of a log.
+export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
     const container = document.getElementById("revisionTimeline");
 
     if (!container) return;
+
+    const wasExpanded = document.getElementById("toggleRevisionsBtn")?.getAttribute("aria-expanded") === "true";
 
     if (!revisions?.length) {
         container.innerHTML = `
@@ -40,7 +50,7 @@ export async function renderTimeline(revisions, slug) {
             id="revisionList"
             class="journal-list ${hasMore ? "journal-list-collapsed" : ""}"
         >
-            ${newestFirst.map((revision, index) => renderJournalEntry(revision, imageUrls[index], slug)).join("")}
+            ${newestFirst.map((revision, index) => renderJournalEntry(revision, imageUrls[index], slug, Boolean(onEdit))).join("")}
         </div>
 
         ${
@@ -67,14 +77,22 @@ export async function renderTimeline(revisions, slug) {
 
     if (hasMore) {
         setupRevisionToggle(newestFirst.length);
+        if (wasExpanded) document.getElementById("toggleRevisionsBtn").click();
     }
+
+    container.querySelectorAll("[data-edit-log]").forEach(button => {
+        button.addEventListener("click", () => {
+            onEdit(newestFirst.find(revision => String(revision.id) === button.dataset.editLog));
+        });
+    });
 }
 
-function renderJournalEntry(revision, image, slug) {
+function renderJournalEntry(revision, image, slug, canEdit) {
     const attachments = revision.attachments || {};
     const timeSpent = attachments.time_spent;
     const updateType = formatUpdateType(revision.update_type);
     const username = revision.profiles?.username;
+    const answers = LOG_ANSWERS.filter(([name]) => revision[name]);
     const revisionUrl = `build.html?slug=${encodeURIComponent(slug || "")}&revision=${encodeURIComponent(revision.id)}`;
 
     return `
@@ -108,6 +126,21 @@ function renderJournalEntry(revision, image, slug) {
                             <p class="journal-description">
                                 ${escapeHtml(revision.description)}
                             </p>
+                        `
+                        : ""
+                }
+
+                ${
+                    answers.length
+                        ? `
+                            <dl class="journal-answers">
+                                ${answers.map(([name, label]) => `
+                                    <div>
+                                        <dt>${label}</dt>
+                                        <dd>${escapeHtml(revision[name])}</dd>
+                                    </div>
+                                `).join("")}
+                            </dl>
                         `
                         : ""
                 }
@@ -155,6 +188,21 @@ function renderJournalEntry(revision, image, slug) {
                             <span class="journal-chip">
                                 By ${escapeHtml(username)}
                             </span>
+                        `
+                        : ""
+                }
+
+                ${
+                    canEdit
+                        ? `
+                            <button
+                                type="button"
+                                class="journal-edit"
+                                data-edit-log="${escapeAttribute(revision.id)}"
+                                aria-label="Edit Build Log ${escapeAttribute(revision.version || "")}"
+                            >
+                                Edit log
+                            </button>
                         `
                         : ""
                 }
