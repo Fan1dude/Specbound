@@ -62,7 +62,7 @@ begin
     returning r.* into v_revision;
 
     if not found then
-        raise exception 'Build Log not found.' using errcode = 'no_data_found';
+        raise exception 'Build Log not found.';
     end if;
 
     return v_revision;
