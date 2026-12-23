@@ -64,3 +64,4 @@ See `js/core/featureFlags.js` for the flag itself.
 
 - `SCOPE.md` — what this roadmap is building toward
 - `PARKING_LOT.md` — ideas that are not on this roadmap
+- `EXECUTION_PLAN.md` — what is being built now, in which order, and when it counts as done
