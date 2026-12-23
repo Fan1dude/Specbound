@@ -2337,4 +2337,6 @@ not reapply it. Roll back `0056` and `0055` in either order.
     where r.build_id = b.id and m.storage_path = o.name);
   ```
 - **After applying**: open those builds while signed out. The covers show.
-- **Testing**: `migration_0058_build_cover_access.test.sql`.
+- **Testing**: `migration_0058_build_cover_access.test.sql`. It passes on Postgres
+  17.6, which production has, and on 17.12, which uses indexes less freely when
+  a table has access rules.

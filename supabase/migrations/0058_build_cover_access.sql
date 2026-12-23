@@ -27,21 +27,23 @@ set local lock_timeout = '5s';
 create index builds_image_url_idx on public.builds using hash (image_url);
 
 -- A cover is a bare path or, in old builds, the public address the site stored
--- back then, with %20 for a space (production has no other escape). Both are
--- compared as they are: builds has access rules of its own, and Postgres then
--- uses an index only for a plain comparison. Taking the address apart would
--- read every build for every image.
+-- back then, with %20 for a space (production has no other escape). The two are
+-- a list to join because builds has access rules of its own: there, Postgres
+-- uses the index only to compare image_url itself with a column. Taking
+-- image_url apart, or (from 17.12 on) comparing it with something computed,
+-- would read every build for every image.
 create policy "Build covers are readable with the build" on storage.objects
     for select using (
         bucket_id = 'project-images'
         and exists (
-            select 1 from public.builds b
-            where b.image_url in (
-                    storage.objects.name,
-                    'https://xpxjqyraizntbtijzoyp.supabase.co/storage/v1/object/public/project-images/'
-                        || replace(storage.objects.name, ' ', '%20')
-                )
-              and b.user_id::text = storage.objects.owner_id
+            select 1
+            from (values
+                    (storage.objects.name),
+                    ('https://xpxjqyraizntbtijzoyp.supabase.co/storage/v1/object/public/project-images/'
+                        || replace(storage.objects.name, ' ', '%20'))
+                ) as cover(address)
+            join public.builds b on b.image_url = cover.address
+            where b.user_id::text = storage.objects.owner_id
               and (b.visibility = 'public' or b.user_id = (select auth.uid()))
         )
     );
