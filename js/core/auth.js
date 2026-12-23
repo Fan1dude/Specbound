@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { renderUnavailablePage } from "../utils/unavailablePage.js";
 
 // Memoized for the lifetime of the current page only — every page calls
 // this at least twice (once from loadNavbar(), once from its own load
@@ -11,6 +12,9 @@ import { supabase } from "./supabase.js";
 // it's cleared explicitly on sign-out so a stale "signed in" result can
 // never survive past that action within the same page.
 let cachedUserPromise = null;
+
+// Somebody was signed in here, and nobody could say whether they still are.
+let isSignInUnknown = false;
 
 export function getCurrentUser() {
     if (!cachedUserPromise) {
@@ -26,7 +30,8 @@ async function askForUser() {
     // No answer is not the same as "signed out": without this, a slow connection
     // sends people to the login page. The database checks every request itself.
     if (error?.name === "AuthRetryableFetchError") {
-        const { data: stored } = await supabase.auth.getSession();
+        const { data: stored, error: notRenewed } = await supabase.auth.getSession();
+        isSignInUnknown = Boolean(notRenewed);
         return stored.session?.user ?? null;
     }
 
@@ -39,6 +44,14 @@ export function clearCurrentUserCache() {
 
 export async function requireAuth(redirectPath = "login.html") {
     const user = await getCurrentUser();
+
+    if (!user && isSignInUnknown) {
+        renderUnavailablePage({
+            title: "Page unavailable",
+            description: "We could not check that you are signed in. Check your connection and try again."
+        });
+        return null;
+    }
 
     if (!user) {
         window.location.href = redirectPath;
