@@ -148,9 +148,10 @@ to be sent still goes out.
 **If the credential leaks**, delete the app under **App registrations** in Entra.
 That removes its secrets and its access too; deleting only the secret, or only
 the entry under Enterprise apps, is not enough. Then delete it permanently under
-**Deleted applications**: until then it can be restored for 30 days, secrets
-included. Access that Microsoft has already issued can keep working for up to 90
-minutes.
+**Deleted applications**; its owner, who is whoever registered it, and an
+Application Administrator can do that. Until then it can be restored for 30 days,
+secrets included. Access that Microsoft has already issued can keep working for up
+to 90 minutes.
 
 **To renew the client secret** before it expires: add a second one, replace the
 setting, send the test message, then delete the old one.
