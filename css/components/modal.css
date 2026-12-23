@@ -168,6 +168,11 @@
         background var(--duration-fast) var(--ease-standard);
 }
 
+/* display: flex above beats the browser's [hidden] { display: none }. */
+.guidelines-accept-row[hidden] {
+    display: none;
+}
+
 .guidelines-accept-row:hover {
     border-color: var(--color-border-strong);
     background: var(--color-surface-3);

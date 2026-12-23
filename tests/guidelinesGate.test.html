@@ -49,6 +49,8 @@
             globalThis[mockKey] = { calls, alreadyAccepted, checkThrows, acceptThrows, acceptDelayMs };
 
             const repoSrc = `
+                export async function getMissingAgreements() { throw new Error("not used"); }
+                export async function agree() { throw new Error("not used"); }
                 export async function hasAcceptedGuidelines() {
                     const m = globalThis["${mockKey}"];
                     if (m.checkThrows) throw new Error("check failed");
@@ -65,6 +67,8 @@
             const realSrc = await (await fetch("../js/components/GuidelinesGate.js")).text();
             const rewritten = realSrc
                 .replace('"../repositories/communityRepository.js"', `"${blobUrl(repoSrc)}"`)
+                // The Terms have their own test, signUpAgreements.test.html.
+                .replace('"../config/agreements.js"', `"${blobUrl("export const getPublishedPolicies = () => null;")}"`)
                 .replace('"../core/toast.js"', `"${new URL("../js/core/toast.js", location.href).href}"`);
 
             const mod = await import(blobUrl(rewritten));

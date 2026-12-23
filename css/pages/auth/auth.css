@@ -38,6 +38,21 @@
     margin-top: var(--space-1);
 }
 
+.auth-agreements {
+    padding: 0;
+    border: none;
+}
+
+.auth-agreements legend {
+    padding: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+}
+
+.auth-agreements .guidelines-accept-row {
+    margin: var(--space-1) 0;
+}
+
 .auth-forgot {
     margin-top: calc(var(--space-3) * -1);
     text-align: right;

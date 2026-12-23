@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>What people agree to when they sign up</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <h1>What people agree to when they sign up</h1>
+    <main id="page"></main>
+    <p id="summary"></p>
+    <pre id="results"></pre>
+
+    <script type="module">
+        import { SIGN_UP_STATEMENTS, getPublishedPolicies } from "../js/config/agreements.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail });
+        const $ = selector => document.querySelector(selector);
+        const read = async file => (await fetch(file)).text();
+        const blobUrl = source => URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        const until = async done => { for (let i = 0; i < 200 && !done(); i++) await new Promise(resolve => setTimeout(resolve, 10)); };
+        const PUBLISHED = { terms: "2026-03-01", privacy: "2026-03-02" };
+
+        const config = policies => blobUrl(`
+            export const SIGN_UP_STATEMENTS = ${JSON.stringify(SIGN_UP_STATEMENTS)};
+            export const getPublishedPolicies = () => (${JSON.stringify(policies)});
+        `);
+
+        test("a policy without the other one is not published", getPublishedPolicies("2026-01-01", null) === null && getPublishedPolicies(null, "2026-01-01") === null);
+        const placeholders = (await Promise.all(["terms", "privacy"].map(name => read(`../pages/legal/${name}.html`)))).filter(page => /coming soon/i.test(page));
+        test("nobody is asked to agree to a page that says \"coming soon\"", placeholders.length === 0 || getPublishedPolicies() === null);
+
+        // --- The form ---------------------------------------------------------
+        const html = new DOMParser().parseFromString(await read("../pages/signup.html"), "text/html");
+        const script = await read("../js/pages/signup/app.js");
+
+        async function openForm(policies) {
+            $("#page").replaceChildren(document.importNode(html.querySelector(".auth-card"), true));
+            globalThis.sent = [];
+            const mocks = {
+                "../../core/layout.js": blobUrl("export function loadNavbar() {} export function loadFooter() {}"),
+                "../../core/supabase.js": blobUrl("export const supabase = { auth: { signUp: async values => { globalThis.sent.push(values); return { data: {}, error: { status: 400, message: 'stop here' } }; } } };"),
+                "../../core/toast.js": blobUrl("export function showToast() {}"),
+                "../../repositories/profileRepository.js": blobUrl("export async function ensureProfile() {} export async function isUsernameTaken() {}"),
+                "../../repositories/communityRepository.js": blobUrl("export async function redeemBetaInvite() {}"),
+                "../../utils/safeRedirect.js": new URL("../js/utils/safeRedirect.js", location.href).href,
+                "../../config/agreements.js": config(policies)
+            };
+            await import(blobUrl(Object.entries(mocks).reduce((source, [name, url]) => source.replaceAll(`"${name}"`, `"${url}"`), script)));
+            Object.entries({ username: "builder", email: "a@example.test", password: "Synthetic-1", inviteCode: "x" })
+                .forEach(([id, value]) => { $(`#${id}`).value = value; });
+            return { boxes: [...document.querySelectorAll("#page input[type=checkbox]")], submit: () => $("#signupSubmit").click() };
+        }
+
+        let form = await openForm(null);
+        const [age, country, terms] = form.boxes;
+        test("nothing is ticked beforehand", form.boxes.length === 3 && form.boxes.every(box => !box.checked));
+        test("every box has its text as a label", form.boxes.every(box => box.labels.length === 1 && box.labels[0].textContent.trim()));
+        test("without the Terms, nobody is asked about them", !terms.offsetParent && !terms.required);
+        test("the form says what everybody can see", $("#page fieldset").textContent.includes("Anyone can see your profile"));
+        test("the rows are large enough to touch", age.closest("label").getBoundingClientRect().height >= 24);
+
+        form.submit();
+        age.click();
+        form.submit();
+        test("one answer is not enough", sent.length === 0);
+        country.closest("label").querySelector("span").click();
+        form.submit();
+        await until(() => sent.length);
+        test("with both, the versions are sent with the account", JSON.stringify(sent[0]?.options.data.agreed) === JSON.stringify(SIGN_UP_STATEMENTS), JSON.stringify(sent));
+
+        form = await openForm(PUBLISHED);
+        test("once they are published, the Terms are asked for", form.boxes[2].offsetParent && form.boxes[2].required);
+        test("both texts can be opened without losing the form", [...document.querySelectorAll("#agreePoliciesRow a")].map(a => `${a.getAttribute("href")} ${a.target}`).join() === "legal/terms.html _blank,legal/privacy.html _blank");
+        form.boxes[0].click();
+        form.boxes[1].click();
+        form.submit();
+        test("and nobody gets past them", sent.length === 0);
+        form.boxes[2].click();
+        form.submit();
+        await until(() => sent.length);
+        test("their versions are sent too", JSON.stringify(sent[0]?.options.data.agreed) === JSON.stringify({ ...SIGN_UP_STATEMENTS, ...PUBLISHED }), JSON.stringify(sent));
+        $("#page").replaceChildren();
+
+        // --- Everybody else, before they publish or comment -------------------
+        const gate = await read("../js/components/GuidelinesGate.js");
+        async function openGate(policies, missing) {
+            globalThis.calls = [];
+            globalThis.missing = missing;
+            const { requireGuidelinesAcceptance } = await import(blobUrl(gate
+                .replace('"../core/toast.js"', `"${blobUrl("export function showToast(message) { globalThis.calls.push(message); }")}"`)
+                .replace('"../config/agreements.js"', `"${config(policies)}"`)
+                .replace('"../repositories/communityRepository.js"', `"${blobUrl(`
+                    export async function hasAcceptedGuidelines() { globalThis.calls.push("guidelines"); return true; }
+                    export async function acceptGuidelines() {}
+                    export async function getMissingAgreements() { if (!globalThis.missing) throw new Error("no answer"); return globalThis.missing; }
+                    export async function agree(documents) { if (globalThis.refusal) throw globalThis.refusal; globalThis.calls.push(documents); }
+                `)}"`)));
+            return requireGuidelinesAcceptance("user-1", "../");
+        }
+
+        test("without published Terms, only the guidelines count", await openGate(null, null) && calls.join() === "guidelines");
+        test("whoever agreed to them is not asked again", await openGate(PUBLISHED, {}) && !$("dialog"));
+        test("a check that fails stops nobody", await openGate(PUBLISHED, null) && !$("dialog"));
+
+        let answer = openGate(PUBLISHED, { terms: "2026-03-01" });
+        await until(() => $("dialog"));
+        test("whoever did not is asked", $("dialog h2").textContent === "Terms of Service and Privacy Policy");
+        test("with both texts at hand", [...document.querySelectorAll("dialog a")].map(a => a.getAttribute("href")).join() === "../pages/legal/terms.html,../pages/legal/privacy.html");
+        globalThis.refusal = new Error("This text has changed.");
+        $("dialog input").click();
+        $('dialog [data-action="accept"]').click();
+        await until(() => calls.length);
+        test("a refusal is shown, and the dialog stays", calls[0] === "This text has changed." && $("dialog"));
+        globalThis.refusal = null;
+        calls.length = 0;
+        $('dialog [data-action="accept"]').click();
+        test("agreeing records what was missing, and goes on", await answer === true && JSON.stringify(calls) === '[{"terms":"2026-03-01"},"guidelines"]', JSON.stringify(calls));
+        await until(() => !$("dialog"));
+
+        answer = openGate(PUBLISHED, PUBLISHED);
+        await until(() => $("dialog"));
+        $('dialog [data-action="cancel"]').click();
+        test("cancelling stops there", await answer === false && calls.length === 0);
+
+        const passCount = results.filter(result => result.pass).length;
+        $("#results").textContent = results.map(({ name, pass, detail }) => `${pass ? "PASS" : "FAIL"} ${name}${pass ? "" : ` (${detail})`}`).join("\n");
+        $("#summary").textContent = `${passCount}/${results.length} passed`;
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>

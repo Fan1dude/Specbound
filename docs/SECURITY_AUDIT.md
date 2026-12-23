@@ -93,7 +93,7 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Linked accounts (Discord) | The owner; everybody if shown | The owner: show, hide, remove |
 | Drafts, their pictures, own setup categories | The owner | The owner |
 | Builds, versions, their pictures, comments | Everybody if public, otherwise the owner | Nobody |
-| Likes, saved builds, notifications | The owner | Nobody |
+| Likes, saved builds, notifications, what they agreed to | The owner | Nobody |
 | Reports and feedback | Who sent it, moderators, staff | Nobody |
 | Roles | The person, moderators, staff | Nobody |
 | Moderation record | Moderators, staff | Nobody |
@@ -102,16 +102,16 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Profile pictures | Everybody | The owner adds and replaces |
 | Pictures of drafts | The owner | The owner |
 | Pictures of versions | Everybody if the build is public, otherwise the owner | The owner adds and replaces |
-| Deletion jobs, legal holds, invitations, view counts, write counts | Nobody | Nobody |
+| Deletion jobs, legal holds, invitations, view counts, write counts, which agreements are required | Nobody | Nobody |
 
 "Nobody" means that it happens only through a database function that checks who is asking. The same test calls each of them as all six people, and with the owner's things:
 
 | What a function does | Who can |
 |---|---|
-| Publish, restore an older version, show or hide, delete a build | The owner |
+| Publish, write and correct a Build Log, restore an older version, show or hide, delete a build | The owner |
 | Comment | Everybody signed in, on public builds; the owner on private ones too |
 | Delete a comment | Who wrote it, and the owner of the build |
-| Like, save, follow, report, send feedback, use an invitation | Everybody signed in, for themselves |
+| Like, save, follow, report, send feedback, use an invitation, agree to the terms | Everybody signed in, for themselves |
 | Mark notifications as read, connect Discord, delete an account | The person, for themselves. Deleting needs the password again |
 | Close reports and feedback, give and take community roles | Moderators, staff |
 | Give and take the roles of moderator and staff, legal holds | Staff. Nobody can give themselves a role |
