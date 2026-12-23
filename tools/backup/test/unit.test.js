@@ -331,19 +331,22 @@ test("a window opens at once if the run before was cut off, and later ones show 
     // Stands in for the program that opens the window, and writes down what that would say.
     copyFileSync(process.execPath, join(stand, "cmd.exe"));
     writeFileSync(join(stand, "note.cjs"), "if (/cmd\\.exe$/i.test(process.execPath)) { require('node:fs').appendFileSync(process.env.SHOWN, JSON.stringify(process.env.TEXT) + '\\n'); process.exit(); }");
-    const windows = () => {
-        writeFileSync(join(home, "lock-999999-left"), "");
+    const windows = (home, left = "lock-999999-left") => {
+        writeFileSync(join(home, left), "");
         const shown = join(stand, "shown"), env = { ...process.env, SHOWN: shown, PATH: `${stand};${process.env.PATH}`, NODE_OPTIONS: `--require "${join(stand, "note.cjs").replaceAll("\\", "/")}"` };
         writeFileSync(shown, "");
         const { status } = spawnSync(process.execPath, [join(HERE, "backup.js"), "prune", "--yes", "--window", "--home", home], { env });
         return { status, texts: readFileSync(shown, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).split("\n\n").slice(1, -1)) };
     };
-    const refused = windows(), CUT = "PROBLEM: the run before this one was cut off, so a backup may be missing";
+    const refused = windows(home), CUT = "PROBLEM: the run before this one was cut off, so a backup may be missing";
     assert.deepEqual([refused.status, refused.texts.length, refused.texts[0]], [SAID, 2, [CUT]], "before this run does anything, because it could be cut off too");
     assert.match(refused.texts[1].slice(0, 3).join(), /cut off.*,PROBLEM: .*nothing deleted, because .*,[^,]* more will be due next time$/, "a list of what was deleted hides nothing");
     assert.equal(refused.texts[1].length, 8);
     add(main, now);
-    assert.deepEqual(windows(), { status: 0, texts: [[CUT]] }, "and none later, if this run is fine");
+    assert.deepEqual(windows(home), { status: 0, texts: [[CUT]] }, "and none later, if this run is fine");
+    const other = folder("window-other");
+    assert.match(windows(other, "lock-screen.txt").texts.join(), /^Nothing is set up/);
+    assert.deepEqual(readdirSync(other), ["lock-screen.txt"], "a wrong --home changes nothing there");
 });
 
 test("a list that arrives cut short is noticed", () => {

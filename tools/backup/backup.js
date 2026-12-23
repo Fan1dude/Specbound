@@ -98,7 +98,7 @@ const commands = {
 // before Windows would, which ends a scheduled task after three hours. If the run before was cut off, a window says so at
 // once: this run could be cut off as well, and so could every one after it.
 function runWatched() {
-    if (existsSync(home) && noticeCutOff(home, say)) openWindow();
+    if (existsSync(join(home, "config.json")) && noticeCutOff(home, say)) openWindow();
     const { lines, fine, cut } = supervise([fileURLToPath(import.meta.url), ...process.argv.slice(2).filter(word => word !== "--window")], 9_000_000);
     for (const line of lines) { console.log(line); said.push(line); }
     if (cut) say(`PROBLEM: the run was cut off (${cut}), so there may be no new backup`);

@@ -105,7 +105,8 @@ much one person can add in a day, and with it how fast the backups can grow.
 
 - **Every month:** `node backup.js status`. It checks every backup in both places
   and says what needs a person. **If the scheduled task itself stops, nobody is
-  told**, so this is the only way to notice.
+  told**, so this is the only way to notice. The same goes for a run that ends in
+  its first second.
 - **Before any risky change:** `node backup.js run`.
 - **Every three months:** `node backup.js drill`. It opens the newest second copy
   with the recovery code and rebuilds its database, which also shows that the code
@@ -141,9 +142,10 @@ and copied, and the run names the table: `rows public.builds (unreadable, XX001)
 with Postgres' code for the reason. Such a backup does not count as good, so older
 ones are kept. Find and repair the row soon: until then, no new backup has that table.
 
-There are three exceptions, because the tool itself needs to read them:
-`storage.objects`, `storage.buckets` and `supabase_migrations.schema_migrations`. If one
-of those is damaged, the run fails, nothing is saved, and the message shows only the code.
+There are five exceptions, because the tool itself needs to read them:
+`storage.objects`, `storage.buckets`, `supabase_migrations.schema_migrations`, `cron.job`
+and `vault.secrets`. If one of those is damaged, the run fails, nothing is saved, and the
+message shows only the code.
 
 ### If a file cannot be read
 
