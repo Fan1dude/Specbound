@@ -60,10 +60,13 @@ insert into tables values
     ('builds: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('builds: public',                   'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('build_revisions: private',         null,                                   '',     '',     'r',    '',     '',     ''),
+    ('build_revisions: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('build_revisions: public',          'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('revision_media: private',          null,                                   '',     '',     'r',    '',     '',     ''),
+    ('revision_media: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('revision_media: public',           'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('comments: private build',          null,                                   '',     '',     'r',    '',     '',     ''),
+    ('comments: private build, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('comments: public build',           'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('comments: deleted',                'select pg_temp.publish(); update public.comments set deleted_at = now()', '', '', '', '', '', ''),
     ('comments: somebody else''s, deleted', 'select pg_temp.publish(); update public.comments set user_id = #09, deleted_at = now()', '', '', '', '', '', ''),
@@ -213,7 +216,7 @@ insert into calls values
     ('self_delete_account: with the owner''s code', 'delete from public.legal_holds; delete from public.account_deletion_jobs', 'select public.self_delete_account(#32)',
         'exists (select 1 from public.account_deletion_jobs)', '', '', 'yes', '', '', '');
 
--- One row of the owner (1) in every table, and nothing else. 2 is a stranger, 3 a
+-- One row of the owner (1) in every table, and nothing but what a role needs. 2 is a stranger, 3 a
 -- moderator, 4 staff, 5 a catalog moderator, 9 somebody else. The build is private, but in all else
 -- as open as it can be: it is featured, and the draft belongs to it.
 insert into auth.users (id, email) select pg_temp.uid(n), 'access-' || n || '@example.test' from generate_series(1, 5) as n;
@@ -228,7 +231,7 @@ begin
 end;
 $$;
 insert into public.profile_roles (user_id, role, granted_by) values (pg_temp.uid(1), 'community_builder', pg_temp.uid(1)), (pg_temp.uid(3), 'moderator', null), (pg_temp.uid(4), 'staff', null);
-insert into public.catalog_moderators (user_id, granted_by) values (pg_temp.uid(5), pg_temp.uid(1));
+insert into public.catalog_moderators (user_id, granted_by) values (pg_temp.uid(5), pg_temp.uid(1)), (pg_temp.uid(9), pg_temp.uid(1));
 insert into public.account_deletion_challenges (user_id, token, expires_at) values (pg_temp.uid(1), pg_temp.uid(32), now() + interval '1 hour');
 insert into public.account_deletion_jobs (former_user_id) values (pg_temp.uid(1));
 insert into public.beta_invites (code, created_by) values ('access', pg_temp.uid(1));
@@ -294,7 +297,10 @@ begin
     if p_prepare is not null then
         execute pg_temp.with_ids(p_prepare);
     end if;
-    execute format('select to_jsonb(t) from %s as t %s limit 1', p_table, case p_table when 'public.profile_roles' then 'order by user_id' else '' end) into strict v_row;
+    execute format('select to_jsonb(t) from %s as t %s limit 1', p_table, case p_table
+        when 'public.profile_roles' then 'order by user_id'
+        when 'public.catalog_moderators' then 'order by user_id desc' -- Somebody else's, also for the catalog moderator.
+        else '' end) into strict v_row;
     select string_agg(quote_ident(attname), ', ') into v_columns
         from pg_attribute where attrelid = p_table::regclass and attnum > 0 and not attisdropped and attgenerated = '';
 
@@ -313,12 +319,15 @@ begin
         v_row := v_row || jsonb_build_object('owner_id', pg_temp.uid(p_user));
     end if;
 
-    -- Each column to what it is, and then the whole row to one's own.
+    -- Each column to what it is, then the whole row to one's own, and then only
+    -- the signature.
     select array_agg(format('(%1$s) = (select %1$s from jsonb_populate_record(null::%2$s, %3$L))', change.columns, p_table, change.value)) into v_changes
     from (
         select name as columns, v_row as value from unnest(string_to_array(v_columns, ', ')) as name
         union all
         select string_agg(quote_ident(key), ', '), v_mine from jsonb_each(v_mine) where v_row -> key <> value and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0
+        union all
+        select string_agg(quote_ident(key), ', '), v_signed from jsonb_each(v_signed) where v_row -> key <> value and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0
     ) as change;
     select format('(%1$s) = (select %1$s from jsonb_populate_record(null::%2$s, %3$L))', string_agg(quote_ident(key), ', '), p_table, v_given) into v_gift
         from jsonb_each(v_given) where v_row -> key <> value and key <> 'owner_id' and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0;
@@ -448,7 +457,20 @@ begin
         union all
         select 'bucket ' || id from storage.buckets where id <> 'project-images' or public
         union all
-        select 'rule for files "' || policyname || '"' from pg_policies where schemaname = 'storage' and concat(qual, with_check) not like '%''project-images''%'
+        -- By name, too: a rule for a folder that no row above is in changes no result.
+        select 'rule for files "' || policyname || '"' from pg_policies where schemaname = 'storage' and (concat(qual, with_check) not like '%''project-images''%'
+            or tablename <> 'objects' or policyname <> all (array[
+                'Anyone can read avatar files',
+                'Build covers are readable with the build',
+                'Owners can delete their draft media files',
+                'Owners can insert their draft media files',
+                'Owners can read their revision media',
+                'Owners can select their draft media files',
+                'Owners can update their draft media files',
+                'Owners can update their own avatar files',
+                'Owners can upload their own avatar files',
+                'Public can read revision media for public builds'
+            ]))
     loop
         v_bad := v_bad + 1;
         raise warning 'FAIL: % has no line here', v_missing;
