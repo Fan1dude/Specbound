@@ -64,6 +64,10 @@ for (const [name, data] of [
     check(`${name}: no account`, !answer.ok && !exists(email), answer.text);
 }
 check("a day that never existed is no version", sql(`select string_agg(version, ',') from public.valid_agreements('{"age_13": "2026-13-01", "us_resident": "2026-02-31", "terms": "2026-02-31", "privacy": "2026-02-28"}')`) === "2026-02-28");
+check("nor can one be required: nobody could sign up", sql(`do $$ begin
+    insert into public.required_agreements values ('terms', '2026-02-31');
+    raise exception 'accepted';
+exception when check_violation then null; end $$; select 'refused'`) === "refused");
 const invited = address();
 const admin = await http("/auth/v1/admin/users", SERVICE_ROLE_KEY, { email: invited, password: "Synthetic-Test-1!", email_confirm: true });
 check("the server's own key does not get around it either", !admin.ok && !exists(invited), admin.text);
