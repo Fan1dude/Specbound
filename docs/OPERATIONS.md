@@ -57,13 +57,13 @@ Prior to `delete-account`'s deployment, the original statement remains accurate:
 
 ## 6. Dependency updates
 
-This app has exactly **one** external runtime dependency: the Supabase JS client, loaded from a **pinned** jsDelivr CDN URL (`js/core/supabase.js` — pinned to an exact version as of Phase 9C, closing out the original audit's B4 finding). There is no `package.json`, no lockfile, no `npm install` — dependency management here means periodically checking whether a newer Supabase client version exists and deliberately deciding whether to move to it.
+This app has exactly **one** runtime dependency: the Supabase JS client. The site ships its own copy, `js/vendor/supabase-js.js`: the browser build from npm, unchanged. `tools/ci/package.json` names the version, `package-lock.json` beside it holds npm's checksum, and CI fails if the copy is anything else. Nothing is installed when the site is deployed.
 
 To update:
 
-1. Check the current pinned version in `js/core/supabase.js`.
-2. Check the latest available version (`https://data.jsdelivr.com/v1/packages/npm/@supabase/supabase-js/resolved?specifier=latest`, or the [Supabase JS changelog](https://github.com/supabase/supabase-js/releases)) — review the changelog for breaking changes between the pinned version and the target, since this is a manual, deliberate upgrade, not an automatic one.
-3. Update the version number in the pinned URL.
+1. The current version is in `tools/ci/package.json`.
+2. Read the [changelog](https://github.com/supabase/supabase-js/releases) up to the version you want. Take one that has been out for at least a week, unless it fixes a security problem: malicious releases are usually found within days.
+3. In `tools/ci`, run `npm install --ignore-scripts --save-exact --save-dev @supabase/supabase-js@<version>`, then `node check-vendored-code.js --write`.
 4. Test locally against the dev server — sign in, sign up, upload an image, publish a build, check comments/likes/follows — the full surface that touches the Supabase client.
 5. Push. Verify against production after deploy (§3, §9 smoke tests).
 
@@ -106,7 +106,7 @@ Recurring things worth checking periodically, not because anything is currently 
 | Item | Frequency | What to check |
 |---|---|---|
 | `client_errors` table (§7, once implemented) | Weekly, or after any deploy touching a high-traffic page | New rows since the last check — anything recurring or new since the last deploy? |
-| Supabase CDN pin (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
+| Supabase JS client (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
 | Supabase backup/PITR tier | Once, then rarely | Confirm the project's plan tier still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
 | SMTP/email provider | Once, before real signup volume | Supabase's default email service has strict rate limits — confirm custom SMTP is configured before relying on password-reset/signup emails at any scale (tracked as **L9**) |
 | Domain/SSL | Rarely (Cloudflare auto-renews) | Spot-check the site is still serving over valid HTTPS |

@@ -179,6 +179,13 @@ if (!cspLine) {
     if (!connectSrc.includes("https://cloudflareinsights.com")) {
         fail("connect-src is missing https://cloudflareinsights.com (Cloudflare Web Analytics beacon reporting)");
     }
+    // A host that serves other people's files, such as a package CDN, would let
+    // injected HTML load any script it likes. See _headers.
+    for (const source of scriptSrc) {
+        if (!["'self'", "https://static.cloudflareinsights.com"].includes(source)) {
+            fail(`script-src allows ${source} — only the site itself and Cloudflare's own beacon may supply scripts`);
+        }
+    }
     if (scriptSrc.some((v) => v.includes("unsafe-inline"))) {
         fail("script-src contains 'unsafe-inline' — this defeats the point of the bootstrap-script fix");
     }
@@ -189,7 +196,6 @@ if (!cspLine) {
     // dropped while widening these two.
     for (const [directive, expected] of [
         ["script-src", "'self'"],
-        ["script-src", "https://cdn.jsdelivr.net"],
         ["connect-src", "'self'"],
         ["connect-src", "https://xpxjqyraizntbtijzoyp.supabase.co"]
     ]) {
@@ -260,6 +266,19 @@ for (const file of jsFiles) {
             }
         }
     });
+}
+
+// --- 7. No page and no module loads code from another site. CSP blocks
+// that too, but only where _headers is sent: not in local tests. --------
+const EXTERNAL_IMPORT = /\b(?:from|import)\s*\(?\s*["'`](?:https?:)?\/\//;
+const EXTERNAL_SCRIPT = /<script\b[^>]*\ssrc\s*=\s*["']?(?:https?:)?\/\//i;
+const rootPages = ["index.html", "404.html", "design-system.html"].map((name) => join(ROOT, name));
+
+for (const file of [...jsFiles, ...htmlFiles, ...rootPages]) {
+    const pattern = file.endsWith(".js") ? EXTERNAL_IMPORT : EXTERNAL_SCRIPT;
+    if (pattern.test(readFileSync(file, "utf8"))) {
+        fail(`${relative(ROOT, file)} loads code from another site — ship a copy instead (docs/OPERATIONS.md §6)`);
+    }
 }
 
 if (failures > 0) {
