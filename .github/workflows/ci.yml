@@ -72,5 +72,5 @@ jobs:
         with:
           node-version: 20
       - name: Install the Supabase CLI
-        run: npm install --global supabase@3.6.0
+        run: npm install --global supabase@3.7.0
       - run: node tools/ci/run-database-tests.js ${{ matrix.part }}
