@@ -176,6 +176,8 @@ export async function loadBuild() {
         renderSave(build, currentUser).catch(error => console.error("Save render error:", error))
     ]);
 
+    scrollToLinkedPart();
+
     try {
         renderReportAction(build, currentUser);
     } catch (error) {
@@ -265,6 +267,14 @@ async function retryTimeline(build, currentUser) {
     }
 }
 
+// Notifications link to the comments. The browser looked for them when the page
+// was still empty. Whoever scrolled in the meantime stays where they are.
+function scrollToLinkedPart() {
+    if (window.location.hash && window.scrollY === 0) {
+        document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    }
+}
+
 function showPage() {
     document.getElementById("main")?.classList.remove("is-loading");
 }
@@ -295,11 +305,13 @@ async function loadRevisionView(build, revisionId, currentUser) {
     renderSpecifications(snapshot.specifications);
     renderResources(snapshot.resources);
     renderSetupInventory(snapshot.setupInventory);
-    showPage();
 
     if (canRestore) {
         setupRestoreButton(build, revision);
     }
+
+    showPage();
+    await snapshot.coverShown;
 }
 
 export function setupRestoreButton(build, revision) {
