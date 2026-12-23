@@ -3,8 +3,7 @@
 -- Lets the columns be empty again, as they could be in production, in case
 -- something turns out to need that. The types stay: every version of the
 -- website works with them, and going back would bring the wrong dates back.
--- On a database made from the migrations these columns were never allowed to be
--- empty; there, apply 0067 again afterwards.
+-- Not needed on a database made from the migrations: 0067 changed nothing there.
 
 begin;
 
