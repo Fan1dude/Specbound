@@ -46,8 +46,8 @@ declare
     v_new jsonb := to_jsonb(new);
     v_text record;
 begin
-    -- Settings shows these messages as they are. Sign-up can't: it looks for
-    -- the name itself first.
+    -- Settings shows these messages as they are. Sign-up can't: it looks the
+    -- name up itself when it was refused.
     if new.username is distinct from old.username then
         if new.username !~ '^[A-Za-z0-9_]{3,30}$' then
             raise exception 'A username has 3 to 30 letters, numbers or underscores.'

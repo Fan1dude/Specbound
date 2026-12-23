@@ -457,15 +457,22 @@
             return s;
         }
         {
-            const s = await signUpWith({ isUsernameTaken: async () => true }, "showToast");
+            const s = await signUpWith({ isUsernameTaken: async () => true, signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
             test("signup: a taken username is said plainly", s.toast === "That username is already taken. Please choose another one.", s.toast);
-            test("signup: it is the typed name that was looked up", s.calls[0][0] === "isUsernameTaken" && s.calls[0][1] === "Builder_1", JSON.stringify(s.calls));
-            test("signup: and no account is made", !s.calls.some(c => c[0] === "signUp"), JSON.stringify(s.calls));
+            test("signup: it is the typed name that was looked up", s.calls.find(c => c[0] === "isUsernameTaken")?.[1] === "Builder_1", JSON.stringify(s.calls));
             test("signup: the form can be sent again with another name", !s.button.disabled && s.button.textContent === "Create Account", s.button.outerHTML);
         }
         {
-            const s = await signUpWith({ isUsernameTaken: async () => { throw new Error("offline"); } }, "signUp");
-            test("signup: goes on when the name can't be looked up", s.toast?.startsWith("Account created."), s.toast);
+            const s = await signUpWith({ isUsernameTaken: async () => true }, "showToast");
+            test("signup: whoever signs up again gets a new email, although the name is theirs already", s.toast?.startsWith("Account created."), s.toast);
+        }
+        {
+            const s = await signUpWith({ isUsernameTaken: async () => { throw new Error("offline"); }, signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
+            test("signup: a name that can't be looked up is not called taken", s.toast === "Your account couldn't be created. Please try again later.", s.toast);
+        }
+        {
+            const s = await signUpWith({ isUsernameTaken: async () => true, signUpResult: { data: {}, error: { status: 422, message: "Password is too weak." } } }, "showToast");
+            test("signup: any other refusal is shown as it is", s.toast === "Password is too weak.", s.toast);
         }
         {
             const s = await signUpWith({ signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
