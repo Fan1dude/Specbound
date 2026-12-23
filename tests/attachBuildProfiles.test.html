@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Names and pictures of a list</title>
+</head>
+<body>
+    <h1>Names and pictures of a list</h1>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const blobUrl = source => URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+
+        // The real function. Only the answer of the database is made up.
+        window.__db = { asked: [], answer: async () => ({ data: [], error: null }) };
+        const source = await (await fetch("../js/repositories/profileRepository.js")).text();
+        const utils = new URL("../js/utils/", location.href).href;
+        const { attachBuildProfiles } = await import(blobUrl(source.replaceAll('from "../utils/', `from "${utils}`).replace(/from "[^"]*supabase\.js"/, `from "${blobUrl(`
+            export const supabase = { from: () => ({ select: () => ({ in: (column, ids) => { window.__db.asked.push(ids); return window.__db.answer(); } }) }) };
+        `)}"`)));
+
+        const builds = [{ id: "1", user_id: "ann" }, { id: "2", user_id: "bo" }, { id: "3", user_id: "ann" }, { id: "4", user_id: "gone" }];
+        const before = JSON.stringify(builds);
+        const names = async () => ({ data: [{ id: "bo", username: "Bo" }, { id: "ann", username: "Ann" }], error: null });
+        const namesOf = list => list.map(build => build.profiles?.username ?? "none").join();
+
+        window.__db.answer = names;
+        test("every project gets its owner, in the same order", namesOf(await attachBuildProfiles(builds)) === "Ann,Bo,Ann,none");
+        test("each owner is asked for once", window.__db.asked[0].join() === "ann,bo,gone", window.__db.asked[0]);
+
+        const withPictures = builds.map(build => ({ ...build, image_url: `picture ${build.id}` }));
+        const both = await attachBuildProfiles(builds, Promise.resolve(withPictures));
+        test("the pictures that were asked for meanwhile stay", both.map(build => build.image_url).join() === "picture 1,picture 2,picture 3,picture 4", JSON.stringify(both));
+        test("and so do the owners", namesOf(both) === "Ann,Bo,Ann,none");
+        test("what was given is not changed", JSON.stringify(builds) === before);
+
+        // Both are on their way before either has arrived.
+        let bringPictures;
+        const pictures = new Promise(done => { bringPictures = done; });
+        window.__db.asked.length = 0;
+        const waiting = attachBuildProfiles(builds, pictures);
+        test("the owners are asked for without waiting for the pictures", window.__db.asked.length === 1);
+        bringPictures(withPictures);
+        test("and the list comes when both are there", (await waiting).length === 4);
+
+        test("a failure of the pictures arrives as an error", await attachBuildProfiles(builds, Promise.reject(new Error("no pictures"))).then(() => "", error => error.message) === "no pictures");
+        window.__db.asked.length = 0;
+        test("nothing is asked for an empty list", (await attachBuildProfiles([])).length === 0 && !window.__db.asked.length);
+
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`attachBuildProfiles.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

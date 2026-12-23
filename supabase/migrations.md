@@ -2556,9 +2556,12 @@ not reapply it. Roll back `0056` and `0055` in either order.
   (`docs/DATABASE.md`). This gives the oldest tables there the column types of
   `0000`. The one that people notice: `builds.updated_at` had no time zone, so
   browsers showed a project's last change hours off.
-- **Before applying**: none of these columns may hold an empty value, or it stops
-  and changes nothing. On 2026-12-23 none did.
-- **Order**: any. Every version of the website works with it.
-- **After applying**: publish a change to a test project; its page says it was
-  updated just now, whatever the time zone of the computer.
-- **Testing**: `migration_0067_legacy_upgrade.test.sql`.
+- **Before applying**: count empty values in these columns once more. If there is
+  one, it stops and changes nothing. On 2026-12-23 there was none.
+- **Order**: after the others, by number. The tables would allow any order, but
+  after a newer migration `supabase db push` refuses the older ones
+  (`docs/OPERATIONS.md` §12.3). Every version of the website works with it.
+- **After applying**: `updated_at` of a public project ends in `+00:00` when the
+  website asks for it (the browser's network tab on Explore).
+- **Testing**: `migration_0067_legacy_upgrade.test.sql`. The upgrade test of
+  `0042` no longer expects the old type.

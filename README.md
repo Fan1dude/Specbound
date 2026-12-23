@@ -20,7 +20,7 @@ Everything below is implemented in this repository and backed by a real Supabase
 
 **Account & access**
 - Email/password sign-up with confirmation, login, logout, and password recovery. Sign-up needs an invitation for now, and asks for age, country and agreement
-- Deleting one's own account, with everything in it
+- Deleting one's own account, with its projects, pictures and comments
 - A short first-time onboarding flow (welcome + starting technology selection)
 - Discord account linking via Supabase Auth's native identity-linking, with an owner-controlled toggle for whether the connection shows on a public profile
 
@@ -145,7 +145,7 @@ See `docs/CI.md` for exactly what each check covers and its known limitations.
 
 ## Current status
 
-Specbound is live at https://specboundapp.com and under active, ongoing development. Account creation, project documentation, discovery, and the core community features listed above are built, deployed, and — for Discord account linking specifically — manually verified end-to-end in production (connect, OAuth return, username sync, public visibility toggle, refresh, and disconnect). `supabase/migrations.md` says for each database migration whether it is applied in production.
+Specbound is live at https://specboundapp.com and under active, ongoing development. Account creation, project documentation, discovery, and the core community features listed above are built and — with the migrations that `supabase/migrations.md` names as applied — deployed, and — for Discord account linking specifically — manually verified end-to-end in production (connect, OAuth return, username sync, public visibility toggle, refresh, and disconnect). `supabase/migrations.md` says for each database migration whether it is applied in production.
 
 Not everything is finished: in-app generation of beta invite codes and final legal-page content are still open work, called out explicitly above rather than left implicit. In-app moderator tooling for reviewing content reports is built and deployed (a moderator-only report queue, resolvable per-report).
 
