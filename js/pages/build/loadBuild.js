@@ -15,6 +15,7 @@ import { renderBuild, renderRevisionView } from "./renderBuild.js";
 import { renderSpecifications } from "./renderSpecifications.js";
 import { renderResources } from "./renderResources.js";
 import { renderSetupInventory } from "./renderSetupInventory.js";
+import { renderTags } from "./renderTags.js";
 import { renderTimeline } from "./renderTimeline.js";
 import { showBuildLogDialog } from "../../components/BuildLogDialog.js";
 import { renderComments } from "./renderComments.js";
@@ -129,6 +130,7 @@ export async function loadBuild() {
             }
 
             await renderBuild(build, latestRevision, { editDraftId });
+            renderTags(build.tags);
             renderSpecifications(build.specifications || {});
             // resources only exist on build_revisions (see Milestone 5C) —
             // builds has no column for them, so "current" resources are the
@@ -302,6 +304,7 @@ async function loadRevisionView(build, revisionId, currentUser) {
 
     const snapshot = await renderRevisionView(build, revision, revisionMedia, { canRestore });
 
+    renderTags(revision.tags);
     renderSpecifications(snapshot.specifications);
     renderResources(snapshot.resources);
     renderSetupInventory(snapshot.setupInventory);

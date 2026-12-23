@@ -200,6 +200,23 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="fieldTags">Tags</label>
+                    <p class="field-description" id="fieldTagsDescription">
+                        Optional. Words that help others find this project, with
+                        commas between them. For example: esp32, walnut, quiet
+                    </p>
+                    <input
+                        id="fieldTags"
+                        type="text"
+                        autocomplete="off"
+                        aria-describedby="fieldTagsDescription"
+                    >
+                    <p class="field-hint" id="fieldTagsProblem" role="alert" hidden>
+                        A project has room for 10 tags of up to 30 characters. What does not fit is not saved.
+                    </p>
+                </div>
+
+                <div class="form-group">
                     <label for="fieldStatus">Status</label>
                     <select id="fieldStatus" autocomplete="off">
                         <option value="planning">Planning</option>

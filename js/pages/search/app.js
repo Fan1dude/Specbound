@@ -1,5 +1,5 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
-import { searchBuilds, searchBuildsByTitle, searchBuildsByCategoryIds } from "../../repositories/buildRepository.js";
+import { searchBuilds, searchBuildsByTitle, searchBuildsByCategoryIds, searchBuildsByTag } from "../../repositories/buildRepository.js";
 import { searchProfiles, getProfilesByIds } from "../../repositories/profileRepository.js";
 import { resolveBuildImageUrls, resolveAvatarUrls } from "../../repositories/mediaRepository.js";
 import { searchTechnologies } from "../../config/technologies/index.js";
@@ -9,7 +9,7 @@ import { escapeHtml } from "../../utils/escapeHtml.js";
 
 const DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
-const VALID_SCOPES = new Set(["all", "build", "creator", "category"]);
+const VALID_SCOPES = new Set(["all", "build", "creator", "category", "tag"]);
 
 loadNavbar("../");
 loadFooter("../");
@@ -91,7 +91,7 @@ function runQuery(rawValue, rawScope, { updateUrl }) {
     // "All" shows two distinct sections (Builders, Blueprints) — never
     // mixed into one ambiguous list. Every other scope shows exactly one.
     const showBuilders = scope === "all" || scope === "creator";
-    const showBlueprints = scope === "all" || scope === "build" || scope === "category";
+    const showBlueprints = scope === "all" || scope === "build" || scope === "category" || scope === "tag";
 
     buildersSection.hidden = !showBuilders;
     blueprintsSection.hidden = !showBlueprints;
@@ -166,6 +166,8 @@ async function loadBlueprints(query, scope, requestId) {
         } else if (scope === "category") {
             const matchedTechnologyIds = searchTechnologies(query).map(technology => technology.id);
             results = await searchBuildsByCategoryIds(matchedTechnologyIds);
+        } else if (scope === "tag") {
+            results = await searchBuildsByTag(query);
         } else {
             results = await searchBuilds(query);
         }

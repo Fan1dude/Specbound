@@ -481,6 +481,11 @@ function getBuildSearchScore(build, query) {
     const categoryScore =
         getRelevanceScore(build.category, query) * 0.75;
 
+    const tagScores = (build.tags || "")
+        .split(",")
+        .filter(Boolean)
+        .map(tag => getRelevanceScore(tag, query) * 1.2);
+
     const specificationScores = Object.values(specs)
         .filter(isSpecEntryFilled)
         .map(value =>
@@ -492,6 +497,7 @@ function getBuildSearchScore(build, query) {
         descriptionScore,
         creatorScore,
         categoryScore,
+        ...tagScores,
         ...specificationScores,
         0
     );

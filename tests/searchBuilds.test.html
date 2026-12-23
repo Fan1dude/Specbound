@@ -91,7 +91,7 @@
         const rewritten = realSrc
             .replaceAll('"../core/supabase.js"', `"${blobUrl(supabaseSrc)}"`)
             .replaceAll('"../utils/sqlEscaping.js"', `"${sqlEscapingUrl}"`);
-        const { searchBuilds } = await import(blobUrl(rewritten));
+        const { searchBuilds, searchBuildsByTag } = await import(blobUrl(rewritten));
 
         // --- Case 1: plain query — no special characters ---------------------
         calls.length = 0;
@@ -112,6 +112,15 @@
             calls.some(c => c[0] === "builds" && c[1] === "eq" && c[2] === "visibility" && c[3] === "public"),
             JSON.stringify(calls.filter(c => c[0] === "builds"))
         );
+
+        test("plain query: or() looks for a part of a tag too", buildsOr?.[2].includes('tags.ilike."%arduino%"'), buildsOr?.[2]);
+
+        calls.length = 0;
+        await searchBuildsByTag(" #50%_off ");
+        test("searching for a tag looks at public projects' tags and nothing else",
+            calls.some(c => c[1] === "ilike" && c[2] === "tags" && c[3] === "%50\\%\\_off%")
+            && calls.some(c => c[1] === "eq" && c[2] === "visibility" && c[3] === "public")
+            && !calls.some(c => c[1] === "or"), JSON.stringify(calls));
 
         // --- Case 2: no matching usernames — no user_id.in clause added ------
         calls.length = 0;
