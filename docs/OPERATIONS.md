@@ -284,6 +284,7 @@ A few old files have no recorded owner and no link to any account, so neither th
 | `component_submissions.submitted_by` | Cascade | " |
 | `saved_setup_categories.user_id` | Cascade | " |
 | `account_deletion_challenges.user_id` | Cascade | " |
+| `agreements.user_id` | Cascade | What they agreed to, and when |
 | `notifications.recipient_id` / `.actor_id` | Cascade | Both directions; actor-direction rows removed from OTHER users' history too |
 | `content_reports.reviewed_by` | `SET NULL` (anonymized) | Reports they reviewed survive, attribution removed |
 | `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design. The message and `page_url` stay as they were, and can name the person |

@@ -33,6 +33,27 @@ export async function acceptGuidelines(userId) {
     if (error) throw error;
 }
 
+// The versions of the Terms and the Privacy Policy, or whatever else is in
+// `documents`, that this person has not agreed to yet (migration 0062).
+export async function getMissingAgreements(userId, documents) {
+    const { data, error } = await supabase
+        .from("agreements")
+        .select("document, version")
+        .eq("user_id", userId);
+
+    if (error) throw error;
+
+    return Object.fromEntries(Object.entries(documents).filter(([document, version]) =>
+        !data.some(agreed => agreed.document === document && agreed.version === version)
+    ));
+}
+
+export async function agree(documents) {
+    const { error } = await supabase.rpc("agree", { p_agreed: documents });
+
+    if (error) throw error;
+}
+
 // A role badge needs to render on any visitor's view of a public
 // profile, not just the owner's own view (spec §5) — but profile_roles
 // itself is no longer publicly readable as of migration 0032 (its raw

@@ -4,6 +4,7 @@ import { showToast } from "../../core/toast.js";
 import { ensureProfile, isUsernameTaken } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
+import { SIGN_UP_STATEMENTS, getPublishedPolicies } from "../../config/agreements.js";
 
 loadNavbar("../");
 loadFooter("../");
@@ -44,6 +45,13 @@ if (BETA_INVITE_REQUIRED && inviteCodeGroup && inviteCodeInput) {
     inviteCodeInput.required = true;
 }
 
+const policies = getPublishedPolicies();
+
+if (policies) {
+    document.getElementById("agreePoliciesRow").hidden = false;
+    document.getElementById("agreePolicies").required = true;
+}
+
 signupForm.addEventListener("submit", async (e) => {
     e.preventDefault();
 
@@ -79,7 +87,9 @@ signupForm.addEventListener("submit", async (e) => {
         email,
         password,
         options: {
-            data: { username, invite_code: inviteCode || null }
+            // The form cannot be sent without the checkboxes, so everything
+            // it asked for is agreed to here. The database checks it again.
+            data: { username, invite_code: inviteCode || null, agreed: { ...SIGN_UP_STATEMENTS, ...policies } }
         }
     });
 

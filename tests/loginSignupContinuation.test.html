@@ -174,7 +174,8 @@
                 // Deliberately left real — rewritten to its actual
                 // absolute URL rather than mocked, same reasoning as
                 // tests/uploadAuthContinuation.test.html.
-                '"../../utils/safeRedirect.js"': safeRedirectAbsoluteUrl
+                '"../../utils/safeRedirect.js"': safeRedirectAbsoluteUrl,
+                '"../../config/agreements.js"': new URL("../js/config/agreements.js", location.href).href
             };
 
             let rewritten = pageSrc;

@@ -68,7 +68,7 @@ async function http(method, path, headers, body) {
 
 async function newUser(label) {
     const email = `${label}-${crypto.randomUUID()}@example.test`;
-    const { json, status } = await http("POST", "/auth/v1/signup", { apikey: env.ANON_KEY }, { email, password: PASSWORD });
+    const { json, status } = await http("POST", "/auth/v1/signup", { apikey: env.ANON_KEY }, { email, password: PASSWORD, data: { agreed: { age_13: "2026-12-23", us_resident: "2026-12-23" } } });
     if (!json?.access_token) throw new Error(`signup failed: ${status}`);
     const headers = { apikey: env.ANON_KEY, authorization: `Bearer ${json.access_token}` };
     return {

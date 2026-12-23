@@ -41,7 +41,9 @@ insert into tables values
     ('build_view_cooldowns',             null,                                   '',     '',     '',     '',     '',     ''),
     ('catalog_moderators',               null,                                   '',     '',     '',     '',     '',     ''),
     ('legal_holds',                      null,                                   '',     '',     '',     '',     '',     ''),
+    ('required_agreements',              null,                                   '',     '',     '',     '',     '',     ''),
     ('write_counts',                     null,                                   '',     '',     '',     '',     '',     ''),
+    ('agreements',                       null,                                   '',     '',     'r',    '',     '',     ''),
 
     ('profiles',                         null,                                   'r',    'r',    'rw',   'r',    'r',    'r'),
     ('follows',                          null,                                   'r',    'r',    'r',    'r',    'r',    'r'),
@@ -158,6 +160,8 @@ insert into calls values
     ('is_platform_moderator', null, 'select 1 where public.is_platform_moderator(#03)', null, '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('is_platform_staff', null, 'select 1 where public.is_platform_staff(#04)', null, '', 'yes', 'yes', 'yes', 'yes', 'yes'),
 
+    ('agree', 'delete from public.agreements', 'select public.agree(''{"terms": "2026-01-01"}'')',
+        'exists (select 1 from public.agreements)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('report_content', 'delete from public.content_reports', 'select public.report_content(''profile'', #02, ''x'')',
         'exists (select 1 from public.content_reports)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('resolve_report', null, 'select public.resolve_report(#19, ''reviewed'')',
@@ -221,6 +225,8 @@ insert into public.account_deletion_jobs (former_user_id) values (pg_temp.uid(1)
 insert into public.beta_invites (code, created_by) values ('access', pg_temp.uid(1));
 insert into public.legal_holds (user_id, placed_by) values (pg_temp.uid(1), pg_temp.uid(1));
 insert into public.write_counts (user_id, kind, since, writes) values (pg_temp.uid(1), 'comments', now(), 1);
+insert into public.required_agreements (document, version) values ('terms', '2026-01-01');
+insert into public.agreements (user_id, document, version) values (pg_temp.uid(1), 'terms', '2026-01-01');
 insert into public.profiles (id, username, featured_build_id) values (pg_temp.uid(1), 'access_owner', pg_temp.uid(10));
 insert into public.follows (follower_id, following_id) values (pg_temp.uid(1), pg_temp.uid(2)), (pg_temp.uid(2), pg_temp.uid(1));
 insert into public.social_connections (user_id, provider, provider_user_id, provider_username, is_public) values (pg_temp.uid(1), 'discord', '1', 'x', false);
