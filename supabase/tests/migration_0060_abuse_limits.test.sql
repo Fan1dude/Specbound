@@ -137,12 +137,12 @@ select pg_temp.ok('but not one with more than 100 digits: ' || n, pg_temp.number
 insert into public.profile_roles (user_id, role) values (pg_temp.uid(6), 'moderator');
 insert into public.catalog_moderators (user_id) values (pg_temp.uid(6));
 select pg_temp.api(3, format('select public.report_content(''build'', %L, repeat(''x'', 4670))', pg_temp.uid(30)));
-select pg_temp.api(3, 'select public.submit_feedback(''bug'', ''Text'', repeat(''x'', 19700))');
-select pg_temp.api(3, 'insert into public.component_submissions (technology_id, field_key, submitted_name, submitted_by) values (''pc'', ''cpu'', repeat(''x'', 4600), auth.uid())');
-select pg_temp.ok('a report, some feedback and a component just fit', count(*) = 3 and bool_and(room between 0 and 50), string_agg(room::text, ', '))
+select pg_temp.api(3, 'select public.submit_feedback(''bug'', ''Text'', repeat(''x'', 19725))');
+select pg_temp.api(3, 'insert into public.component_submissions (technology_id, field_key, submitted_name, submitted_by) values (''pc'', ''cpu'', repeat(''-'', 4600), auth.uid())');
+select pg_temp.ok('a report, some feedback and a component just fit', count(*) = 3 and bool_and(room between 0 and 30), string_agg(room::text, ', '))
     from (select 5000 - public.json_size(to_jsonb(r)) as room from public.content_reports as r where reporter_id = pg_temp.uid(3)
         union all select 20000 - public.json_size(to_jsonb(f)) from public.feedback_submissions as f where user_id = pg_temp.uid(3)
-        union all select 5000 - public.json_size(to_jsonb(c) - 'normalized_name') from public.component_submissions as c where submitted_by = pg_temp.uid(3)) as fits;
+        union all select 5000 - public.json_size(to_jsonb(c) || '{"normalized_name": null}') from public.component_submissions as c where submitted_by = pg_temp.uid(3)) as fits;
 select pg_temp.ok('a moderator can close the report',
     pg_temp.api(6, format('select public.resolve_report(id, ''reviewed'') from public.content_reports where reporter_id = %L', pg_temp.uid(3))) = 'done 1', current_setting('m0060.said'));
 select pg_temp.ok('and the feedback',
