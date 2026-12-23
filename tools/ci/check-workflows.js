@@ -4,7 +4,7 @@
 //
 // The same thing can be written in many ways, so this does not look for what is
 // wrong: every line has to be of a kind that is listed here.
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,7 +35,7 @@ const COMMANDS = [
 ];
 
 const LINES = [
-    /(?: *#.*)?/,
+    /(?: *#[^\x00-\x1f\x7f-\x9f\u2028\u2029]*)?/, // YAML can see a new line in some of these characters.
     /name: [\w .,/*()+-]+/,
     /  [\w-]+:/, // A job.
     /    name: [\w .,/*()+-]+(?:\$\{\{ matrix\.part \}\}\))?/,
@@ -76,10 +76,13 @@ for (const name of readdirSync(SCRIPT_DIR).filter(name => /^(?:check|run)-.*\.js
     if (!workflows.some(([, text]) => step.test(text))) problems.push(`tools/ci/${name}: no workflow runs it.`);
 }
 
-const { packages } = JSON.parse(readFileSync(join(SCRIPT_DIR, "package-lock.json"), "utf8"));
-for (const [path, { resolved, integrity }] of Object.entries(packages)) {
-    const address = `https://registry.npmjs.org/${path.split("node_modules/").at(-1)}/-/`;
-    if (path && !(integrity && resolved?.startsWith(address))) problems.push(`package-lock.json: ${path} needs a checksum ("integrity") and an address that begins with ${address}`);
+for (const folder of readdirSync(join(SCRIPT_DIR, ".."))) {
+    const lock = join(SCRIPT_DIR, "..", folder, "package-lock.json");
+    if (!existsSync(lock)) continue;
+    for (const [path, { resolved, integrity }] of Object.entries(JSON.parse(readFileSync(lock, "utf8")).packages)) {
+        const address = `https://registry.npmjs.org/${path.split("node_modules/").at(-1)}/-/`;
+        if (path && !(integrity && resolved?.startsWith(address))) problems.push(`tools/${folder}/package-lock.json: ${path} needs a checksum ("integrity") and an address that begins with ${address}`);
+    }
 }
 
 for (const problem of problems) console.error(`✗ ${problem}`);
