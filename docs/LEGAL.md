@@ -1,19 +1,15 @@
 # Legal
 
-Status: Drafts written, none approved or published. Updated 2026-12-23.
+Status: Placeholder. Approved 2026-07-28.
 
-| Page | State |
-|---|---|
-| Community Guidelines | Published. Builders accept them before they first publish or comment |
-| Terms of Service, Privacy Policy, Affiliate Disclosure | "Coming Soon". The drafts are in `docs/legal-drafts/` (#63) |
+This document is intentionally not yet written. Real Terms of Service and Privacy Policy content requires an actual legal decision, not invented text — it isn't something to draft speculatively.
 
-**Who decides:** the adult owner. Their decisions are in the [27B decision packet](milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md), and item 20 says that nothing is published without their approval. The README of the drafts lists what they still have to answer, what each statement rests on, and the steps to publish.
+This is a known, deliberate gap, not abandoned scope: `pages/legal/terms.html`, `pages/legal/privacy.html`, `pages/legal/community-guidelines.html`, and `pages/legal/affiliate-disclosure.html` already exist in the app, each currently marked "Coming Soon" in their page titles.
 
-**When:** before sign-up opens to everybody (packet, item 9).
+When real legal content exists, this document should hold: what each of those four pages needs to say, who owns drafting/reviewing them, and the target date relative to public launch.
 
 ---
 
 # Related Documents
 
-- `ROADMAP.md` — Milestone 27B
-- `OPERATIONS.md` — what to do in an incident and with a copyright complaint
+- `ROADMAP.md` — where a Legal milestone would be scheduled once this is ready to scope
