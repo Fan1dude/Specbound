@@ -469,7 +469,7 @@
         }
         {
             const s = await signUpWith({ isUsernameTaken: async () => { throw new Error("offline"); }, signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
-            test("signup: a name that can't be looked up is not called taken", s.toast === "Your account couldn't be created. Please try again later.", s.toast);
+            test("signup: a name that can't be looked up is not called taken", s.toast === "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later.", s.toast);
         }
         {
             const s = await signUpWith({ isUsernameTaken: async () => true, signUpResult: { data: {}, error: { status: 422, message: "Password is too weak." } } }, "showToast");
@@ -477,7 +477,7 @@
         }
         {
             const s = await signUpWith({ signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
-            test("signup: a server error is a sentence, not \"{}\"", s.toast === "Your account couldn't be created. Please try again later.", s.toast);
+            test("signup: a server error is a sentence, not \"{}\"", s.toast === "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later.", s.toast);
             test("signup: and the form can be sent again", !s.button.disabled && s.button.textContent === "Create Account", s.button.outerHTML);
         }
 

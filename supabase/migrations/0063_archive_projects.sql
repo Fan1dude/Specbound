@@ -7,6 +7,8 @@
 -- 1. When a project was archived. A draft that was never published has no row in
 --    builds, so it has its own. The owner writes that one like the rest of the
 --    draft.
+--    Doing so is no work on the draft, so its updated_at stays. The Workshop
+--    sorts by it, and the editor compares it with edits kept in the browser.
 -- 2. Nobody can write to builds directly, so a function does it.
 --
 -- Rollback: 0063_archive_projects_rollback.sql.
@@ -19,6 +21,13 @@ set local lock_timeout = '5s';
 -- 1.
 alter table public.builds add column archived_at timestamptz;
 alter table public.project_drafts add column archived_at timestamptz;
+
+drop trigger set_project_drafts_updated_at on public.project_drafts;
+create trigger set_project_drafts_updated_at
+    before update on public.project_drafts
+    for each row
+    when (old.archived_at is not distinct from new.archived_at)
+    execute function public.set_updated_at();
 
 -- 2. updated_at stays: nothing about the project changed. Whoever may not
 -- archive it gets the same answer as for one that does not exist.

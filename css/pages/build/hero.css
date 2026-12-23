@@ -101,6 +101,8 @@
 }
 
 .build-tags .badge {
+    max-width: 100%;
+    overflow-wrap: anywhere;
     padding: 4px 12px;
     font-weight: 600;
     letter-spacing: normal;

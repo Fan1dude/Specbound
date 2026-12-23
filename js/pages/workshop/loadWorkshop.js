@@ -10,7 +10,12 @@ import { renderWorkshop } from "./renderWorkshop.js";
 import { renderErrorState } from "../../utils/listState.js";
 import { chooseNext, listProjects } from "./chooseNext.js";
 
+let latestLoad = 0;
+
 export async function loadWorkshop() {
+    // Archiving loads the page again. If two of these overlap, the older answer
+    // must not replace the newer one.
+    const load = ++latestLoad;
     const user = await requireAuth("login.html");
 
     if (!user) return;
@@ -26,7 +31,7 @@ export async function loadWorkshop() {
         rawBuilds = await getMyBuilds(user.id);
     } catch (error) {
         console.error("Workshop projects load error:", error);
-        showWorkshopUnavailable();
+        if (load === latestLoad) showWorkshopUnavailable();
         return;
     }
 
@@ -91,6 +96,8 @@ export async function loadWorkshop() {
             console.error("Workshop next step load error:", error);
         }
     }
+
+    if (load !== latestLoad) return;
 
     renderWorkshop({
         user,

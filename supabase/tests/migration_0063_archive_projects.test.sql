@@ -44,8 +44,8 @@ insert into auth.users (id, email)
 select pg_temp.uid(n), 'm0063-' || n || '@example.test' from generate_series(1, 2) n;
 insert into public.builds (id, user_id, title, slug, category, visibility, updated_at)
     values (pg_temp.uid(10), pg_temp.uid(1), 'Desk', 'm0063', 'workstation', 'public', '2026-01-01');
-insert into public.project_drafts (id, user_id, title, category)
-    values (pg_temp.uid(12), pg_temp.uid(1), 'Shelf', 'workstation');
+insert into public.project_drafts (id, user_id, title, category, updated_at)
+    values (pg_temp.uid(12), pg_temp.uid(1), 'Shelf', 'workstation', '2026-01-01');
 
 do $$
 declare
@@ -78,9 +78,15 @@ begin
     v_error := pg_temp.try(1, format('update public.project_drafts set archived_at = now() where id = %L', pg_temp.uid(12)));
     perform pg_temp.ok('the builder can archive a draft', v_error is null
         and (select archived_at is not null from public.project_drafts where id = pg_temp.uid(12)), v_error);
+    perform pg_temp.ok('which does not count as work on it',
+        (select updated_at = '2026-01-01' from public.project_drafts where id = pg_temp.uid(12)));
     perform pg_temp.try(2, format('update public.project_drafts set archived_at = null where id = %L', pg_temp.uid(12)));
     perform pg_temp.ok('nobody else can restore it',
         (select archived_at is not null from public.project_drafts where id = pg_temp.uid(12)));
+
+    v_error := pg_temp.try(1, format('update public.project_drafts set title = ''Shelves'' where id = %L', pg_temp.uid(12)));
+    perform pg_temp.ok('a real edit does', v_error is null
+        and (select updated_at = now() from public.project_drafts where id = pg_temp.uid(12)), v_error);
 end;
 $$;
 

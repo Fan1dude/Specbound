@@ -28,7 +28,7 @@
         const daysAgo = days => new Date(Date.now() - days * DAY).toISOString();
 
         // A small stand-in for the database.
-        const db = { builds: [], drafts: [], nextSteps: {}, fails: false };
+        const db = { builds: [], drafts: [], nextSteps: {}, fails: false, delays: [] };
         const toasts = [];
         window.__mock = {
             db, toasts,
@@ -45,7 +45,11 @@
                 export async function getProfile() { return null; }
                 export async function attachBuildProfiles(builds) { return builds; }`,
             "repositories/dashboardRepository.js": `
-                export async function getMyBuilds() { return window.__mock.db.builds; }
+                export async function getMyBuilds() {
+                    const builds = window.__mock.db.builds.map(build => ({ ...build }));
+                    await new Promise(done => setTimeout(done, window.__mock.db.delays.shift() || 0));
+                    return builds;
+                }
                 export async function getMyRevisionCount() { return 0; }`,
             "repositories/buildRepository.js": `export async function getBuildsByIds() { return []; }`,
             "repositories/revisionRepository.js": `
@@ -96,6 +100,11 @@
             choose([build("a", 3), build("b", 5)], [draft("b, better", 1, { published_build_id: "b" })]) === "b, better");
         test("a draft older than its project says nothing new",
             choose([build("a", 3)], [draft("a, before", 8, { published_build_id: "a", status: "completed" })]) === "a");
+        test("a new date without a change does not",
+            !listProjects([build("a", 3)], [draft("a", 1, { published_build_id: "a", status: "in_progress", progress: 40 })])[0].hasNewerDraft);
+        test("finished work that was never published waits for that", choose([], [draft("done", 1, { status: "completed" })]) === "done");
+        test("and so do finished changes of a published project",
+            choose([build("a", 3)], [draft("a", 1, { published_build_id: "a", status: "completed" })]) === "a");
         test("nothing unfinished: nothing", choose([build("done", 1, { status: "completed" })]) === undefined);
         test("without a date it still works", choose([{ id: "x", title: "x", status: "planning" }]) === "x");
 
@@ -154,6 +163,16 @@
 
         await click('[data-restore="Desk"]');
         test("one click brings a project back", $('[data-archive="Desk"]') && text("#workshopContinue h2") === "Desk");
+        // Two in a row, and the answer after the first one arrives last.
+        db.delays = [100, 0];
+        $('[data-archive="Desk"]').click();
+        $('[data-archive="Robot"]').click();
+        await new Promise(done => setTimeout(done, 200));
+        test("an answer that arrives late does not bring a project back",
+            !document.querySelector("[data-archive]") && document.querySelectorAll("#workshopArchived li").length === 4,
+            text("#workshopProjects"));
+        await click('[data-restore="Desk"]');
+
         test("every button says which project it means",
             [...document.querySelectorAll("[data-archive], [data-restore]")].every(button =>
                 button.getAttribute("aria-label").endsWith(button.dataset.archive || button.dataset.restore)));

@@ -363,6 +363,11 @@
             calls.every(c => c[0] === "searchBuildsByTag" && c[1] === "esp32") && buildersEl.hidden
             && new URLSearchParams(location.search).get("scope") === "tag", JSON.stringify(calls));
 
+        calls.length = 0;
+        setInput("c");
+        await waitFor(() => calls.length);
+        test("a tag can be one letter", calls[0]?.[0] === "searchBuildsByTag" && calls[0][1] === "c", JSON.stringify(calls));
+
         // --- Render + report ------------------------------------------------
         const resultsListEl = document.getElementById("results");
         resultsListEl.innerHTML = results

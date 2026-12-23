@@ -102,7 +102,7 @@ signupForm.addEventListener("submit", async (e) => {
         if (serverError && await isUsernameTaken(username).catch(() => false)) {
             showToast("That username is taken. Choose another one, or try again later if you already signed up with it.", "warning", 8000);
         } else {
-            showToast(serverError ? "Your account couldn't be created. Please try again later." : error.message, "error");
+            showToast(serverError ? "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later." : error.message, "error");
         }
         signupSubmit.disabled = false;
         signupSubmit.textContent = "Create Account";

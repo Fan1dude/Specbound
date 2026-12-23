@@ -2465,7 +2465,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
   that they should be.
 - **When the adult owner publishes the Terms and the Privacy Policy**: set both
   versions in `js/config/agreements.js` to the date of the texts and deploy.
-  Then, with approval as for a migration:
+  That date must not be in the future. Then, with approval as for a migration:
 
   ```sql
   insert into public.required_agreements (document, version)
@@ -2474,7 +2474,9 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
   From then on it is asked for when signing up, and once of everybody else
   before they publish or comment. For a later change that matters, use the new
-  date in both places; for a change of the wording alone, in neither.
+  date in both places; for a change of the wording alone, in neither. Always the
+  website first: the database accepts a newer version than the one it asks for,
+  so nobody is stopped in between. The other way round nobody can sign up.
 - **After applying**: sign up with an invitation and see two rows in
   `agreements`.
 - **Testing**: `integration/sign_up_agreements.integration.mjs`,
@@ -2507,7 +2509,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
   functions of `0042`. A version from before `0064` does not know its tags, so
   restoring it leaves the tags of the draft alone.
 - **Order**: apply it **before** its website goes live, or Search fails for
-  everybody. The website of today works with it as before.
+  everybody, and a draft in which somebody types a tag cannot be saved or
+  published any more. The website of today works with it as before.
 - **After applying**: give a test project a tag, publish it, and search for it.
 - **Testing**: `migration_0064_tags.test.sql`, `tests/tags.test.html`,
   `tests/searchBuilds.test.html`, `tests/searchPage.test.html`.
