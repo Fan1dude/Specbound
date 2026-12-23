@@ -76,6 +76,32 @@
         test("saving answers with what was saved", await answer === "done");
         test("once, without the spaces around it", saved.length === 1 && saved[0].title === "Fan" && saved[0].learned === "", JSON.stringify(saved));
 
+        // Closing takes a moment. Nothing may be saved in it.
+        saved.length = 0;
+        answer = open({});
+        $('dialog [data-action="cancel"]').click();
+        submit();
+        test("after Cancel, nothing is saved any more", await answer === null && !saved.length);
+
+        answer = open({});
+        $("dialog").close(); // what browsers do on a second Escape
+        test("a dialog that the browser closed answers too", await answer === null && !$("dialog"));
+
+        let end;
+        answer = open({ save: () => new Promise((resolve, reject) => { end = { resolve, reject }; }) });
+        $("#buildLogTitle").value = "Fan";
+        submit();
+        test("while it is saved, nothing can be typed that would be lost", $("dialog form").inert);
+        $("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+        $("dialog").close();
+        end.reject(new Error("No connection."));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        test("if it fails, the text is back, even in a dialog that was closed",
+            $("dialog").open && !$("dialog form").inert && $("#buildLogTitle").value === "Fan" && $("dialog [role=alert]").textContent.startsWith("No connection."));
+        submit();
+        end.resolve("done");
+        test("and can be saved again", await answer === "done");
+
         // --- The timeline -----------------------------------------------------
         const revision = (id, more) => ({ id: String(id), version: `v1.${id}`, created_at: `2026-01-0${id}T00:00:00Z`, title: "Update", ...more });
         const revisions = [1, 2, 3, 4].map(id => revision(id));
@@ -100,6 +126,33 @@
         await renderTimeline(revisions, "slug", { onEdit() {} });
         test("after an edit, the whole list stays open", $("#toggleRevisionsBtn").getAttribute("aria-expanded") === "true"
             && !$("#revisionList").classList.contains("journal-list-collapsed"));
+
+        // --- The project page -------------------------------------------------
+        const page = await (await fetch("../js/pages/build/loadBuild.js")).text();
+        const start = page.indexOf("async function showTimeline(");
+        globalThis.parts = {
+            renderTimeline: (list, slug, { onEdit }) => { parts.onEdit = onEdit; parts.shown = list[0].title; return renderTimeline(list, slug, { onEdit }); },
+            showBuildLogDialog: async ({ log, titleRequired, save }) => { parts.asked = { log, titleRequired }; return save({ ...log, title: "Better" }); },
+            editBuildLog: async (id, { title }) => ({ id, title }),
+            showToast: message => { parts.toast = message; }
+        };
+        const { showTimeline } = await import(blobUrl(`
+            const { renderTimeline, showBuildLogDialog, editBuildLog, showToast } = globalThis.parts;
+            export ${page.slice(start, page.indexOf("async function retryTimeline("))}
+        `));
+        const build = { user_id: "owner", slug: "s" };
+        const list = [revision(1)];
+
+        for (const [who, viewer] of [["a visitor", null], ["somebody else", { id: "other" }]]) {
+            await showTimeline(list, build, viewer);
+            test(`${who} gets no way to edit`, parts.onEdit === null);
+        }
+        await showTimeline(list, { ...build, user_id: null }, { id: undefined });
+        test("nor does anybody on a project without a builder", parts.onEdit === null || !parts.onEdit);
+        await showTimeline(list, build, { id: "owner" });
+        await parts.onEdit(list[0]);
+        test("the builder's change is asked for with the old text", parts.asked.log === list[0] && parts.asked.titleRequired);
+        test("then shown, and the button has the focus again", parts.shown === "Better" && parts.toast === "Build Log saved." && document.activeElement.dataset.editLog === "1");
 
         const passCount = results.filter(result => result.pass).length;
         $("#results").textContent = results.map(({ name, pass, detail }) => `${pass ? "PASS" : "FAIL"} ${name}${pass ? "" : ` (${detail})`}`).join("\n");

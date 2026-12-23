@@ -108,6 +108,15 @@ begin
     perform pg_temp.ok('the version itself still cannot be changed directly',
         (select snapshot_title from public.build_revisions where id = pg_temp.uid(11)) = 'Desk', v_error);
 
+    for v_error in select unnest(array['reason', 'learned', 'next_step']) loop
+        begin
+            execute format('update public.build_revisions set %I = repeat(''x'', 2001) where id = %L', v_error, pg_temp.uid(11));
+            perform pg_temp.ok(v_error || ' has a limit of its own', false);
+        exception when check_violation then
+            perform pg_temp.ok(v_error || ' has a limit of its own', true);
+        end;
+    end loop;
+
     -- Publishing with a log -----------------------------------------------
     v_error := pg_temp.try(1, format($s$select public.publish_draft_with_log(%L, repeat('x', 121))$s$, pg_temp.uid(12)));
     perform pg_temp.ok('if the log is refused, nothing is published', v_error like 'PT413 %'
