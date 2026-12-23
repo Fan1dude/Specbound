@@ -448,7 +448,7 @@ begin
     end loop;
 
     for v_missing in
-        select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'f')
+        select relname::text from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'f')
             and relname not in (select split_part(what, ':', 1) from tables)
         union all
         select proname || '()' from pg_proc as p where pronamespace = 'public'::regnamespace and prorettype <> 'trigger'::regtype
