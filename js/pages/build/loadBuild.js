@@ -49,7 +49,7 @@ export async function loadBuild() {
 
     if (!build) {
         renderUnavailablePage({
-            title: "Blueprint unavailable",
+            title: "Project unavailable",
             description: "It may have been unpublished or deleted, or the link may be wrong.",
             link: { href: "../explore.html", label: "Explore Projects" }
         });
@@ -156,7 +156,7 @@ export async function loadBuild() {
     // build has no history at all.
     if (revisionsFailed) {
         renderErrorState(document.getElementById("revisionTimeline"), {
-            message: "Could not load this project's revision history. Try again.",
+            message: "Could not load this project's Build Timeline. Try again.",
             onRetry: () => retryTimeline(build, currentUser)
         });
     } else {
@@ -268,7 +268,7 @@ async function showTimeline(revisions, build, currentUser) {
 async function retryTimeline(build, currentUser) {
     const container = document.getElementById("revisionTimeline");
 
-    renderLoadingState(container, "Loading revision history...", listSkeleton(3));
+    renderLoadingState(container, "Loading the Build Timeline...", listSkeleton(3));
 
     try {
         const revisions = await getBuildRevisions(build.id);
@@ -276,7 +276,7 @@ async function retryTimeline(build, currentUser) {
     } catch (error) {
         console.error("Revision history load error:", error);
         renderErrorState(container, {
-            message: "Could not load this project's revision history. Try again.",
+            message: "Could not load this project's Build Timeline. Try again.",
             onRetry: () => retryTimeline(build, currentUser)
         });
     }
@@ -284,8 +284,8 @@ async function retryTimeline(build, currentUser) {
 
 function showBuildLoadError() {
     renderUnavailablePage({
-        title: "Blueprint unavailable",
-        description: "This Blueprint could not be loaded. Check your connection and try again."
+        title: "Project unavailable",
+        description: "This project could not be loaded. Check your connection and try again."
     });
 }
 
@@ -293,7 +293,7 @@ async function loadRevisionView(build, revisionId, currentUser) {
     const revision = await getRevisionById(revisionId);
 
     if (!revision || revision.build_id !== build.id) {
-        showToast("That revision could not be found for this project.", "error");
+        showToast("That version could not be found for this project.", "error");
 
         window.location.href = `build.html?slug=${encodeURIComponent(build.slug)}`;
         return;
@@ -328,15 +328,15 @@ export function setupRestoreButton(build, revision) {
             // to the DOM attribute, the same lesson from the Milestone 5D
             // Publish-button bug (a disabled control not firing is not a
             // substitute for the handler knowing why it shouldn't proceed).
-            showToast("This revision predates version history snapshots, so there's nothing to restore from it.", "warning");
+            showToast("This version is from before the content of versions was kept, so there is nothing to restore.", "warning");
             return;
         }
 
         const confirmed = await confirmDialog({
-            title: `Restore ${revision.version || "this revision"} into your editable draft?`,
+            title: `Restore ${revision.version || "this version"} into your editable draft?`,
             body:
-                "This replaces your current draft's title, description, category, tags, specifications, resources, and gallery with this revision's content. " +
-                "It does NOT change anything published — this revision and every other live revision stay exactly as they are. " +
+                "This replaces your current draft's title, description, category, tags, specifications, resources, and gallery with this version's content. " +
+                "Nothing published changes: this version and all others stay exactly as they are. " +
                 "You'll review the restored draft and publish it yourself when you're ready.",
             confirmLabel: "Restore"
         });
@@ -357,10 +357,10 @@ export function setupRestoreButton(build, revision) {
         } catch (error) {
             console.error("Restore error:", error);
 
-            showToast(error.message || "Could not restore this revision.", "error");
+            showToast(error.message || "Could not restore this version.", "error");
 
             button.disabled = false;
-            button.textContent = "Restore This Revision";
+            button.textContent = "Restore This Version";
         }
     });
 }

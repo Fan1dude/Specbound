@@ -49,7 +49,7 @@ export function renderProfileChecklist(profile) {
         <div class="profile-checklist-header">
             <div>
                 <h2>Finish setting up your profile</h2>
-                <p>${completeCount} of ${checks.length} complete — visible on your public profile once filled in.</p>
+                <p>${completeCount} of ${checks.length} complete — visible in your Builder Archive once filled in.</p>
             </div>
             <button type="button" class="profile-checklist-dismiss" id="profileChecklistDismiss" aria-label="Dismiss">
                 ${icon("close", 16)}

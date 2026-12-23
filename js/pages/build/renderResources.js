@@ -11,7 +11,7 @@ export function renderResources(resources) {
     if (!container) return;
 
     if (resources === null) {
-        container.innerHTML = `<p>Resources were not recorded for this revision.</p>`;
+        container.innerHTML = `<p>Resources were not recorded for this version.</p>`;
         return;
     }
 

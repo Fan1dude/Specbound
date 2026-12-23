@@ -52,7 +52,7 @@ function renderStats(builds, revisionCount) {
     container.innerHTML = `
         <div class="workshop-stat">
             <span>${builds.length}</span>
-            <p>Builds</p>
+            <p>Projects</p>
         </div>
 
         <div class="workshop-stat">
@@ -177,7 +177,7 @@ function renderProjectsSection(published, hasArchived) {
             <div class="empty-state">
                 <div class="empty-state-icon">${icon("document", 32)}</div>
                 <h3>${hasArchived ? "Nothing here right now" : "Your workshop is empty"}</h3>
-                <p>${hasArchived ? "Your archived projects are further down." : "Start documenting your first build."}</p>
+                <p>${hasArchived ? "Your archived projects are further down." : "Start documenting your first project."}</p>
                 <a class="btn btn-primary" href="upload.html">Create Project</a>
             </div>
         `;

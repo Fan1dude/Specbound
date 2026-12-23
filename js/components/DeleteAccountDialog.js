@@ -33,7 +33,7 @@ export function deleteAccountDialog() {
             <div class="modal-body">
                 <h2 class="modal-title">Delete your account?</h2>
                 <p class="modal-message">
-                    This permanently deletes your profile, published builds,
+                    This permanently deletes your profile, published projects,
                     drafts, comments, likes, saves, and follows. Feedback you
                     submitted remains on record with your identity removed.
                     Any moderation record involving your account remains on

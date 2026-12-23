@@ -89,7 +89,7 @@ export async function loadNavbar(pathPrefix = "") {
 
                 <div class="builder-dropdown" id="builderDropdown">
                     <a href="${pathPrefix}pages/workshop.html">Workshop</a>
-                    <a href="${pathPrefix}pages/profile.html?user=${user.id}">View My Profile</a>
+                    <a href="${pathPrefix}pages/profile.html?user=${user.id}">My Builder Archive</a>
                     <a href="${pathPrefix}pages/settings.html">Settings</a>
                     <a href="${pathPrefix}pages/my-feedback.html">My Feedback</a>
                     ${moderationLink}
@@ -99,7 +99,7 @@ export async function loadNavbar(pathPrefix = "") {
                 </div>
             </div>
 
-            <a href="${pathPrefix}pages/profile.html?user=${user.id}" class="mobile-account-link">View My Profile</a>
+            <a href="${pathPrefix}pages/profile.html?user=${user.id}" class="mobile-account-link">My Builder Archive</a>
             <a href="${pathPrefix}pages/settings.html" class="mobile-account-link">Settings</a>
             <a href="${pathPrefix}pages/my-feedback.html" class="mobile-account-link">My Feedback</a>
             ${moderationLink ? `<a href="${pathPrefix}pages/moderation.html" class="mobile-account-link">Moderation</a>` : ""}
@@ -139,8 +139,8 @@ export async function loadNavbar(pathPrefix = "") {
                 <input
                     class="search-bar"
                     type="text"
-                    placeholder="Search builds, builders, parts..."
-                    aria-label="Search builds, builders, parts"
+                    placeholder="Search projects, builders, parts..."
+                    aria-label="Search projects, builders, parts"
                 >
             </div>
 
@@ -295,7 +295,7 @@ export function loadFooter(pathPrefix = "") {
             <nav class="footer-group" aria-labelledby="footerBuildersHeading">
                 <h3 id="footerBuildersHeading">Builders</h3>
                 <a href="${pathPrefix}pages/workshop.html">Workshop</a>
-                <a href="${pathPrefix}pages/explore.html">Profiles</a>
+                <a href="${pathPrefix}pages/search.html?scope=creator">Find Builders</a>
                 <button type="button" id="footerFeedbackBtn">Feedback</button>
             </nav>
 

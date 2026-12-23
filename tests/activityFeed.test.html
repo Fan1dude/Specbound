@@ -200,7 +200,7 @@
         // --- Case 3: card content — label, real BlueprintCard, correct build ---
         test("a new_project activity shows the 'New Project' label", grid.textContent.includes("New Project"));
         test("the real BlueprintCard renders for the activity's build", grid.querySelector(".blueprint-card") !== null);
-        test("the card attributes the correct builder (alice), not 'Unknown Creator'", grid.textContent.replace(/\s+/g, " ").includes("By alice") && !grid.textContent.includes("Unknown Creator"));
+        test("the card attributes the correct builder (alice), not 'Unknown Builder'", grid.textContent.replace(/\s+/g, " ").includes("By alice") && !grid.textContent.includes("Unknown Builder"));
 
         // --- Case 4: a new_revision activity shows 'New Update' ---------------
         ({ grid, loadMoreBtn, followingTab, exploreTab } = resetDom());

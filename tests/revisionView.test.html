@@ -162,7 +162,7 @@
         test("a visible hint (not a title attribute) explains why restore is disabled", document.getElementById("restoreRevisionHint").hidden === false && document.getElementById("restoreRevisionHint").textContent.includes("cannot be restored"), document.getElementById("restoreRevisionHint").textContent);
 
         test("pre-5C revision: title falls back to the build's current title (not blank)", document.getElementById("buildTitle").textContent === "Current Title");
-        test("pre-5C revision: category shows an honest gap notice, not a formatted category", document.getElementById("buildCategory").textContent === "Not recorded for this revision");
+        test("pre-5C revision: category shows an honest gap notice, not a formatted category", document.getElementById("buildCategory").textContent === "Not recorded for this version");
         test("pre-5C revision: specifications value passed to renderSpecifications is null", snapshotB.specifications === null);
         test("pre-5C revision: renderSpecifications(null) shows the gap notice, not \"no specifications added\"", document.getElementById("buildSpecifications").textContent.includes("not recorded"));
         test("pre-5C revision: renderResources(null) shows the gap notice, not \"no resources added\"", document.getElementById("buildResources").textContent.includes("not recorded"));
@@ -185,12 +185,12 @@
             );
             test(
                 "current view: status badge reads builds.status",
-                document.getElementById("buildStatus").textContent === "Completed Build",
+                document.getElementById("buildStatus").textContent === "Completed",
                 document.getElementById("buildStatus").textContent
             );
             test(
                 "current view: overview status also reads builds.status",
-                document.getElementById("overviewStatus").textContent === "Completed Build",
+                document.getElementById("overviewStatus").textContent === "Completed",
                 document.getElementById("overviewStatus").textContent
             );
         }
@@ -208,19 +208,19 @@
 
             test(
                 "revision view: status badge reads the revision's own historical status, not the current build's",
-                document.getElementById("buildStatus").textContent === "Completed Build",
+                document.getElementById("buildStatus").textContent === "Completed",
                 document.getElementById("buildStatus").textContent
             );
             test(
                 "revision view: overview status also reads the revision's own historical status",
-                document.getElementById("overviewStatus").textContent === "Completed Build",
+                document.getElementById("overviewStatus").textContent === "Completed",
                 document.getElementById("overviewStatus").textContent
             );
         }
 
         // --- A legacy revision with no recorded status (published before
         // migration 0042 added build_revisions.status) shows "Not recorded",
-        // never a fabricated "Blueprint"/Planning label. -----------------------
+        // never a fabricated "Planning". -----------------------
         {
             const legacyStatusRevision = { ...fullRevision, status: null };
 

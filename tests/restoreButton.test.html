@@ -16,7 +16,7 @@
     <div id="results"></div>
     <div id="summary"></div>
 
-    <button id="restoreRevisionBtn" hidden>Restore This Revision</button>
+    <button id="restoreRevisionBtn" hidden>Restore This Version</button>
 
     <script type="module">
         const results = [];
@@ -195,7 +195,7 @@
         click();
         await new Promise(r => setTimeout(r, 50));
 
-        test("confirm() is shown with an explanation before restoring", confirmMessageSeen.includes("does NOT change anything published"), confirmMessageSeen);
+        test("confirm() is shown with an explanation before restoring", confirmMessageSeen.includes("Nothing published changes"), confirmMessageSeen);
         test("cancelling the confirm dialog makes zero repository calls", calls.length === 0, JSON.stringify(calls));
 
         // --- Case 2: confirmed, but the server rejects (concurrency conflict) ---
@@ -210,7 +210,7 @@
 
         test("on rejection, the draft's updated_at is fetched fresh and passed through", calls[0][0] === "getDraftByPublishedBuildId" && calls[1] && calls[1][0] === "restoreRevisionToDraft" && calls[1][2] === "2026-01-01T00:00:00Z", JSON.stringify(calls));
         test("on rejection, the server's error message reaches the user via toast", toastMessages.some(t => t.message.includes("changed since you loaded it")), JSON.stringify(toastMessages));
-        test("on rejection, the button is re-enabled (not left stuck on 'Restoring...')", btn.disabled === false && btn.textContent === "Restore This Revision", `disabled=${btn.disabled} text=${btn.textContent}`);
+        test("on rejection, the button is re-enabled (not left stuck on 'Restoring...')", btn.disabled === false && btn.textContent === "Restore This Version", `disabled=${btn.disabled} text=${btn.textContent}`);
 
         // --- Case 3: confirmed, no draft currently linked (null updated_at) ---
         // restoreShouldFail stays true here too, deliberately — this test
@@ -249,7 +249,7 @@
 
         test("on an ownership rejection, restoreRevisionToDraft is still called (the client doesn't pre-filter by ownership itself)", calls.some(c => c[0] === "restoreRevisionToDraft"), JSON.stringify(calls));
         test("on an ownership rejection, the server's exact error message reaches the user via toast", toastMessages.some(t => t.message === "Only the build owner can restore a revision." && t.type === "error"), JSON.stringify(toastMessages));
-        test("on an ownership rejection, the button is re-enabled (not left stuck on 'Restoring...')", btn.disabled === false && btn.textContent === "Restore This Revision", `disabled=${btn.disabled} text=${btn.textContent}`);
+        test("on an ownership rejection, the button is re-enabled (not left stuck on 'Restoring...')", btn.disabled === false && btn.textContent === "Restore This Version", `disabled=${btn.disabled} text=${btn.textContent}`);
 
         window.confirm = originalConfirm;
 

@@ -20,7 +20,7 @@ export function showFirstPublishDialog({ buildUrl, pathPrefix = "" }) {
         </button>
         <div class="modal-body">
             <h2 class="modal-title">Your first project is live</h2>
-            <p class="modal-message">You can keep updating it as the build changes.</p>
+            <p class="modal-message">You can keep updating it as the project changes.</p>
             <div class="modal-actions">
                 <a class="btn btn-secondary" href="${pathPrefix}pages/workshop.html">Return to Workshop</a>
                 <a class="btn btn-primary" href="${buildUrl}">View Project</a>

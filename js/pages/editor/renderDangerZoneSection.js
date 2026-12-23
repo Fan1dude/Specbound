@@ -30,12 +30,12 @@ export function renderDangerZoneSection(draft, { onDeleted = () => {} } = {}) {
         if (isDeleting || !draft.published_build_id) return;
 
         const confirmed = await confirmDialog({
-            title: "Delete this published build?",
+            title: "Delete this published project?",
             body:
-                "Permanently removes the public build, its revisions, comments, likes, " +
+                "Permanently removes the public project, its Build Logs, comments, likes, " +
                 "and saves. This cannot be undone. Your editable draft and its images " +
                 "will remain, and you can publish again later.",
-            confirmLabel: "Delete Published Build",
+            confirmLabel: "Delete Published Project",
             cancelLabel: "Cancel",
             danger: true
         });
@@ -66,7 +66,7 @@ export function renderDangerZoneSection(draft, { onDeleted = () => {} } = {}) {
             }
 
             isDeleting = false;
-            showToast("Build deleted. Your draft is unpublished and ready to edit.", "success");
+            showToast("Project deleted. Your draft is still here and ready to edit.", "success");
             onDeleted();
         } catch (error) {
             // Deliberately a fixed message, never error.message — this
@@ -76,10 +76,10 @@ export function renderDangerZoneSection(draft, { onDeleted = () => {} } = {}) {
 
             isDeleting = false;
             deleteBtn.disabled = false;
-            deleteBtn.textContent = "Delete Published Build";
+            deleteBtn.textContent = "Delete Published Project";
             deleteBtn.focus();
 
-            showToast("Could not delete this build. Try again.", "error");
+            showToast("Could not delete this project. Try again.", "error");
         }
     });
 

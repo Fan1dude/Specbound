@@ -156,7 +156,7 @@
             const bar = readBar(container);
             const statusText = container.querySelector("#overviewStatus")?.textContent;
 
-            test("completed build: current status reads Completed Build", statusText === "Completed Build", statusText);
+            test("completed build: current status reads Completed", statusText === "Completed", statusText);
             test("completed build: current text shows 100%, not the stale revision's 99%", bar.text === "100%", bar.text);
             test("completed build: current bar shows 100", bar.ariaNow === "100" && bar.dataProgress === "100", JSON.stringify(bar));
         }

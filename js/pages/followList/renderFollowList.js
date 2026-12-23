@@ -111,7 +111,7 @@ export async function renderFollowList(type, profileUserId, currentUser) {
         if (!rows.length) {
             const emptyTitle = type === "followers" ? "No followers yet" : "Not following anyone yet";
             const emptyDescription = type === "followers"
-                ? "Publish a build to start building an audience."
+                ? "Publish a project and others can start following you."
                 : "Follow some builders to see their latest projects here.";
 
             listEl.innerHTML = `

@@ -50,7 +50,7 @@ What changes now (Milestone 11A, documentation only):
 What's deferred to a future, separately-approved migration:
 - Renaming `builds`/`project_drafts`/`build_revisions` tables or columns.
 - Renaming `BlueprintCard.js`, `BlueprintFeed.js`, and other existing components.
-- Rewriting existing UI copy ("Blueprint | Specbound" page titles, "Revision" labels) — this is a real, visible product-copy pass and should be scoped and executed deliberately, not silently bundled into an unrelated change.
+- Rewriting existing UI copy ("Blueprint | Specbound" page titles, "Revision" labels) — this is a real, visible product-copy pass and should be scoped and executed deliberately, not silently bundled into an unrelated change. **Done on 2026-12-23** as one change of its own. Code, files, addresses and tables keep their names.
 
 Until that migration happens, code comments and internal names referencing "Blueprint" or "Revision" are not bugs — they're known, tracked debt, tracked here.
 

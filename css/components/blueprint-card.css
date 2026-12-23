@@ -137,16 +137,6 @@
     gap: var(--space-1);
 }
 
-/* Technical/numeric data — see docs/MILESTONE_10_BRAND_REFRESH_ARCHITECTURE.md
-   §2. A version number is exactly the kind of value this typeface is
-   reserved for. */
-.blueprint-card-version {
-    color: var(--text-muted);
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-mono);
-    font-weight: var(--font-weight-medium);
-}
-
 .blueprint-card-body h3 {
     margin: var(--space-2) 0 var(--space-1);
     font-size: var(--font-size-xl);

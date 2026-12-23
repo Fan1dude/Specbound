@@ -145,7 +145,7 @@
         const cardsAfterInitialRender = document.querySelectorAll("#workshopSaved .saved-project-card");
         test("one wrapper card renders per saved project", cardsAfterInitialRender.length === 2, `got ${cardsAfterInitialRender.length}`);
         test("each wrapper contains a real BlueprintCard", document.querySelectorAll("#workshopSaved .blueprint-card").length === 2);
-        test("cards attribute the correct (other) builder, not 'Unknown Creator'", document.getElementById("workshopSaved").textContent.replace(/\s+/g, " ").includes("By alice") && !document.getElementById("workshopSaved").textContent.includes("Unknown Creator"));
+        test("cards attribute the correct (other) builder, not 'Unknown Builder'", document.getElementById("workshopSaved").textContent.replace(/\s+/g, " ").includes("By alice") && !document.getElementById("workshopSaved").textContent.includes("Unknown Builder"));
         test("count heading reflects the number of saved projects", document.getElementById("workshopSavedCount").textContent.includes("2"));
         test("each card has a Remove from Saved control", document.querySelectorAll(".saved-remove-btn").length === 2);
         test("BlueprintCard itself is unmodified — no data-build-id leaks onto the card", document.querySelector(".blueprint-card")?.hasAttribute("data-build-id") !== true);

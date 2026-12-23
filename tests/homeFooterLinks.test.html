@@ -45,11 +45,11 @@
 
         const heroActions = homeDoc.querySelector(".hero-actions");
         const heroLinks = [...(heroActions?.querySelectorAll("a") || [])];
-        const exploreLink = heroLinks.find(a => a.textContent.trim() === "Explore Blueprints");
-        const createLink = heroLinks.find(a => a.textContent.trim() === "Create Blueprint");
+        const exploreLink = heroLinks.find(a => a.textContent.trim() === "Explore Projects");
+        const createLink = heroLinks.find(a => a.textContent.trim() === "Start a Project");
 
-        test("Explore Blueprints points at pages/explore.html", exploreLink?.getAttribute("href") === "pages/explore.html", exploreLink?.getAttribute("href"));
-        test("Create Blueprint still points at pages/upload.html (unchanged)", createLink?.getAttribute("href") === "pages/upload.html", createLink?.getAttribute("href"));
+        test("Explore Projects points at pages/explore.html", exploreLink?.getAttribute("href") === "pages/explore.html", exploreLink?.getAttribute("href"));
+        test("Start a Project still points at pages/upload.html (unchanged)", createLink?.getAttribute("href") === "pages/upload.html", createLink?.getAttribute("href"));
         test("no #trending href remains anywhere on the homepage", !homeHtml.includes('href="#trending"'));
         test("no unused #trending section id was added as a workaround", homeDoc.getElementById("trending") === null);
         test("the homepage technology section has the stable #technologies id the footer now links to", homeDoc.getElementById("technologies") !== null);
@@ -115,11 +115,7 @@
         test("Publish -> pages/upload.html", linkMap["Publish"] === "pages/upload.html");
         test("Categories -> index.html#technologies (not the bare homepage)", linkMap["Categories"] === "index.html#technologies", linkMap["Categories"]);
         test("Workshop -> pages/workshop.html", linkMap["Workshop"] === "pages/workshop.html");
-        // Profiles is documented, unfixed, existing behavior — no dedicated
-        // builder/profile-discovery route exists in this app, so this
-        // deliberately still matches Explore's own href rather than being
-        // "fixed" to point somewhere that doesn't exist.
-        test("Profiles remains an alias to Explore (no dedicated profile-discovery route exists)", linkMap["Profiles"] === "pages/explore.html", linkMap["Profiles"]);
+        test("Find Builders opens the search for builders", linkMap["Find Builders"] === "pages/search.html?scope=creator", linkMap["Find Builders"]);
         test("Privacy -> pages/legal/privacy.html", linkMap["Privacy"] === "pages/legal/privacy.html");
         test("Terms -> pages/legal/terms.html", linkMap["Terms"] === "pages/legal/terms.html");
         test("Community Guidelines -> pages/legal/community-guidelines.html", linkMap["Community Guidelines"] === "pages/legal/community-guidelines.html");

@@ -138,7 +138,7 @@
 
                 test(
                     "missing build: the page says so, and nothing of the empty build page is left",
-                    isOnly(main, "Blueprint unavailable It may have been unpublished or deleted, or the link may be wrong. Explore Projects"),
+                    isOnly(main, "Project unavailable It may have been unpublished or deleted, or the link may be wrong. Explore Projects"),
                     textOf(main).slice(0, 300)
                 );
                 test("missing build: exactly one heading, an h1", headings(main) === "H1", headings(main));
@@ -152,7 +152,7 @@
 
                 test(
                     "failed request: the page says so and offers another try, and nothing of the empty build page is left",
-                    isOnly(main, "Blueprint unavailable This Blueprint could not be loaded. Check your connection and try again. Try Again"),
+                    isOnly(main, "Project unavailable This project could not be loaded. Check your connection and try again. Try Again"),
                     textOf(main).slice(0, 300)
                 );
                 test("failed request: Try Again is a real, usable button", main.querySelector("button")?.type === "button");
@@ -175,7 +175,7 @@
                     `export async function renderBuild() { throw new Error("broken"); } export async function renderRevisionView() {}`
                 );
 
-                test("a build that can't be drawn: same page as a failed request", isOnly(main, "Blueprint unavailable This Blueprint could not be loaded. Check your connection and try again. Try Again"), textOf(main).slice(0, 300));
+                test("a build that can't be drawn: same page as a failed request", isOnly(main, "Project unavailable This project could not be loaded. Check your connection and try again. Try Again"), textOf(main).slice(0, 300));
                 test("a build that can't be drawn: no view is recorded", !globalThis.__calls.includes("recordBuildView"), globalThis.__calls.join());
             }
 
