@@ -38,6 +38,15 @@ select {
     text-overflow: ellipsis;
 }
 
+/* With colors chosen in the system, our arrow could be invisible. */
+@media (forced-colors: active) {
+    select {
+        -webkit-appearance: auto;
+        appearance: auto;
+        background-image: none !important;
+    }
+}
+
 /* WebKit draws no box-shadow on these, so the same ring is an outline. */
 select:focus-visible,
 input[type="checkbox"]:focus-visible,

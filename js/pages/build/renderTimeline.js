@@ -46,10 +46,11 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
     const hasMore = newestFirst.length > INITIAL_REVISION_COUNT;
 
     // The comments below can be in use already. Whatever has the focus there
-    // stays where it is on the screen.
+    // stays where it is, if it is on the screen.
     const inUse = document.activeElement;
-    const isBelow = Boolean(inUse && container.compareDocumentPosition(inUse) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const top = isBelow ? inUse.getBoundingClientRect().top : 0;
+    const top = inUse?.getBoundingClientRect().top;
+    const keepInPlace = Boolean(inUse) && !container.contains(inUse) && top >= 0 && top < window.innerHeight
+        && Boolean(container.compareDocumentPosition(inUse) & Node.DOCUMENT_POSITION_FOLLOWING);
 
     container.innerHTML = `
         <div
@@ -86,7 +87,7 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
         if (wasExpanded) document.getElementById("toggleRevisionsBtn").click();
     }
 
-    if (isBelow) window.scrollBy({ top: inUse.getBoundingClientRect().top - top, behavior: "instant" });
+    if (keepInPlace) window.scrollBy({ top: inUse.getBoundingClientRect().top - top, behavior: "instant" });
 
     container.querySelectorAll("[data-edit-log]").forEach(button => {
         button.addEventListener("click", () => {
