@@ -15,9 +15,11 @@
 --    such as emptying one. No API call offers that; it is a second lock.
 --
 -- What is already stored is neither changed nor refused: an old username or
--- text that breaks a rule stays until its owner changes it. Only two old
--- usernames that differ in nothing but case would stop this migration, and
--- then it changes nothing (see migrations.md).
+-- text that breaks a rule stays until its owner changes it. There is one
+-- exception. If two usernames differ in nothing but case and there is no
+-- account behind one of the profiles, that one gets a neutral name: nobody
+-- could sign in to change it. If two people with accounts have such names,
+-- this migration stops and changes nothing (see migrations.md).
 --
 -- Rollback: 0059_profile_integrity_rollback.sql.
 
@@ -89,6 +91,11 @@ create trigger check_profile_texts
     before insert or update of username, display_name, bio, location, website, github, youtube, avatar_path
     on public.profiles
     for each row execute function public.check_profile_texts();
+
+update public.profiles as p
+set username = 'builder_' || right(p.id::text, 12)
+where not exists (select 1 from auth.users as u where u.id = p.id)
+    and exists (select 1 from public.profiles as other where lower(other.username) = lower(p.username) and other.id <> p.id);
 
 create unique index profiles_username_any_case_key on public.profiles (lower(username));
 
