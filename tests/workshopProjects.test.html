@@ -137,6 +137,16 @@
         test("the draft of a published project is not listed twice", text("#workshopDrafts h3") === "Shelf"
             && document.querySelectorAll("#workshopDrafts h3").length === 1);
 
+        // --- Something breaks ------------------------------------------------
+        const main = document.body.appendChild(Object.assign(document.createElement("div"), { id: "main", className: "is-loading" }));
+        db.nextSteps = { Desk: { toString() { throw new Error("broken"); } } };
+        await loadWorkshop();
+        test("an error while drawing does not leave the page loading",
+            !main.classList.contains("is-loading") && text("#workshopContinue").includes("Could not load your Workshop"), text("#workshopContinue"));
+        main.remove();
+        db.nextSteps = {};
+        await loadWorkshop();
+
         // --- Archive and restore ---------------------------------------------
         const settled = () => new Promise(done => setTimeout(done, 60));
         const click = async selector => { $(selector).click(); await settled(); };

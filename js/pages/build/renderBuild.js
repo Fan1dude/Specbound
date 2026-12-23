@@ -89,7 +89,7 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
     renderCreator(build, username);
 
     const cover = revisionMedia.find(media => media.is_cover) || revisionMedia[0] || null;
-    await renderCoverImageFromPath(cover?.storage_path, revision.snapshot_title || build.title);
+    const coverShown = renderCoverImageFromPath(cover?.storage_path, revision.snapshot_title || build.title);
 
     renderOverview(
         build,
@@ -153,7 +153,9 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
         // recorded" for this one field rather than a misleading empty
         // inventory.
         setupInventory: hasSnapshot && revision.setup_inventory ? revision.setup_inventory : null,
-        hasSnapshot
+        hasSnapshot,
+        // A promise: nothing else should wait for the address of the picture.
+        coverShown
     };
 }
 
