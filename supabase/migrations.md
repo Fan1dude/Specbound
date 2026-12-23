@@ -2509,7 +2509,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
   functions of `0042`. A version from before `0064` does not know its tags, so
   restoring it leaves the tags of the draft alone.
 - **Order**: apply it **before** its website goes live, or Search fails for
-  everybody. The website of today works with it as before.
+  everybody, and a draft in which somebody types a tag cannot be saved or
+  published any more. The website of today works with it as before.
 - **After applying**: give a test project a tag, publish it, and search for it.
 - **Testing**: `migration_0064_tags.test.sql`, `tests/tags.test.html`,
   `tests/searchBuilds.test.html`, `tests/searchPage.test.html`.
