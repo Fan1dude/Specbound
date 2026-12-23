@@ -151,7 +151,7 @@ This approval record is a governance fact — it does not itself publish, draft,
 - [x] Decision: Keep invite-code gating (`BETA_INVITE_REQUIRED`) enabled until **all** of the following are live: (a) real Privacy Policy, Terms of Service, and Affiliate Disclosure are published; (b) signup-time acceptance controls (age-13+ and U.S.-eligibility attestations, item 5/item 7) are built and live; and (c) self-service account deletion (item 11) is built. Do not open public signup before all three are in place.
 - Approver: Adult operator (identity retained in a private operational record, not committed to this repository)
 - Date: 2026-08-29
-- Implementation status: The gate itself is already satisfied — signup remains invite-only today, unchanged by this decision. The three listed prerequisites are not yet built; see the specification document's "Remaining implementation prerequisites."
+- Implementation status: The gate itself is already satisfied — signup remains invite-only today, unchanged by this decision. Of the three listed prerequisites, (c) has been live since 2026-12-23 (item 11); (a) and (b) are not yet built. See the specification document's "Remaining implementation prerequisites."
 
 ---
 
@@ -166,11 +166,13 @@ This approval record is a governance fact — it does not itself publish, draft,
 - [x] Decision: Keep data for as long as an account exists. Data is deleted or anonymized only through the approved deletion process (item 11) following a valid request — no automatic, blanket expiration/TTL policy is adopted.
 - Approver: Adult operator (identity retained in a private operational record, not committed to this repository)
 - Date: 2026-08-29
-- Implementation status: Matches current database behavior already (no TTL exists anywhere) — this decision formally adopts that reality as the stated policy. The "approved deletion process" this policy depends on is not yet fully self-service — see item 11.
+- Implementation status: Matches current database behavior already (no TTL exists anywhere) — this decision formally adopts that reality as the stated policy. The "approved deletion process" this policy depends on has been self-service since 2026-12-23 — see item 11. Encrypted backups made before a deletion still contain the account until they are deleted; how long to keep them has not been decided (`docs/OPERATIONS.md` §13.2).
 
 ---
 
 ## 11. What should the account-deletion process be, and how should "legal hold" situations be handled?
+
+**Update, 2026-12-23**: the next two paragraphs describe the product when this was decided. See "Implementation status" below for today.
 
 **Why it matters**: Specbound has no self-service "delete my account" button today — only a detailed, manual, staff-run procedure that has never actually been run against real production data and requires your personal sign-off for every individual case (see `docs/OPERATIONS.md` §10, summarized in the specification document §3/§4/§10). That procedure already reflects one real decision that's already been made — that a departing user's published projects get permanently deleted along with their account, not anonymized or kept — but several things around it are still open.
 
@@ -181,11 +183,13 @@ This approval record is a governance fact — it does not itself publish, draft,
 - [x] Decision: **Build self-service account deletion before public registration opens** — it is one of item 9's explicit prerequisites for lifting invite-gating. Permit a documented, private legal hold **only when legally necessary**, to pause deletion for a specific account.
 - Approver: Adult operator (identity retained in a private operational record, not committed to this repository)
 - Date: 2026-08-29
-- Implementation status: Not yet implemented. Today, full-account deletion remains the manual, staff-run procedure in `docs/OPERATIONS.md` §10 (never executed against production). Self-service **per-build** deletion already exists (migration `0043`, see specification §3) — full-account self-service deletion does not yet exist. No legal-hold mechanism exists in the schema today.
+- Implementation status: **Live since 2026-12-23.** Owners delete their own account in Settings → Delete Account. The manual procedure in `docs/OPERATIONS.md` §10 remains for owners who have lost access; it has still never been run in production. An active legal hold stops a deletion. There is no screen for placing one: a staff account does it with a database function, or an approved SQL command does (`docs/OPERATIONS.md` §10.15).
 
 ---
 
 ## 12. How should anonymized feedback and moderation-audit records be treated?
+
+**Update, 2026-12-23**: the next two paragraphs describe the product when this was decided. See "Implementation status" below for today.
 
 **Why it matters**: two specific, already-built pieces of Specbound's design touch this directly. First, feedback someone submits (bug reports, suggestions) is designed to survive their account being deleted — their identity is stripped out, but the feedback text stays, forever, by design (see specification §3/§4). Second, the internal moderation audit log (who took what moderation action, and when) gets *deleted* if the moderator who authored those actions later deletes their own account — which is the opposite of what you'd usually want from an audit trail, and Specbound's own procedure already flags this as something requiring your explicit acknowledgment every time it comes up, rather than letting it happen silently.
 
@@ -196,7 +200,7 @@ This approval record is a governance fact — it does not itself publish, draft,
 - [x] Decision: **Retain feedback in anonymized form after account deletion** (confirms the current design as acceptable, no change needed). **Preserve moderation audit records while removing departed users' or moderators' identities where necessary** — the audit entry itself must survive, with attribution stripped, rather than being deleted along with the account.
 - Approver: Adult operator (identity retained in a private operational record, not committed to this repository)
 - Date: 2026-08-29
-- Implementation status: The feedback half already matches current behavior (`feedback_submissions.user_id` → `SET NULL` on deletion, row retained) — no change needed there. **The moderation-audit half is a decided change from current behavior**, not yet implemented: `moderation_actions.actor_id` today cascade-*deletes* the entire row when the acting moderator's account is deleted (per migration `0028`'s original design), rather than anonymizing it. Implementing this decision requires a schema/migration change (changing that column's `ON DELETE` behavior from `CASCADE` to `SET NULL` or equivalent) — not yet done. See the specification document's "Remaining implementation prerequisites."
+- Implementation status: The feedback half already matches current behavior (`feedback_submissions.user_id` → `SET NULL` on deletion, row retained) — no change needed there. **The moderation-audit half has been live since 2026-12-23** (migration `0045`): when a moderator's account is deleted, the entries they made stay, with their identity removed. Entries about a deleted account also stay, with its former internal id and the note written at the time. Whether keeping that id fits this decision is for the adult owner to confirm.
 
 ---
 
@@ -397,8 +401,8 @@ This approval record is a governance fact — it does not itself publish, draft,
 - [x] 8. Teen (13-17) safeguards decided (public-visibility warnings, not differentiated defaults) — *not yet implemented*
 - [x] 9. Signup-closed-until-review posture confirmed (invite gating stays on until 3 named prerequisites are live)
 - [x] 10. Data-retention periods decided (indefinite while account exists; deletion/anonymization via approved process)
-- [x] 11. Account-deletion and legal-hold approach decided (self-service deletion required before public registration; documented private legal hold) — *not yet implemented*
-- [x] 12. Anonymized feedback / moderation-audit retention decided (feedback: matches current behavior; moderation audit: requires a schema change) — *moderation-audit half not yet implemented*
+- [x] 11. Account-deletion and legal-hold approach decided (self-service deletion required before public registration; documented private legal hold) — *live since 2026-12-23*
+- [x] 12. Anonymized feedback / moderation-audit retention decided (feedback: matches current behavior; moderation audit: identity removed, entry kept) — *live since 2026-12-23*
 - [x] 13. User-content ownership/license decided (user-owned, non-exclusive license to Specbound) — *not yet drafted into Terms*
 - [x] 14. Prohibited-content and enforcement approach finalized (Community Guidelines incorporated into Terms; proportionate vs. immediate removal) — *not yet drafted into Terms*
 - [x] 15. Copyright/DMCA contact and process established (`support@specboundapp.com`; formal agent registration deferred) — *intake process not yet implemented*

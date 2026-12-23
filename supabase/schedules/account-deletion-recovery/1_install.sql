@@ -1,7 +1,7 @@
--- PROPOSED, NOT APPLIED. Not a migration: it sits outside supabase/migrations
--- so that no push or reset can run it. Run it by hand, as its own approved
--- step, after both functions are deployed and checked (docs/DEPLOYMENT.md
--- §8.2). Schedules account-deletion-recovery every 15 minutes
+-- Installed in production on 2026-12-23 (UTC). Not a migration: it sits outside
+-- supabase/migrations so that no push or reset can run it. Run it by hand, as
+-- its own approved step, after both functions are deployed and checked
+-- (docs/DEPLOYMENT.md §8.2). Schedules account-deletion-recovery every 15 minutes
 -- on the production project, xpxjqyraizntbtijzoyp, and nowhere else: the
 -- address is fixed below, so no Vault value can send the secret elsewhere.
 --
