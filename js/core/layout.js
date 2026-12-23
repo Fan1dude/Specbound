@@ -305,6 +305,7 @@ export function loadFooter(pathPrefix = "") {
                 <a href="${pathPrefix}pages/legal/privacy.html">Privacy</a>
                 <a href="${pathPrefix}pages/legal/terms.html">Terms</a>
                 <a href="${pathPrefix}pages/legal/community-guidelines.html">Community Guidelines</a>
+                <a href="${pathPrefix}pages/legal/affiliate-disclosure.html">Affiliate Disclosure</a>
             </nav>
 
             <!-- Required, verbatim Amazon Associates Operating Agreement

@@ -1,0 +1,22 @@
+name: Whole journey
+on:
+  push:
+    branches: [scratch/journey]
+permissions:
+  contents: read
+jobs:
+  journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global --ignore-scripts supabase@3.7.0
+      - run: cd tools/ci && npm ci --ignore-scripts && npx --no playwright install --with-deps chromium
+      - run: echo "ACCOUNT_DELETION_RECOVERY_SECRET=$(openssl rand -hex 32)" > supabase/functions/.env
+      - run: supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
+      - run: node e2e/journey.mjs

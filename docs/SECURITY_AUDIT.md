@@ -162,7 +162,7 @@ Most important first. The second column says what holds once the pull request is
 | Compare the live database with the migrations once, with `supabase db diff --remote --schema public,storage`, and look at Supabase's Security Advisor | §4 is proven for local copies. The oldest migration was written afterwards (`docs/DATABASE.md`) | Owner approves, then code |
 | Protect `main` on GitHub: only through pull requests, and only when the checks pass | What reaches `main` goes live at once | Owner |
 | Turn on the alarm for the size of the database and Storage (`supabase/schedules/size-alerts`), after the alerts of #47. Look at the traffic by hand (`docs/OPERATIONS.md` §9.1) | Somebody should hear about it before a quota of the plan is reached | Owner |
-| Make it easier to report a weakness in private: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | Until then, write to support@specboundapp.com, not in a public issue | Owner |
+| Make it easier to report a weakness in private: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | `SECURITY.md` is written: write to support@specboundapp.com, not in a public issue. Left: switch the GitHub feature on ([how](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository)) | Owner |
 
 ### Next
 

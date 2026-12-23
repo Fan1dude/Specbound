@@ -1,4 +1,5 @@
-import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
+import { escapeHtml } from "../../utils/escapeHtml.js";
+import { renderExternalLink } from "../../utils/affiliateLink.js";
 import { getSpecDisplayName, isSpecEntryFilled, isValidHttpUrl } from "../../utils/specifications.js";
 
 // specifications === null means "not recorded for this revision" (a
@@ -46,7 +47,7 @@ function renderSpecValue(value) {
     const displayName = getSpecDisplayName(value);
 
     if (isValidHttpUrl(displayName)) {
-        return `<a class="spec-item-link" href="${escapeAttribute(displayName)}" target="_blank" rel="noopener noreferrer">View product</a>`;
+        return renderExternalLink({ url: displayName, text: "View product", className: "spec-item-link" });
     }
 
     return `<p>${escapeHtml(displayName)}</p>`;
