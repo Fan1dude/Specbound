@@ -64,9 +64,9 @@
             return document.getElementById("main");
         }
 
-        const openBuild = (getBuildBySlug, renderBuild = mock("renderBuild", "renderRevisionView")) => openPage({
+        const openBuild = (getBuildBySlug, renderBuild = mock("renderBuild", "renderRevisionView"), query = "slug=some-build") => openPage({
             file: "build.html",
-            query: "slug=some-build",
+            query,
             script: "../js/pages/build/loadBuild.js",
             start: "loadBuild",
             mocks: {
@@ -187,6 +187,21 @@
                 );
 
                 test("an existing build: the page is drawn as before", main.className === "build-page" && textOf(document.getElementById("buildTitle")) === "Drawn", main.className);
+            }
+
+            // --- A link to the comments, which are hidden when the page opens ---
+            {
+                const scrolledTo = [];
+                const real = Element.prototype.scrollIntoView;
+                Element.prototype.scrollIntoView = function () { scrolledTo.push(`${this.id} ${globalThis.__calls.includes("renderComments")}`); };
+                const drawn = `export async function renderBuild() {} export async function renderRevisionView() {}`;
+                const found = `return { id: "b1", slug: "some-build", user_id: "u1" };`;
+
+                await openBuild(found, drawn, "slug=some-build#commentsList");
+                test("a link to the comments goes there, once they are drawn", scrolledTo.join() === "commentsList true", scrolledTo.join());
+                await openBuild(found, drawn);
+                test("any other link stays at the top", scrolledTo.length === 1, scrolledTo.join());
+                Element.prototype.scrollIntoView = real;
             }
 
             // --- The editor can't get its draft ---

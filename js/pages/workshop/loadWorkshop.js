@@ -16,6 +16,16 @@ export async function loadWorkshop() {
     // Archiving loads the page again. If two of these overlap, the older answer
     // must not replace the newer one.
     const load = ++latestLoad;
+
+    try {
+        await showLatest(load);
+    } catch (error) {
+        console.error("Workshop error:", error);
+        if (load === latestLoad) showWorkshopUnavailable();
+    }
+}
+
+async function showLatest(load) {
     const user = await requireAuth("login.html");
 
     if (!user) return;
