@@ -55,8 +55,10 @@ const LINES = [
     new RegExp(`      (?:-| ) run: (?:${COMMANDS.map(command => command.source).join("|")})`)
 ].map(line => new RegExp(`^(?:${line.source})$`));
 
-for (const name of readdirSync(WORKFLOWS)) {
-    const text = readFileSync(join(WORKFLOWS, name), "utf8").replaceAll("\r\n", "\n"), [title] = text.split("\n", 1);
+const workflows = readdirSync(WORKFLOWS).map(name => [name, readFileSync(join(WORKFLOWS, name), "utf8").replaceAll("\r\n", "\n")]);
+
+for (const [name, text] of workflows) {
+    const [title] = text.split("\n", 1);
     if (!text.startsWith(`${title}\n${TOP}`)) {
         problems.push(`${name}: its first lines must be a name and then the ones in check-workflows.js, which say when it runs and that it can only read.`);
         continue;
@@ -66,6 +68,12 @@ for (const name of readdirSync(WORKFLOWS)) {
             problems.push(`${name}: ${line.trim()}\n  check-workflows.js does not know this kind of line. Add it there only if it follows the rules in docs/CI.md §2.`);
         }
     });
+}
+
+// Two pull requests that change the same place in a workflow can lose one of these.
+for (const name of readdirSync(SCRIPT_DIR).filter(name => /^(?:check|run)-.*\.js$/.test(name))) {
+    const step = new RegExp(`^ +(?:- )?run: node tools/ci/${name}\\b`, "m");
+    if (!workflows.some(([, text]) => step.test(text))) problems.push(`tools/ci/${name}: no workflow runs it.`);
 }
 
 const { packages } = JSON.parse(readFileSync(join(SCRIPT_DIR, "package-lock.json"), "utf8"));
