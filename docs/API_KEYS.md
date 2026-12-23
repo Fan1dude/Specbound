@@ -53,7 +53,7 @@ The functions use the secret key named `default`. Create the new key before dele
 1. In the dashboard, create a second secret key under another name, for example `default_2`.
 2. In `supabase/functions/_shared/apiKeys.ts`, make `secretKey` read that name. `publishableKey` must go on reading `default`. `apiKeys.test.ts` beside it names the key too. Deploy the three functions and test them as above.
 3. Only then delete the old key. It cannot be brought back.
-4. Straight away, send the recovery function one more request. Only now does a `200` show that the functions use the new key: while both keys exist, either one works. If it answers anything else, the deployment in step 2 did not work. Repeat it; until then, no account can be deleted.
+4. Straight away, send the recovery function one more request, and look at its log. It uses the new key if it answers `200` and the log shows no `LEGACY_API_KEY`. Before step 3, a `200` proves nothing, because the old key works too. If it shows anything else, the deployment in step 2 did not work. Repeat it; until then, no account can be deleted, unless the legacy keys are still active.
 
 **If the key may have leaked, delete it first.** Whoever has it can read and change everything. Until the functions read the new key, account deletion is refused before anything is removed (unless the legacy keys are still active: then the functions use those), and unfinished deletions wait and are retried.
 
