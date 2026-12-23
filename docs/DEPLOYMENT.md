@@ -389,8 +389,8 @@ This describes Cloudflare Pages' documented rollback **capability**. **No live r
 Genuinely open items — nothing here is marked complete without evidence:
 
 - SMTP/email provider configuration for production traffic — Supabase's default email service has strict rate limits, not recommended at scale. Not verified in this task.
-- Deciding on managed backups or point-in-time recovery. Checked 2026-12-23: do not rely on either; see `docs/OPERATIONS.md` §13.
-- Connecting an alert for account deletions that need a person (`docs/OPERATIONS.md` §10.16). Until then, check weekly.
+- Deciding on managed backups or point-in-time recovery (`docs/OPERATIONS.md` §13).
+- Deciding how a person learns of an account deletion that needs them (`docs/OPERATIONS.md` §10.16).
 - Moving all three Edge Functions off Supabase's legacy keys before early 2027 (`docs/OPERATIONS.md` §5).
 - A real production password-reset email test, confirming the emailed link resolves to `https://specboundapp.com`.
 - A real rollback drill (§13) — capability is documented, a live test is not.

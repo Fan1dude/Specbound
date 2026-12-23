@@ -353,16 +353,17 @@ begin
   insert into public.account_deletion_jobs (former_user_id) values (v_target);
 end $$;
 
--- Whose deletion was just queued.
-select j.former_user_id, u.email, p.username, j.state, j.created_at
+-- The deletions of the last hour, and who queued them.
+select j.former_user_id, u.email, p.username, j.state, j.created_at, m.actor_id as queued_by
 from public.account_deletion_jobs as j
 left join auth.users as u on u.id = j.former_user_id
 left join public.profiles as p on p.id = j.former_user_id
-order by j.created_at desc
-limit 1;
+left join public.moderation_actions as m on m.target_id = j.former_user_id and m.created_at = j.created_at
+where j.created_at > now() - interval '1 hour'
+order by j.created_at desc;
 ```
 
-**Check that it shows the right person.** If it does not, or if this was a mistake for any other reason, cancel it at once (§10.11) with the `former_user_id` it shows, not with the id you meant to use.
+**Check that the newest row with your own id under `queued_by` shows the right person.** Other rows are someone else's. If it does not, or if this was a mistake for any other reason, cancel it at once (§10.11) with the `former_user_id` in that row, not with the id you meant to use.
 
 From then on the owner can no longer add or edit anything. The worker runs every 15 minutes, and starts at its first run that is at least about two minutes after this.
 
@@ -407,7 +408,7 @@ Notify the requester through whichever channel their request arrived on (§10.1)
 - [ ] Your account and all published builds have been removed.
 - [ ] Uploaded images and other Storage objects: removed — or, if any still need a person, name what remains and give an expected completion window (§10.8).
 - [ ] Feedback you submitted remains on record with your identity removed (anonymized), not deleted. Its text and the address of the page it was sent from are kept as they were — this is an existing Milestone 26 design, not specific to your request.
-- [ ] Reports you filed were deleted along with your account. Reports about you or your content are kept, under your former account's internal id. If you ever reviewed reports or took other action as a moderator, those records remain on file with your identity removed.
+- [ ] Reports you filed were deleted along with your account. Reports about you or your content are kept, under the internal id of your former account or of that content. If you ever reviewed reports or took other action as a moderator, those records remain on file with your identity removed.
 - [ ] An internal record of this deletion and an audit entry are kept for accountability under platform policy. They hold your former account's internal id but no other personal data.
 - [ ] When your account last viewed each public project is still recorded under that internal id (§10.3's table; leave this out once it is fixed).
 - [ ] Encrypted backups made before the deletion still contain your data until they are deleted (§13.2).
@@ -435,7 +436,7 @@ from cancelled where m.id = cancelled.id
 returning m.target_id;
 ```
 
-  **If it returns a row,** the worker had not started: nothing was deleted, and the deletion is cancelled. **If it returns nothing,** look at the job (§10.7). No job means that it was already cancelled, or that this is not the id that was queued. Any job means that deletion may have begun, or that the owner started it themselves: tell the adult owner at once. What is gone can come only from that day's backup, and only a legal hold (§10.15), which needs their approval, stops the rest.
+  **If it returns a row,** the worker had not started: nothing was deleted, and the deletion is cancelled. **If it returns nothing,** look at the job (§10.7). No job means that it was already cancelled, or that this is not the id that was queued: run the last query of §10.6 again to see which one was. Any job means that deletion may have begun, or that the owner started it themselves: tell the adult owner at once. What is gone can come only from that day's backup, and only a legal hold (§10.15), which needs their approval, stops the rest.
 
 - **Irreversible once the worker starts**: the content, the Auth account and the files. Supabase has no "undelete" for any of them. Recovery means restoring that day's backup to an isolated local stack (§13.2) and recovering rows by hand — not something to attempt against the live project.
 
@@ -463,13 +464,15 @@ Never rerun this procedure blindly after an interruption. The job row says what 
 
 | State | What it means | What to do |
 |---|---|---|
-| No row | §10.6 never finished, or was cancelled (§10.11). Either way nothing was deleted | Start again from §10.3 |
+| No row | §10.6 never finished, or was cancelled (§10.11). Either way nothing was deleted | Look at the audit entry (below). If it says `CANCELLED`, stop and get approval again (§10.2). Otherwise start again from §10.3 |
 | `db_prepared` | Waiting, or deleting the content and the Auth account | Wait |
 | `auth_deleted` | The account is gone; its files are being removed | Wait |
 | `storage_cleaned` | Finished | §10.9 |
 | `failed` | The worker gave up, or some files need a person | §10.16 |
 
 "Wait" is safe: the worker retries by itself, less often each time, and gives up only after 20 attempts. A legal hold pauses it (§10.3, query 2a). If a job is still waiting after a day without a hold, `last_error_code` and the function's log say why, and §10.16's health check reports it.
+
+The audit entry: `select created_at, note from public.moderation_actions where action_type = 'account_deleted' and target_id = '<TARGET_USER_ID>' order by created_at;`
 
 If the target's id was lost with the operator's session, see §10.13 before anything else. **If what you find fits none of these, stop** and escalate to an adult owner rather than improvising a workaround.
 
@@ -522,9 +525,11 @@ where user_id = '<TARGET_USER_ID>' and released_at is null;
 
 **How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed, or is more than a day old and not paused by a legal hold. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until an alert is connected, check weekly.
 
-**What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count from public.account_deletion_jobs where state = 'failed';`
+**What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count, public.has_active_legal_hold(former_user_id) as held from public.account_deletion_jobs where state = 'failed';`
 
-- `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference. If a file with no recorded owner turns out not to be theirs, leave it alone and take it off the list, as shown below.
+**If `held` is true, delete nothing.** Only resume the job (below). It then waits until the hold is released, and the health check stops reporting it. Run the query again right before you delete any file, in case a hold was placed meanwhile.
+
+- `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference. If a file with no recorded owner turns out not to be theirs, leave it alone and take it off the list, as shown below. If the job lists it again after you resume it, stop and ask the adult owner.
 - `auth_admin_failed`, `auth_user_still_present`, `storage_cleanup_partial`, `attempts_exhausted`: read the function and Auth logs for the cause and fix that.
 - `foreign_path_count` above zero: the account had listed files belonging to someone else. They were left alone. Many of these suggests someone was trying to have them deleted.
 
@@ -747,7 +752,7 @@ Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-
 **Taking a backup.** Before a schema change or any irreversible work:
 
 1. Include all of: the roles, schema and data of the database (with `auth` and the Storage records), the migration ledger, and the Storage files themselves. A database dump does not contain the files.
-2. Encrypt it as it is written, with a passphrase the adult owner keeps in a password manager. Never write it to disk unencrypted, and never put the passphrase in a command, chat or log.
+2. Encrypt it as it is written, with a passphrase the adult owner keeps in a password manager. Never write it to disk unencrypted, and never put the passphrase in a command, chat or log. `supabase db dump` breaks this by itself: Docker keeps what it prints in a log file until the command ends. Run `pg_dump` in a container with logging turned off (`--log-driver none`) instead, or work only on a computer whose disk is encrypted.
 3. Record checksums, and keep it outside this repository. It contains personal data: restrict who can read it, and delete it when it is no longer needed. A backup also still holds accounts deleted after it was taken. Keep a second encrypted copy on another device, or in storage the adult owner controls: a single copy is lost with the computer it is on.
 4. Restore it into an isolated local stack and compare row counts, file contents, grants, policies, functions and triggers with production. **A backup that has not been restored is not yet a backup.** Remove the stack afterwards.
 5. When restoring into a hosted project, check the triggers `account_deletion_guard` (on both `auth.users` and `storage.objects`) and `on_auth_user_created`. The first enforces legal holds, and a restore can leave them out because `auth` and `storage` already exist there. The scheduled jobs and the Vault secret must also be set up again (`docs/DEPLOYMENT.md` §8.2).

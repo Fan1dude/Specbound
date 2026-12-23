@@ -183,7 +183,7 @@ This approval record is a governance fact — it does not itself publish, draft,
 - [x] Decision: **Build self-service account deletion before public registration opens** — it is one of item 9's explicit prerequisites for lifting invite-gating. Permit a documented, private legal hold **only when legally necessary**, to pause deletion for a specific account.
 - Approver: Adult operator (identity retained in a private operational record, not committed to this repository)
 - Date: 2026-08-29
-- Implementation status: **Live since 2026-12-23.** Owners delete their own account in Settings → Delete Account. The manual procedure in `docs/OPERATIONS.md` §10 remains for owners who have lost access; it has still never been run in production. An active legal hold stops a deletion. There is no screen for placing one, and the database function needs a staff account, which does not exist yet; until then an approved SQL command does it (`docs/OPERATIONS.md` §10.15).
+- Implementation status: **Live since 2026-12-23.** Owners delete their own account in Settings → Delete Account. The manual procedure in `docs/OPERATIONS.md` §10 remains for owners who have lost access; it has still never been run in production. An active legal hold stops a deletion. There is no screen for placing one: a staff account does it with a database function, or an approved SQL command does (`docs/OPERATIONS.md` §10.15).
 
 ---
 
