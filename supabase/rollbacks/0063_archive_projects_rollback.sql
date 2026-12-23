@@ -11,6 +11,14 @@ begin;
 set local lock_timeout = '5s';
 
 drop function public.set_build_archived(uuid, boolean);
+
+-- As in 0001.
+drop trigger set_project_drafts_updated_at on public.project_drafts;
+create trigger set_project_drafts_updated_at
+    before update on public.project_drafts
+    for each row
+    execute function public.set_updated_at();
+
 alter table public.project_drafts drop column archived_at;
 alter table public.builds drop column archived_at;
 
