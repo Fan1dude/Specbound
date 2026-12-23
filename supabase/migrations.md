@@ -2525,6 +2525,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
   (`docs/OPERATIONS.md` §7). `report_client_error()` keeps the limits.
 - **Order**: any. Without it, the website's reports are dropped without a word.
 - **After applying**: in the browser's console on the site, run
-  `setTimeout(() => { throw new Error("test") })` and look for the row.
+  `Promise.reject("test")` and look for a row with the message `[text]`. An
+  `Error` made in the console is not reported: it is not from one of our files.
 - **Testing**: `migration_0065_client_errors.test.sql`,
   `access_matrix.test.sql`, `tests/errorMonitoring.test.html`.

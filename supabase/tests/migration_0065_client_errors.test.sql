@@ -55,17 +55,21 @@ begin
     perform pg_temp.report(null, '');
     perform pg_temp.ok('one without a message is dropped', (select count(*) = 2 from public.client_errors));
 
-    perform pg_temp.report(repeat('ä', 5000), repeat('ö', 5000), repeat('ü', 5000), repeat('x', 5000));
-    perform pg_temp.report(repeat('ä', 5000), repeat('ö', 5000));
-    select * into v_row from public.client_errors where page like 'ä%';
-    perform pg_temp.ok('a long one is cut, and found again', v_row.times = 2 and (length(v_row.page), length(v_row.message), length(v_row.stack), length(v_row.user_agent))
-        = (200, 300, 2000, 300));
+    perform pg_temp.report(repeat('ä', 5000), repeat('😀', 5000), E'at x\n' || repeat('😀', 5000), repeat('x', 5000));
+    perform pg_temp.report(repeat('ä', 5000), repeat('😀', 5000));
+    select * into v_row from public.client_errors where page like '??%';
+    perform pg_temp.ok('a long one is cut, to that many bytes, and found again', v_row.times = 2 and v_row.stack like E'at x\n??%'
+        and (octet_length(v_row.page), octet_length(v_row.message), octet_length(v_row.stack), octet_length(v_row.user_agent)) = (200, 300, 2000, 300));
 
-    update public.client_errors set last_seen = now() - interval '31 days', first_seen = now() - interval '90 days' where page = '/a';
-    update public.client_errors set first_seen = now() - interval '90 days' where page = '/b';
-    perform pg_temp.report('/c', 'Broken');
-    perform pg_temp.ok('after 30 days without it, an error is deleted; one that still happens stays',
-        (select array_agg(page order by page) from public.client_errors where length(page) = 2) = '{/b,/c}');
+    update public.client_errors set first_seen = now() - interval '31 days' where page = '/a';
+    update public.client_errors set first_seen = now() - interval '29 days' where page = '/b';
+    perform pg_temp.report('/b', 'Broken');
+    perform pg_temp.ok('after 30 days an error is deleted, with any other report',
+        (select array_agg(page order by page) from public.client_errors where length(page) = 2) = '{/b}');
+    update public.client_errors set first_seen = now() - interval '31 days' where page = '/b';
+    perform pg_temp.report('/b', 'Broken');
+    perform pg_temp.ok('also one that still happens: it starts again', (select times = 1 and first_seen = now() from public.client_errors where page = '/b'));
+    update public.client_errors set first_seen = now() - interval '2 days' where page = '/b';
 
     perform pg_temp.report('/d', 'Error ' || n) from generate_series(1, 300) n;
     perform pg_temp.ok('no more than 200 new ones in a day',

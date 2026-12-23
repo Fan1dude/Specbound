@@ -2,10 +2,27 @@ import { reportClientError } from "../repositories/errorRepository.js";
 
 // Reports errors that nothing on the page caught (docs/OPERATIONS.md §7). What
 // people wrote, who they are and how they are signed in must never be in a
-// report (§13.4), so only what is known to be harmless is let through.
+// report (§13.4). A message can contain any of that, so only messages that
+// browsers themselves write about code are let through.
 
 const MOST_REPORTS_PER_PAGE = 5;
 const MOST_FRAMES = 10;
+const HIDDEN = "[text]";
+
+const NAME = String.raw`[\w$.]{1,80}`;
+const KNOWN_MESSAGES = [
+    String.raw`Cannot (?:read|set) properties of (?:null|undefined)(?: \((?:reading|setting) '${NAME}'\))?`,
+    String.raw`Cannot access '${NAME}' before initialization`,
+    String.raw`Can't find variable: ${NAME}`,
+    String.raw`can't access property "${NAME}", ${NAME} is (?:null|undefined)`,
+    String.raw`can't access lexical declaration '${NAME}' before initialization`,
+    String.raw`${NAME} is not (?:a function|a constructor|defined|iterable|an object)(?: \(evaluating '${NAME}(?:\(\))?'\))?`,
+    String.raw`${NAME} is (?:null|undefined)`,
+    String.raw`Assignment to constant variable\.`,
+    String.raw`Maximum call stack size exceeded\.?|too much recursion`,
+    String.raw`Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.`,
+    String.raw`The operation (?:was aborted|timed out)\.?|signal (?:is aborted without reason|timed out)`
+].map(source => new RegExp(`^(?:${source})$`));
 
 const reported = new Set();
 
@@ -13,11 +30,19 @@ window.addEventListener("error", event => report(event.error ?? event.message));
 window.addEventListener("unhandledrejection", event => report(event.reason));
 
 function report(error) {
-    const isOurs = !(error instanceof Error) || getFrames(error).length > 0;
-    const message = describe(error);
+    const frames = error instanceof Error ? getFrames(error) : [];
+    const text = typeof error === "string" ? error : error?.message;
 
     // An error of a browser extension, or one that says nothing.
-    if (!isOurs || !message || message === "Script error.") return;
+    if (error instanceof Error && !frames.length) return;
+    if (typeof text !== "string" || !text || text === "Script error.") return;
+
+    const kind = error instanceof Error && /^\w{1,40}$/.test(error.name) ? `${error.name}: ` : "";
+    const known = redact(text);
+    // Its place in the code tells apart what the text no longer can.
+    const place = known === HIDDEN && frames.length ? ` ${frames[0]}` : "";
+    const message = `${kind}${known}${place}`.slice(0, 300);
+
     if (reported.has(message) || reported.size >= MOST_REPORTS_PER_PAGE) return;
 
     reported.add(message);
@@ -25,33 +50,17 @@ function report(error) {
     reportClientError({
         page: location.pathname,
         message,
-        stack: error instanceof Error ? getFrames(error).join("\n") : "",
+        stack: frames.join("\n"),
         userAgent: navigator.userAgent
     }).catch(() => {
         // Nothing to do about it, and it must not be reported in turn.
     });
 }
 
-function describe(error) {
-    const name = error instanceof Error ? `${error.name}: ` : "";
-    const text = typeof error === "string" ? error : error?.message;
-
-    return typeof text === "string" && text ? (name + redact(text)).slice(0, 300) : "";
-}
-
-// Anything in quotes can be a text that somebody wrote. The names that the
-// browser itself puts there, as in "(reading 'title')", are kept.
 export function redact(text) {
-    return text
-        .slice(0, 1000)
-        .replace(/n't\b/g, "n not")
-        .replace(/\((reading|setting) '([\w$]{1,40})'\)/g, "($1 $2)")
-        .replace(/(["'`“‘])[\s\S]*?(?:["'`”’]|$)/g, "[text]")
-        .replace(/\bhttps?:\/\/\S+/g, "[address]")
-        .replace(/\S+@\S+/g, "[email]")
-        .replace(/\b(?=[\w-]*\d)[\w-]{20,}(\.[\w-]+)*/g, "[code]")
-        .replace(/\s+/g, " ")
-        .trim();
+    const message = text.slice(0, 1000).replace(/^Uncaught (?:\w{1,40}: )?/, "");
+
+    return KNOWN_MESSAGES.some(known => known.test(message)) ? message : HIDDEN;
 }
 
 // "at loadBuild (/js/pages/build/loadBuild.js:42:13)": only our own files, and

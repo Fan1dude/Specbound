@@ -7,7 +7,9 @@
 -- 1. One row for each error and page. It says how often it happened, and nothing
 --    about who it happened to, except whether anybody signed in was among them.
 -- 2. Everybody can report, so the function sets the limits: how long a report
---    is, how many new ones there are in a day, and how long they stay.
+--    is, how many new ones there are in a day, and how long they stay. What the
+--    website sends is plain ASCII. Anything else becomes a "?", so that every
+--    character is one byte and the table stays under about 25 MB.
 --
 -- Rollback: 0065_client_errors_rollback.sql.
 
@@ -32,7 +34,6 @@ create table public.client_errors (
 );
 
 create index client_errors_first_seen_idx on public.client_errors (first_seen);
-create index client_errors_last_seen_idx on public.client_errors (last_seen);
 
 alter table public.client_errors enable row level security;
 revoke all on public.client_errors from public, anon, authenticated;
@@ -50,14 +51,17 @@ security definer
 set search_path = ''
 as $$
 declare
-    v_page constant text := left(coalesce(p_page, ''), 200);
-    v_message constant text := left(coalesce(p_message, ''), 300);
+    v_page constant text := regexp_replace(left(coalesce(p_page, ''), 200), '[^ -~]', '?', 'g');
+    v_message constant text := regexp_replace(left(coalesce(p_message, ''), 300), '[^ -~]', '?', 'g');
 begin
     -- One report at a time. Another one that arrives right now is dropped, so
     -- that a flood of them never makes the database wait.
     if v_message = '' or not pg_try_advisory_xact_lock(hashtextextended('report_client_error', 0)) then
         return;
     end if;
+
+    -- By when it was first seen: repeating an old one must not keep it for ever.
+    delete from public.client_errors where first_seen < now() - interval '30 days';
 
     update public.client_errors
     set times = least(times, 2147483646) + 1,
@@ -69,15 +73,15 @@ begin
         return;
     end if;
 
-    delete from public.client_errors where last_seen < now() - interval '30 days';
-
-    -- Nobody reads more in a day. With 30 days, about 20 MB at most.
+    -- Nobody reads more in a day.
     if (select count(*) from public.client_errors where first_seen > now() - interval '1 day') >= 200 then
         return;
     end if;
 
     insert into public.client_errors (signed_in, page, message, stack, user_agent)
-    values (auth.uid() is not null, v_page, v_message, left(coalesce(p_stack, ''), 2000), left(coalesce(p_user_agent, ''), 300));
+    values (auth.uid() is not null, v_page, v_message,
+        regexp_replace(left(coalesce(p_stack, ''), 2000), '[^ -~\n]', '?', 'g'),
+        regexp_replace(left(coalesce(p_user_agent, ''), 300), '[^ -~]', '?', 'g'));
 end;
 $$;
 
