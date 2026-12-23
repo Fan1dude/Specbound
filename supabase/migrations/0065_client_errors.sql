@@ -37,6 +37,11 @@ create index client_errors_last_seen_idx on public.client_errors (last_seen);
 alter table public.client_errors enable row level security;
 revoke all on public.client_errors from public, anon, authenticated;
 
+-- As on every table, see 0054.
+create trigger account_deletion_guard
+    before insert or update on public.client_errors
+    for each row execute function public.guard_writes_during_account_deletion();
+
 -- 2.
 create function public.report_client_error(p_page text, p_message text, p_stack text default '', p_user_agent text default '')
 returns void
