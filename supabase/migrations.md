@@ -1552,7 +1552,8 @@ recorded as applied, not the original application date or actor.
 
 ## 0042_build_progress_and_status
 
-- **Status**: Proposed — not yet applied to production. Written and
+- **Status**: Applied to production (in its migration ledger, read
+  2026-12-22). As recorded before that: Written and
   reviewed against a local checkout only (no DB/CLI access from this
   implementation environment); rehearsal against the local disposable
   Supabase/Docker stack, and the actual production apply, are both
@@ -1619,7 +1620,8 @@ recorded as applied, not the original application date or actor.
 
 ## 0043_delete_build
 
-- **Status**: Proposed — not yet applied to production. Executed
+- **Status**: Applied to production (in its migration ledger, read
+  2026-12-22). As recorded before that: Executed
   repeatedly against the local disposable Supabase/Docker stack (fresh
   install through 0043, full test suite, rollback, reapply, full test
   suite again — all clean) as part of this PR's own pre-merge checklist.
@@ -2186,3 +2188,97 @@ recorded as applied, not the original application date or actor.
   function with no password check), `0050` (no longer blocked by a dead
   worker's claim), `0052`/`0053` (what they restore can no longer be
   called).
+
+---
+
+## Production ledger, and applying 0044-0054
+
+**Production has `0000`-`0043`, `0055` and `0056`** (46 rows, last read
+2026-12-23). `0044`-`0054`, the account-deletion work, are **not applied**.
+`0055` and `0056` were an emergency fix that went out first with the next
+free numbers; they depend on `0000`-`0043` only. The next new migration is
+`0057`.
+
+**`--remote` is required.** Without it, Supabase CLI 3.8.0 pushes to the
+*local* database and still reports success. Check that the `Target:` line
+names the production project before going on.
+
+When the rollout of `0044`-`0054` has its own approval:
+
+1. `supabase db push --remote --dry-run --include-all` must list exactly
+   `0044` to `0054`, 11 files. Stop if it lists anything else. A plain push
+   refuses, because these come before the last applied version; that is
+   expected.
+2. Run the same command without `--dry-run`.
+3. A further dry run must report nothing to apply, and the ledger must have
+   57 rows.
+
+Each file commits on its own, so a push that stops partway leaves the
+earlier files applied. That is safe: `0048`-`0053` give no role permission
+to run `self_delete_account()`, and `0054`, the last file, is the first to
+grant it. Fix the cause, then repeat from step 1; the push resumes at the
+first file missing. Do not use `migration repair` to skip one.
+
+Either order gives the same schema as a fresh install. A local database
+already at `0056` needs the same flag:
+`supabase migration up --local --include-all`, or a fresh `db reset --local`.
+
+A rollback file does not touch the migration ledger. After running one, use
+`supabase migration repair --remote --status reverted <version>`, or a later push will
+not reapply it. Roll back `0056` and `0055` in either order.
+
+## 0055_media_file_ownership
+
+- **Status**: Applied to production 2026-12-22 (UTC), ahead of
+  `0044`-`0054`. The checks below were 0 before and after, and again two
+  hours later.
+- **File**: `migrations/0055_media_file_ownership.sql`
+- **Rollback**: `rollbacks/0055_media_file_ownership_rollback.sql`
+- Image access follows the uploader recorded by Storage
+  (`storage.objects.owner_id`). Replaces
+  five `storage.objects` policies and adds an ownership trigger on
+  `project_media` and `revision_media`. No data and no frontend change.
+- **Behaviour**: an image row can only be added for a file its owner has
+  uploaded, which the editor already does in that order. Restoring a revision
+  fails if one of its images no longer exists.
+- **Check before and after applying** (read-only). Both should be 0.
+  Repeat it at least 2 hours after applying. A non-zero count is a file that
+  is missing, has no recorded owner, or belongs to another account. Record
+  the rows and look into them before going on; those images will not load:
+
+  ```sql
+  select
+    (select count(*) from public.project_media pm
+      join public.project_drafts d on d.id = pm.draft_id
+      where not exists (select 1 from storage.objects o where o.bucket_id = 'project-images'
+        and o.name = pm.storage_path and o.owner_id = d.user_id::text)) as draft_images_affected,
+    (select count(*) from public.revision_media rm
+      join public.build_revisions r on r.id = rm.revision_id
+      join public.builds b on b.id = r.build_id
+      where not exists (select 1 from storage.objects o where o.bucket_id = 'project-images'
+        and o.name = rm.storage_path and o.owner_id = b.user_id::text)) as published_images_affected;
+  ```
+- **Testing**: `migration_0055_media_file_ownership.test.sql`. Tests `0035`,
+  `0042` and `0043` now upload the images they use.
+
+## 0056_draft_build_ownership
+
+- **Status**: Applied to production 2026-12-22 (UTC), ahead of
+  `0044`-`0054`. The check below was 0 before and after; no link was cleared.
+- **File**: `migrations/0056_draft_build_ownership.sql`
+- **Rollback**: `rollbacks/0056_draft_build_ownership_rollback.sql`
+- A draft can only be linked to a build with the same
+  owner. A link that does not match is cleared; the draft itself is
+  kept. The ids go to the Postgres log as `0056 unlinked: ...`. The CLI does
+  not show database warnings, so search the log after applying.
+- **Check before applying** (read-only). Should be 0. Otherwise record the
+  rows and look into the builds they name before applying:
+
+  ```sql
+  select count(*) from public.project_drafts d
+  join public.builds b on b.id = d.published_build_id
+  where b.user_id is distinct from d.user_id;
+  ```
+- **Testing**: `migration_0056_draft_build_ownership.test.sql` and
+  `migration_0056_legacy_upgrade.test.sql` (separate from the main loop; its
+  header has the steps).
