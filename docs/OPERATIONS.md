@@ -45,11 +45,11 @@ To rotate it (e.g. as a periodic hygiene practice, or if ever suspected compromi
 
 **Service-role key.** `delete-account` and `account-deletion-recovery` use the project's service-role key, which bypasses every access rule, so a leak would be urgent. Supabase gives it to every Edge Function as `SUPABASE_SERVICE_ROLE_KEY`. It is never in this repository, in Cloudflare or in the browser, and nobody needs to handle it.
 
-It is one of Supabase's two legacy keys, so it cannot be replaced on its own: a new secret key takes over, and then both legacy keys are switched off. That would stop all three Edge Functions, because their code reads the legacy keys. **They have not been moved to the new ones** (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS`). Supabase is deprecating the legacy keys in early 2027, so plan that change before then.
+It is one of Supabase's two legacy keys, so it cannot be replaced on its own: a new secret key takes over, and then both legacy keys are switched off. That stops every Edge Function whose **deployed** version still reads the legacy keys. On 2026-12-23 all three did. Merging a change to their code does not change that; deploying it does. Supabase is deprecating the legacy keys in early 2027, so move the functions to the new ones (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS`) before then. If `docs/API_KEYS.md` exists, it has the steps.
 
 To replace it:
 
-1. Unless someone is already using the leaked key, first change all three functions to read the new keys, deploy them and test each one.
+1. Unless someone is already using the leaked key, first deploy versions of all three functions that read the new keys, and test each one.
 2. Follow [Supabase's steps for a leaked key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) **to the end, including revoking the legacy JWT secret**. Until that is revoked, the leaked key can still be accepted. If someone is using the key, do this first: the three functions stop and people may have to sign in again, but the rest of the site uses the publishable key above.
 3. Confirm in the dashboard that both legacy keys are off and the legacy JWT secret is revoked.
 4. Only then send the recovery function one request (`docs/DEPLOYMENT.md` §8.2) and confirm it answers `200`. Before step 3, a `200` only shows that the old key still works.
