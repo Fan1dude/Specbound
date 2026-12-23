@@ -113,6 +113,24 @@
         test("only answered questions are shown", [...document.querySelectorAll("dt")].map(dt => dt.textContent).join() === "Why,What is next");
         test("an answer is shown as text", $("dd").textContent === "<i>Loud</i>" && !$("dd i"));
 
+        // It can come late, when somebody is writing a comment below it.
+        const container = document.getElementById("revisionTimeline");
+        const parent = container.parentElement, next = container.nextSibling;
+        const below = document.createElement("div");
+        below.innerHTML = `<div style="height: 50px"></div><textarea></textarea><div style="height: 3000px"></div>`;
+        document.body.prepend(below);
+        below.prepend(container);
+        container.innerHTML = "";
+        const comment = below.querySelector("textarea");
+        comment.focus();
+        const wasAt = comment.getBoundingClientRect().top;
+        await renderTimeline(revisions, "slug");
+        const moved = Math.abs(comment.getBoundingClientRect().top - wasAt);
+        test("a comment being written stays where it is", moved < 2 && container.offsetHeight > 100 && document.activeElement === comment, `${moved} ${container.offsetHeight}`);
+        parent.insertBefore(container, next);
+        below.remove();
+        window.scrollTo(0, 0);
+
         await renderTimeline(revisions, "slug", { onEdit: chosen => { edited = chosen; } });
         const button = $('[data-edit-log="2"]');
         test("the builder can edit every log", document.querySelectorAll("[data-edit-log]").length === 4);

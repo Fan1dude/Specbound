@@ -297,7 +297,8 @@ async function loadRevisionView(build, revisionId, currentUser) {
     if (!revision || revision.build_id !== build.id) {
         showToast("That version could not be found for this project.", "error");
 
-        window.location.href = `build.html?slug=${encodeURIComponent(build.slug)}`;
+        // In place of this page, which would still be loading after Back.
+        window.location.replace(`build.html?slug=${encodeURIComponent(build.slug)}`);
         return {};
     }
 

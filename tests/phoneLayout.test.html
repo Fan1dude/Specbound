@@ -56,6 +56,20 @@
         const low = small.filter(name => links.querySelector(`.${name}`).getBoundingClientRect().height < 24);
         test("links that stand alone are at least 24 px high", low.length === 0, low.join());
 
+        // --- Controls that WebKit would draw by itself -------------------------
+        const forms = await show(`<div class="editor-page"><select><option>One</option></select></div>
+            <input type="checkbox"><input type="radio"><input type="range"><input type="text">`);
+        const look = element => forms.defaultView.getComputedStyle(element);
+        const list = look(forms.querySelector("select"));
+        test("a dropdown has our colors and our arrow, also where a page sets its background",
+            list.appearance === "none" && list.backgroundImage.startsWith("url(") && list.backgroundRepeat === "no-repeat" && parseFloat(list.paddingRight) >= 30,
+            `${list.appearance} ${list.backgroundImage.slice(0, 30)} ${list.paddingRight}`);
+        const noRing = [...forms.querySelectorAll("select, input:not([type=text])")].filter(control => {
+            control.focus({ focusVisible: true });
+            return look(control).outlineStyle !== "solid" || look(control).outlineWidth !== "3px";
+        });
+        test("their focus shows without box-shadow, which WebKit leaves out", noRing.length === 0, noRing.map(control => control.type).join());
+
         // --- While it loads, and after -----------------------------------------
         for (const [page, first, later] of [
             ["build/build.html", ".build-loading", ".blueprint-hero-content, .build-layout"],
