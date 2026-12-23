@@ -33,7 +33,10 @@ r = run(`begin;
   select 'quiet=' || (private.alert_on_size() is null);
   select 'sizes=' || (database_mb between 1 and 399) || ' ' || storage_mb || ' ' || needs_attention from private.size_health();
   insert into storage.buckets (id, name) values ('size-test', 'size-test');
-  insert into storage.objects (bucket_id, name, metadata) values ('size-test', 'a', '{"size": 799000000}'), ('size-test', 'b', null);
+  -- Up to 799 MB, whatever other tests left behind.
+  insert into storage.objects (bucket_id, name, metadata)
+    select 'size-test', 'a', jsonb_build_object('size', 799000000 - coalesce(sum((metadata ->> 'size')::numeric), 0)) from storage.objects;
+  insert into storage.objects (bucket_id, name, metadata) values ('size-test', 'b', null);
   select 'below=' || (private.alert_on_size() is null);
   insert into storage.objects (bucket_id, name, metadata) values ('size-test', 'c', '{"size": 1000000}');
   select 'asked=' || private.alert_on_size();
@@ -42,7 +45,7 @@ r = run(`begin;
   select 'left=' || string_agg(jobname, ',') || ' ' || (to_regprocedure('private.alert_on_size()') is null) || (to_regprocedure('private.size_health()') is null) from cron.job;
   rollback;`);
 check("installs, twice over, and the verify script finds everything in order", r.ok && (r.out.match(/\|t$/gm) ?? []).length === 2 && !/\|f$/m.test(r.out), r.err + r.out);
-check("with room left, it asks for nothing", /^quiet=true$/m.test(r.out) && /^sizes=true 0 false$/m.test(r.out) && /^below=true$/m.test(r.out), r.err + r.out);
+check("with room left, it asks for nothing", /^quiet=true$/m.test(r.out) && /^sizes=true \d+ false$/m.test(r.out) && /^below=true$/m.test(r.out), r.err + r.out);
 check("at 800 MB of files it asks, with two numbers and nothing else", /^asked=7$/m.test(r.out) && /^body=\{"storage_mb": 800\} number$/m.test(r.out), r.err + r.out);
 check("the rollback removes it, twice over, and leaves the other jobs", /^left=other truetrue$/m.test(r.out), r.err + r.out);
 
