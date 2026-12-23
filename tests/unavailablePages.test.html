@@ -64,14 +64,14 @@
             return document.getElementById("main");
         }
 
-        const openBuild = (getBuildBySlug, renderBuild = mock("renderBuild", "renderRevisionView"), query = "slug=some-build") => openPage({
+        const openBuild = (getBuildBySlug, renderBuild = mock("renderBuild", "renderRevisionView"), query = "slug=some-build", getRevisionById = "return null;") => openPage({
             file: "build.html",
             query,
             script: "../js/pages/build/loadBuild.js",
             start: "loadBuild",
             mocks: {
                 "../../repositories/buildRepository.js": `export async function getBuildBySlug() { ${getBuildBySlug} }`,
-                "../../repositories/revisionRepository.js": `export async function getBuildRevisions() { globalThis.__calls.push("getBuildRevisions"); return []; } ${mock("getRevisionById")}`,
+                "../../repositories/revisionRepository.js": `export async function getBuildRevisions() { globalThis.__calls.push("getBuildRevisions"); return []; } export async function getRevisionById() { ${getRevisionById} }`,
                 "../../repositories/profileRepository.js": mock("getPublicProfile"),
                 "../../repositories/mediaRepository.js": mock("getRevisionMedia"),
                 "../../repositories/draftRepository.js": mock("getDraftByPublishedBuildId"),
@@ -211,12 +211,17 @@
                 Element.prototype.scrollIntoView = real;
 
                 // The address of the picture never comes.
-                const late = await Promise.race([
-                    openBuild(found, `export function renderBuild() { return new Promise(() => {}); } export async function renderRevisionView() {}`),
-                    new Promise(done => setTimeout(done, 400))
-                ]);
-                test("the rest of the page does not wait for the picture", !late && ["renderTimeline", "renderComments", "recordBuildView"].every(name => globalThis.__calls.includes(name))
-                    && !document.getElementById("main").classList.contains("is-loading"), globalThis.__calls.join());
+                const drawnWithoutPicture = `export function renderBuild() { return new Promise(() => {}); }
+                    export async function renderRevisionView() { return { coverShown: new Promise(() => {}) }; }`;
+
+                for (const [name, query] of [["the page", "slug=some-build"], ["an older version", "slug=some-build&revision=r1"]]) {
+                    const late = await Promise.race([
+                        openBuild(found, drawnWithoutPicture, query, `return { id: "r1", build_id: "b1" };`),
+                        new Promise(done => setTimeout(done, 400))
+                    ]);
+                    test(`${name}: nothing else waits for the picture`, !late && ["renderTimeline", "renderComments", "recordBuildView"].every(call => globalThis.__calls.includes(call))
+                        && !document.getElementById("main").classList.contains("is-loading"), globalThis.__calls.join());
+                }
             }
 
             // --- The editor can't get its draft ---

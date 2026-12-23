@@ -107,7 +107,7 @@ export async function loadBuild() {
 
     try {
         if (revisionId) {
-            coverShown = await loadRevisionView(build, revisionId, currentUser);
+            ({ coverShown } = await loadRevisionView(build, revisionId, currentUser));
         } else {
             // The edit action only ever makes sense for the build's own
             // owner, and only once a draft is actually linked to it — so
@@ -152,17 +152,16 @@ export async function loadBuild() {
     // rather than silently falling back to renderTimeline([]), which
     // would render "Start Your Project Log" and misleadingly imply this
     // build has no history at all.
+    let timelineShown = null;
+
     if (revisionsFailed) {
         renderErrorState(document.getElementById("revisionTimeline"), {
             message: "Could not load this project's Build Timeline. Try again.",
             onRetry: () => retryTimeline(build, currentUser)
         });
     } else {
-        try {
-            await showTimeline(revisions, build, currentUser);
-        } catch (error) {
-            console.error("Timeline render error:", error);
-        }
+        timelineShown = showTimeline(revisions, build, currentUser)
+            .catch(error => console.error("Timeline render error:", error));
     }
 
     // Comments, likes, and saves all belong to the build, not a
@@ -174,6 +173,7 @@ export async function loadBuild() {
     // unexpected error escaping anyway) must not take down the others or
     // the already-rendered primary build content above.
     await Promise.all([
+        timelineShown,
         renderComments(build, currentUser).catch(error => console.error("Comments render error:", error)),
         renderLike(build, currentUser).catch(error => console.error("Like render error:", error)),
         renderSave(build, currentUser).catch(error => console.error("Save render error:", error))
@@ -298,7 +298,7 @@ async function loadRevisionView(build, revisionId, currentUser) {
         showToast("That version could not be found for this project.", "error");
 
         window.location.href = `build.html?slug=${encodeURIComponent(build.slug)}`;
-        return;
+        return {};
     }
 
     const revisionMedia = await getRevisionMedia(revision.id);
@@ -317,7 +317,8 @@ async function loadRevisionView(build, revisionId, currentUser) {
 
     showPage();
 
-    return snapshot.coverShown;
+    // Not the promise itself: whoever waits for this function would wait for it.
+    return { coverShown: snapshot.coverShown };
 }
 
 export function setupRestoreButton(build, revision) {
