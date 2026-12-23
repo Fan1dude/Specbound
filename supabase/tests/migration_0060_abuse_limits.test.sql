@@ -133,6 +133,22 @@ select pg_temp.ok('a draft can hold ordinary numbers: ' || n, pg_temp.number(n) 
 select pg_temp.ok('but not one with more than 100 digits: ' || n, pg_temp.number(n) = 'PT413')
     from unnest(array['1e101', '-1e1000', '1e-101', '0e-1000']) as n;
 
+-- What counts is the larger of two sizes: stored, or written out.
+create function pg_temp.odd(p_value text) returns text language sql as $$
+    select pg_temp.api(1, format('update public.project_drafts set specifications = %s where id = %L', p_value, pg_temp.uid(21)));
+$$;
+select pg_temp.ok('1900 numbers of 100 digits fit in a draft', pg_temp.odd('(select jsonb_agg(''1e100''::jsonb) from generate_series(1, 1900))') = 'done 1', current_setting('m0060.said'));
+select pg_temp.ok('2000 do not', pg_temp.odd('(select jsonb_agg(''1e100''::jsonb) from generate_series(1, 2000))') = 'PT413');
+select pg_temp.ok('nor do 35,000 characters that take six each when they are written out', pg_temp.odd('jsonb_build_object(''a'', repeat(E''\x01'', 35000))') = 'PT413');
+select pg_temp.ok('nor 17,000 numbers of one digit, which take twelve each in the database', pg_temp.odd('(select jsonb_agg(0) from generate_series(1, 17000))') = 'PT413');
+set local statement_timeout = '10s';
+select pg_temp.ok('a million are refused without keeping the database busy', pg_temp.odd('(select jsonb_agg(0) from generate_series(1, 1000000))') = 'PT413');
+set local statement_timeout = 0;
+update public.project_drafts set specifications = '[1e1000]' where id = pg_temp.uid(21);
+select pg_temp.ok('a draft that has such a number already cannot grow', pg_temp.odd('jsonb_build_array(repeat(''x'', 200000))') = 'PT413');
+select pg_temp.ok('nor stay as it is', pg_temp.odd('specifications') = 'PT413');
+select pg_temp.ok('but it can be corrected', pg_temp.odd('''[1]''') = 'done 1', current_setting('m0060.said'));
+
 -- Moderators add to these, and must be able to when hardly anything more fits.
 insert into public.profile_roles (user_id, role) values (pg_temp.uid(6), 'moderator');
 insert into public.catalog_moderators (user_id) values (pg_temp.uid(6));
@@ -180,7 +196,7 @@ insert into storage.buckets (id, name) values ('project-images', 'project-images
 select pg_temp.ok('a person can keep up to 200 MB', pg_temp.file(pg_temp.uid(1)::text, 'a', 150000000) = 'done');
 select pg_temp.ok('and to the last byte', pg_temp.file(pg_temp.uid(1)::text, 'b', 50000000) = 'done');
 select pg_temp.ok('but no more', pg_temp.file(pg_temp.uid(1)::text, 'c', 1) = '42501', current_setting('m0060.said'));
-select pg_temp.ok('and is told so', current_setting('m0060.said') = 'You have no room for more pictures. Those in published versions count too; deleting a whole build makes room.', current_setting('m0060.said'));
+select pg_temp.ok('and is told so', current_setting('m0060.said') = 'You have no room for more pictures. Remove some from your drafts. A picture in a published version goes only when you delete that build too.', current_setting('m0060.said'));
 select pg_temp.ok('nor by replacing a file with a larger one', pg_temp.file(pg_temp.uid(1)::text, 'b', 50000001) = '42501');
 select pg_temp.ok('one of the same size is fine', pg_temp.file(pg_temp.uid(1)::text, 'b', 50000000) = 'done');
 select pg_temp.ok('and so is a smaller one', pg_temp.file(pg_temp.uid(1)::text, 'a', 1000) = 'done');
@@ -229,6 +245,10 @@ select pg_temp.account(20000);
 set local session_replication_role = origin;
 select pg_temp.ok('who has longer ones already can change them', pg_temp.account(19000) = 'done');
 select pg_temp.ok('but not make them longer', pg_temp.account(19010) like '23514 %');
+set local session_replication_role = replica;
+update auth.users set raw_user_meta_data = '{"a": 1e1000}' where id = pg_temp.uid(4);
+set local session_replication_role = origin;
+select pg_temp.ok('not even if there is a number of 1000 digits already', pg_temp.account(10000) like '23514 %');
 
 -- ---------------------------------------------------------------------
 -- 3. Notifications

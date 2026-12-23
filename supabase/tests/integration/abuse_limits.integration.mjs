@@ -56,7 +56,7 @@ const plant = (user, count, size) => sql(`set session_replication_role = replica
     insert into storage.objects (bucket_id, name, owner_id, version, metadata)
     select 'project-images', 'projects/${crypto.randomUUID()}/' || n, '${user.id}', gen_random_uuid()::text, '{"size": ${size}}' from generate_series(1, ${count}) as n`);
 const files = user => sql(`select count(*) from storage.objects where owner_id = '${user.id}'`);
-const NO_ROOM = "You have no room for more pictures. Those in published versions count too; deleting a whole build makes room.";
+const NO_ROOM = "You have no room for more pictures. Remove some from your drafts. A picture in a published version goes only when you delete that build too.";
 const refused = answers => answers.filter(answer => !answer.ok);
 
 // --- Number of files
