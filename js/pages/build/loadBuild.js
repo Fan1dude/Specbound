@@ -103,9 +103,11 @@ export async function loadBuild() {
     // here means the build itself is known-good — a failure inside this
     // block is a real rendering problem with the primary content, and
     // still gets the page-level error state.
+    let coverShown;
+
     try {
         if (revisionId) {
-            await loadRevisionView(build, revisionId, currentUser);
+            coverShown = await loadRevisionView(build, revisionId, currentUser);
         } else {
             // The edit action only ever makes sense for the build's own
             // owner, and only once a draft is actually linked to it — so
@@ -122,7 +124,7 @@ export async function loadBuild() {
                 }
             }
 
-            const coverShown = renderBuild(build, latestRevision, { editDraftId });
+            coverShown = renderBuild(build, latestRevision, { editDraftId });
             renderTags(build.tags);
             renderSpecifications(build.specifications || {});
             // resources only exist on build_revisions (see Milestone 5C) —
@@ -135,13 +137,14 @@ export async function loadBuild() {
             // the build like specifications, not off the latest revision.
             renderSetupInventory(build.setup_inventory ?? null);
             showPage();
-            await coverShown;
         }
     } catch (error) {
         console.error("Build page error:", error);
         showBuildLoadError();
         return;
     }
+
+    const coverSettled = Promise.resolve(coverShown).catch(error => console.error("Cover error:", error));
 
     // Secondary: the revision timeline. Shown as a distinct, honest error
     // (with its own scoped retry — re-fetching only the revisions, never
@@ -212,6 +215,8 @@ export async function loadBuild() {
             message: error.message,
             error
         }));
+
+    await coverSettled;
 }
 
 // Milestone 22 §8.3 — omitted entirely for a signed-out visitor or the
@@ -311,7 +316,8 @@ async function loadRevisionView(build, revisionId, currentUser) {
     }
 
     showPage();
-    await snapshot.coverShown;
+
+    return snapshot.coverShown;
 }
 
 export function setupRestoreButton(build, revision) {

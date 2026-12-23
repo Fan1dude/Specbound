@@ -172,7 +172,7 @@
             {
                 const main = await openBuild(
                     `return { id: "b1", slug: "some-build", user_id: "u1" };`,
-                    `export async function renderBuild() { throw new Error("broken"); } export async function renderRevisionView() {}`
+                    `export function renderBuild() { throw new Error("broken"); } export async function renderRevisionView() {}`
                 );
 
                 test("a build that can't be drawn: same page as a failed request", isOnly(main, "Project unavailable This project could not be loaded. Check your connection and try again. Try Again"), textOf(main).slice(0, 300));
@@ -201,7 +201,22 @@
                 test("a link to the comments goes there, once they are drawn", scrolledTo.join() === "commentsList true", scrolledTo.join());
                 await openBuild(found, drawn);
                 test("any other link stays at the top", scrolledTo.length === 1, scrolledTo.join());
+
+                document.body.style.minHeight = "300vh";
+                window.scrollTo(0, 200);
+                await openBuild(found, `export function renderBuild() { window.scrollTo(0, 200); } export async function renderRevisionView() {}`, "slug=some-build#commentsList");
+                test("whoever scrolled meanwhile stays there", window.scrollY > 0 && scrolledTo.length === 1, `${window.scrollY} ${scrolledTo.join()}`);
+                window.scrollTo(0, 0);
+                document.body.style.minHeight = "";
                 Element.prototype.scrollIntoView = real;
+
+                // The address of the picture never comes.
+                const late = await Promise.race([
+                    openBuild(found, `export function renderBuild() { return new Promise(() => {}); } export async function renderRevisionView() {}`),
+                    new Promise(done => setTimeout(done, 400))
+                ]);
+                test("the rest of the page does not wait for the picture", !late && ["renderTimeline", "renderComments", "recordBuildView"].every(name => globalThis.__calls.includes(name))
+                    && !document.getElementById("main").classList.contains("is-loading"), globalThis.__calls.join());
             }
 
             // --- The editor can't get its draft ---
