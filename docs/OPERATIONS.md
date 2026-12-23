@@ -527,7 +527,7 @@ where user_id = '<TARGET_USER_ID>' and released_at is null;
 
 **What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count, public.has_active_legal_hold(former_user_id) as held from public.account_deletion_jobs where state = 'failed';`
 
-**If `held` is true, delete nothing.** Only resume the job (below). It then waits until the hold is released, and the health check stops reporting it. Run the query again right before you delete any file, in case a hold was placed meanwhile.
+**If `held` is true, delete nothing.** Only resume the job (below). It then waits until the hold is released, and the health check stops reporting it. `held` covers the deleted account only. If another account also uses a file, check that one too: `select public.has_active_legal_hold('<other user id>');`. If that is true, leave both the file and the reference to it alone. Check again right before you delete or change anything, in case a hold was placed meanwhile.
 
 - `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference. If a file with no recorded owner turns out not to be theirs, leave it alone and take it off the list, as shown below. If the job lists it again after you resume it, stop and ask the adult owner.
 - `auth_admin_failed`, `auth_user_still_present`, `storage_cleanup_partial`, `attempts_exhausted`: read the function and Auth logs for the cause and fix that.
