@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join } from "node:path";
-import { hide, Problem, run, script } from "./util.js";
+import { hide, Problem, rows, run, script } from "./util.js";
 
 // Takes the dumps and hosts the restore test. Its major version must match the project's.
 const IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.158@sha256:99b1729aeb0bac314445024fc149fbd39306170b61dd50800ccf180327ab3459";
@@ -117,6 +117,13 @@ const signIn = async (box, place) => box.write("env", settings({ ...await connec
 // The server gave its time at some moment between the other two. A dump can take many minutes.
 export const clockIsOff = (server, before, after) => server < before - 600_000 || server > after + 600_000;
 
+// These lists come through a pipe. If part of one got lost there, nothing would notice before a real restore needs it.
+export function checkLists(files, count) {
+    for (const [name, lines] of [["files.jsonl", count], ["buckets.json", 1], ["again.json", 1]]) {
+        if (rows(files[name]).length !== lines) throw new Problem(`Reading ${name}: part of it is missing`);
+    }
+}
+
 // Reads the whole database at one moment. Returns the SQL files and what is needed to check them.
 export function dump(place, ca = AUTHORITY) {
     return withContainer(REMOTE, "", async box => {
@@ -127,7 +134,8 @@ export function dump(place, ca = AUTHORITY) {
         await box.exec("Database dump", ["bash", "-s"], { input: script("dump.sh"), explain: true, timeout: 900_000 });
         const files = {};
         for (const file of ["schema.sql", "data.sql", "managed.sql", "platform.sql", "fingerprint.json", "files.jsonl", "buckets.json", "again.json", "time"]) files[file] = await box.read(file);
-        const [seconds, migration] = files.time.toString().trim().split("|");
+        const [seconds, migration, count] = files.time.toString().trim().split("|");
+        checkLists(files, Number(count));
         if (clockIsOff(seconds * 1000, before, Date.now())) throw new Problem("This computer's clock is more than ten minutes off. Correct it first: backups are kept and deleted by date.");
         return { files, migration, time: new Date(seconds * 1000) };
     });

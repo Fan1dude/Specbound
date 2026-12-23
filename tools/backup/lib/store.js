@@ -108,30 +108,37 @@ export function checkPlace(folder) {
     }
 }
 
+const locksIn = home => readdirSync(home).filter(name => name.startsWith("lock-"));
+
 // Only one run at a time. Each run first leaves a file of its own and then looks for others. So of two that start
-// together at least one sees the other and stops. A file whose run is gone shows that the run was cut off, because
-// every other end removes it. Returns what ends the lock, and whether there was such a file.
+// together at least one sees the other and stops. Returns what ends the lock.
 export function lock(home) {
     const own = `lock-${process.pid}-${randomBytes(4).toString("hex")}`, release = () => unlinkSync(join(home, own));
-    let cutOff = false;
     writeFileSync(join(home, own), "", { flag: "wx" });
-    for (const name of readdirSync(home).filter(name => name.startsWith("lock-") && name !== own)) {
-        if (isRunning(join(home, name), Number(name.split("-")[1]))) {
-            release();
-            throw new Problem("Another run is not finished yet.");
-        }
-        try {
-            unlinkSync(join(home, name));
-            cutOff = true;
-        } catch { /* That run has just ended by itself. */ }
+    if (locksIn(home).some(name => name !== own && isRunning(home, name))) {
+        release();
+        throw new Problem("Another run is not finished yet.");
     }
-    return { release, cutOff };
+    return release;
 }
 
-function isRunning(file, pid) {
+// A file whose run is gone shows that the run was cut off, because every other end removes it. Removes it now, and returns
+// whether there was one.
+export function clearCutOff(home) {
+    let found = false;
+    for (const name of locksIn(home).filter(name => !isRunning(home, name))) {
+        try {
+            unlinkSync(join(home, name));
+            found = true;
+        } catch { /* That run has just ended by itself. */ }
+    }
+    return found;
+}
+
+function isRunning(home, name) {
     try {
-        if (Date.now() - statSync(file).mtimeMs > 3 * 3_600_000) return false; // Another program can have got its number.
-        process.kill(pid, 0); // Sends nothing. It fails if there is no such process.
+        if (Date.now() - statSync(join(home, name)).mtimeMs > 3 * 3_600_000) return false; // Another program can have got its number.
+        process.kill(Number(name.split("-")[1]), 0); // Sends nothing. It fails if there is no such process.
         return true;
     } catch (error) {
         return error.code === "EPERM";

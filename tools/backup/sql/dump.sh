@@ -41,6 +41,7 @@ select jsonb_build_object('id', id, 'bucket', bucket_id, 'name', name, 'size', (
     'type', metadata->>'mimetype', 'encoding', metadata->>'contentEncoding', 'cache', metadata->>'cacheControl', 'etag', metadata->>'eTag', 'row', jsonb_build_object('owner', owner,
     'owner_id', owner_id, 'created_at', created_at, 'updated_at', updated_at, 'user_metadata', user_metadata))
 from storage.objects as o where coalesce(to_jsonb(o)->>'archived_at', '') = '' and coalesce(to_jsonb(o)->>'is_delete_marker', 'false') = 'false' order by bucket_id, name;
+\set files :ROW_COUNT
 \o again.json
 -- Not in the backup. The names are kept, to show what has to be set up again.
 select jsonb_build_object(
@@ -51,7 +52,7 @@ select jsonb_build_object(
     'roles', (select coalesce(jsonb_agg(rolname order by rolname), '[]') from pg_roles where rolname !~ '^(pg_|supabase_|cli_login_|pgsodium_)'
         and rolname not in ('anon', 'authenticated', 'authenticator', 'dashboard_user', 'pgbouncer', 'postgres', 'service_role', 'pgtle_admin')));
 \o time
-select extract(epoch from clock_timestamp())::bigint, coalesce((select max(version) from supabase_migrations.schema_migrations), '-');
+select extract(epoch from clock_timestamp())::bigint, coalesce((select max(version) from supabase_migrations.schema_migrations), '-'), :files;
 \o fingerprint.json
 SQL
     cat fingerprint.sql

@@ -12,11 +12,11 @@ import { after, test } from "node:test";
 import { brotliCompressSync } from "node:zlib";
 import { pack, unpack } from "../lib/archive.js";
 import { decrypt, encrypt, newCode, newKeys, readCode, signature, trustedKey } from "../lib/crypt.js";
-import { clockIsOff, differences, locate } from "../lib/database.js";
+import { checkLists, clockIsOff, differences, locate } from "../lib/database.js";
 import { download, matches, upload } from "../lib/files.js";
 import { copyTo, drillFolder, gather, openBackup, prune, status } from "../lib/jobs.js";
 import { expired, KEEP } from "../lib/retention.js";
-import { checkPlace, DRILL, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
+import { checkPlace, clearCutOff, DRILL, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
 import { HERE, hide, mask, Problem, run, SAID, sha256, supervise } from "../lib/util.js";
 
 const DAY = 86_400_000;
@@ -178,11 +178,12 @@ test("deleting takes the three files only, and cleans up what an interrupted run
 });
 
 test("one run at a time, and one that was cut off does not stop the next, but is noticed", () => {
-    const place = folder("lock"), { release } = lock(place), [held] = readdirSync(place);
+    const place = folder("lock"), release = lock(place), [held] = readdirSync(place);
     assert.throws(() => lock(place), /not finished yet/);
+    assert.equal(clearCutOff(place), false, "one that goes on was not cut off");
     assert.deepEqual(readdirSync(place), [held], "the one that was refused leaves nothing");
     release();
-    const next = () => { const { release: end, cutOff } = lock(place); end(); return cutOff; };
+    const next = () => { lock(place)(); return clearCutOff(place); };
     const leave = { gone: `lock-${spawnSync(process.execPath, ["-e", ""]).pid}-gone`, old: `lock-${process.pid}-old` };
     assert.equal(next(), false);
     writeFileSync(join(place, leave.gone), "");
@@ -203,7 +204,7 @@ test("two runs never hold the lock together, however close they start", async ()
         for (const end = Date.now() + 1500; Date.now() < end; ) {
             if (Math.random() < 0.2) try { writeFileSync(place + "/lock-999999-" + Math.random(), ""); } catch {} // One that was left behind.
             let release;
-            try { ({ release } = lock(place)); } catch (error) { if (error.message !== "Another run is not finished yet.") throw error; continue; }
+            try { release = lock(place); } catch (error) { if (error.message !== "Another run is not finished yet.") throw error; continue; }
             mkdirSync(inside); // Fails if another one is inside.
             for (const wait = Date.now() + 2; Date.now() < wait; );
             rmdirSync(inside);
@@ -320,6 +321,37 @@ test("a scheduled run that dies without a word is noticed, and so is one that ne
     const { status, stdout } = spawnSync(process.execPath, [join(HERE, "backup.js"), "status", "--home", folder("nothing here")], { encoding: "utf8" });
     assert.match(stdout, /^Nothing is set up/);
     assert.equal(status, SAID, "a run that has said what is wrong ends in a way of its own");
+});
+
+test("a window opens at once if the run before was cut off, and later ones show the problems first", { skip: process.platform !== "win32" && "only Windows has it" }, () => {
+    const home = folder("window"), main = folder("window/backups"), copies = folder("window-copies"), stand = folder("window-stand-in"), now = Date.now();
+    writeFileSync(join(home, "signing-public-key.pem"), publicKey.export({ type: "spki", format: "pem" }));
+    writeFileSync(join(home, "config.json"), JSON.stringify({ source: "a".repeat(20), copies: [copies] }));
+    for (let i = 0; i < 25; i++) add(copies, now - (i && 100 + i) * DAY);
+    // Stands in for the program that opens the window, and writes down what that would say.
+    copyFileSync(process.execPath, join(stand, "cmd.exe"));
+    writeFileSync(join(stand, "note.cjs"), "if (/cmd\\.exe$/i.test(process.execPath)) { require('node:fs').appendFileSync(process.env.SHOWN, JSON.stringify(process.env.TEXT) + '\\n'); process.exit(); }");
+    const windows = () => {
+        writeFileSync(join(home, "lock-999999-left"), "");
+        const shown = join(stand, "shown"), env = { ...process.env, SHOWN: shown, PATH: `${stand};${process.env.PATH}`, NODE_OPTIONS: `--require "${join(stand, "note.cjs").replaceAll("\\", "/")}"` };
+        writeFileSync(shown, "");
+        const { status } = spawnSync(process.execPath, [join(HERE, "backup.js"), "prune", "--yes", "--window", "--home", home], { env });
+        return { status, texts: readFileSync(shown, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).split("\n\n").slice(1, -1)) };
+    };
+    const refused = windows(), CUT = "PROBLEM: the run before this one was cut off, so a backup may be missing";
+    assert.deepEqual([refused.status, refused.texts.length, refused.texts[0]], [SAID, 2, [CUT]], "before this run does anything, because it could be cut off too");
+    assert.match(refused.texts[1].slice(0, 3).join(), /cut off.*,PROBLEM: .*nothing deleted, because .*,[^,]* more will be due next time$/, "a list of what was deleted hides nothing");
+    assert.equal(refused.texts[1].length, 8);
+    add(main, now);
+    assert.deepEqual(windows(), { status: 0, texts: [[CUT]] }, "and none later, if this run is fine");
+});
+
+test("a list that arrives cut short is noticed", () => {
+    const files = { "files.jsonl": Buffer.from("{\"a\":1}\n{\"a\":2}\n"), "buckets.json": Buffer.from("[]\n"), "again.json": Buffer.from("{}\n") };
+    checkLists(files, 2);
+    checkLists({ ...files, "files.jsonl": Buffer.alloc(0) }, 0);
+    for (const count of [0, 1, 3, NaN]) assert.throws(() => checkLists(files, count), /files\.jsonl: part of it is missing/);
+    for (const [name, data] of Object.entries(files)) for (const left of [0, data.length - 1]) assert.throws(() => checkLists({ ...files, [name]: data.subarray(0, left) }, 2), Problem, name);
 });
 
 test("a dump that takes long does not make the clock look wrong", () => {

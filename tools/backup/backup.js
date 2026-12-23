@@ -8,7 +8,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { newCode, readCode } from "./lib/crypt.js";
-import { checkNew, drill, drillFolder, prune, restore, run, setup, status } from "./lib/jobs.js";
+import { checkNew, drill, drillFolder, noticeCutOff, prune, restore, run, setup, status } from "./lib/jobs.js";
 import { HERE, mask, Problem, SAID, supervise } from "./lib/util.js";
 
 const USAGE = `Usage: node backup.js <command>
@@ -34,10 +34,12 @@ function say(text) {
     } catch { /* On a full disk, for example. The window has to open all the same. */ }
 }
 
-// It stays open after this program has ended, until someone closes it.
+// It stays open after this program has ended, until someone closes it. The problems come first, and then the last line, which
+// says why a run stopped: a long list of deleted backups can stand between them.
 function openWindow() {
+    const lines = [...new Set([...said.filter(line => line.includes("PROBLEM")), said.at(-1), ...said])].slice(0, 8);
     const show = "Add-Type -AssemblyName System.Windows.Forms; $front = New-Object Windows.Forms.Form -Property @{ TopMost = $true }; [void][Windows.Forms.MessageBox]::Show($front, $env:TEXT, 'Specbound backup', 'OK', 'Warning')";
-    const env = { ...process.env, TEXT: `The Specbound backup needs a person.\n\n${said.slice(-8).map(line => line.length > 250 ? `${line.slice(0, 250)} ...` : line).join("\n\n")}\n\nMore: ${join(home, "log.txt")}` };
+    const env = { ...process.env, TEXT: `The Specbound backup needs a person.\n\n${lines.map(line => line.length > 250 ? `${line.slice(0, 250)} ...` : line).join("\n\n")}\n\nMore: ${join(home, "log.txt")}` };
     spawnSync("cmd.exe", ["/d", "/c", "start", "", "/min", "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(show, "utf16le").toString("base64")], { cwd: HERE, env, stdio: "ignore", windowsHide: true });
 }
 
@@ -93,8 +95,10 @@ const commands = {
 };
 
 // Nobody watches a scheduled run, so another program does the work and this one only waits for the result. It gives up
-// before Windows would, which ends a scheduled task after three hours.
+// before Windows would, which ends a scheduled task after three hours. If the run before was cut off, a window says so at
+// once: this run could be cut off as well, and so could every one after it.
 function runWatched() {
+    if (existsSync(home) && noticeCutOff(home, say)) openWindow();
     const { lines, fine, cut } = supervise([fileURLToPath(import.meta.url), ...process.argv.slice(2).filter(word => word !== "--window")], 9_000_000);
     for (const line of lines) { console.log(line); said.push(line); }
     if (cut) say(`PROBLEM: the run was cut off (${cut}), so there may be no new backup`);

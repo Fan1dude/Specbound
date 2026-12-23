@@ -5,7 +5,7 @@ import { decrypt, encrypt, newKeys, signature, trustedKey } from "./crypt.js";
 import { BY_HAND, dump, locate, restoreInto, testRestore, useToken, waitForDocker } from "./database.js";
 import { download, matches, storageAccess, upload } from "./files.js";
 import { expired } from "./retention.js";
-import { addKit, checkPlace, DRILL, inspect, KIT, list, lock, missingFromKit, nameAt, namesIn, partsOf, remove, removePartial, save } from "./store.js";
+import { addKit, checkPlace, clearCutOff, DRILL, inspect, KIT, list, lock, missingFromKit, nameAt, namesIn, partsOf, remove, removePartial, save } from "./store.js";
 import { Problem, rows, run as command, sha256 } from "./util.js";
 
 const DAY = 86_400_000;
@@ -88,12 +88,18 @@ async function useSavedToken(home) {
     useToken((await command("Saved access token", "powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", read], { env: { TOKEN_FILE: file } })).toString().trim());
 }
 
-// Does something that only one run at a time may do. If the one before was cut off, for example because its window was
-// closed, nobody may have heard of it. So this one says so, and is not fine either.
+// If a run was cut off, for example because its window was closed, nobody may have heard of it. So the next one says so.
+export function noticeCutOff(home, say) {
+    const cutOff = clearCutOff(home);
+    if (cutOff) say("PROBLEM: the run before this one was cut off, so a backup may be missing");
+    return cutOff;
+}
+
+// Does something that only one run at a time may do. It is not fine if the run before was cut off.
 async function alone(home, say, work) {
-    const { release, cutOff } = lock(home);
+    const release = lock(home);
     try {
-        if (cutOff) say("PROBLEM: the run before this one was cut off, so a backup may be missing");
+        const cutOff = noticeCutOff(home, say);
         return await work() && !cutOff;
     } finally {
         release();

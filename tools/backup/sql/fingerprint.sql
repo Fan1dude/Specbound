@@ -2,6 +2,7 @@
 -- table, function, policy, trigger, grant and so on. Run on the source and on a restored copy, the two must be equal.
 --   :platform   schemas that Supabase itself creates and keeps up to date
 --   :skipped    tables whose rows are deliberately left out of the backup
+set local statement_timeout = 0; -- A hosted project ends a statement after two minutes, and a large table can take longer.
 set local timezone = 'UTC'; set local datestyle = 'ISO'; set local intervalstyle = 'postgres';
 set local extra_float_digits = 1; set local bytea_output = 'hex'; set local search_path = '';
 

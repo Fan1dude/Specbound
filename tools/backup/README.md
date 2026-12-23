@@ -37,7 +37,7 @@ password, is in it too. It stops working when it expires, as it would have anywa
 
 **Each step needs the adult owner's approval**, because the result can read
 everything in production. Migration `0060` has to be applied first: it limits how
-much one person can store, and with it how large a backup can get.
+much one person can add in a day, and with it how fast the backups can grow.
 
 1. **Decide two things.** How long backups are kept ([below](#how-long-they-are-kept));
    the privacy policy has to say so too. And where the second copy goes: storage
@@ -99,7 +99,7 @@ much one person can store, and with it how large a backup can get.
    anything needs a person, it opens a window that says so, also if the run dies or
    is not done after two and a half hours. **While it runs, there is an empty black
    window. Leave it open:** closing it ends the run, and so does turning off the
-   computer. Then only the next run says that this one was cut off.
+   computer. The next run then says so in a window as soon as it starts.
 
 ## Looking after it
 
@@ -140,6 +140,10 @@ A single damaged row can make a table unreadable. Everything else is still backe
 and copied, and the run names the table: `rows public.builds (unreadable, XX001)`,
 with Postgres' code for the reason. Such a backup does not count as good, so older
 ones are kept. Find and repair the row soon: until then, no new backup has that table.
+
+There are three exceptions, because the tool itself needs to read them:
+`storage.objects`, `storage.buckets` and `supabase_migrations.schema_migrations`. If one
+of those is damaged, the run fails, nothing is saved, and the message shows only the code.
 
 ### If a file cannot be read
 
