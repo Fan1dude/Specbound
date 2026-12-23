@@ -36,6 +36,10 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 **Known limitation:** all three are regex/static-analysis based, not a real HTML/CSS/JS parser or browser engine. They won't catch a reference built at runtime from a variable (e.g. a template-literal-constructed asset path), a `hidden` attribute set only via JS with no static HTML attribute to scan, or any contrast/motion/focus issue that only a rendered page can show — those need manual/browser verification instead (§4).
 
+### `backup-tool` (on Windows, where the tool is used)
+
+- **`tools/backup/test/unit.test.js`** — tests of the backup tool that need no network, Docker or Supabase. Its full rehearsal is run by hand (`tools/backup/README.md`).
+
 ### `browser-tests` (installs `playwright` + headless Chromium)
 
 - **`tools/ci/run-tests.js`** — starts a plain Node HTTP server over the repo root (its own minimal static server, not `.claude/nocache_server.py`, so CI doesn't depend on dev-only tooling), then drives headless Chromium through every file in `tests/*.test.html` (24 files as of this milestone) and reads each one's `window.__testResults = { passCount, failCount, total, results }` — a convention every one of those files already followed before this milestone existed. Fails the job if any test fails, or if a test file doesn't report `window.__testResults` within 10 seconds (treated as a hard failure, not silently skipped).
