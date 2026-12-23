@@ -140,6 +140,7 @@
         const edited1 = await redrawn(() => container.querySelector("[data-edit-log]"), 100);
         test("drawing it again after an edit does not move the page", edited1 < 2, edited1);
         below.style.paddingTop = "3000px";
+        container.innerHTML = "";
         const away = await redrawn(() => comment, 0);
         test("nor does it for a comment box that is off the screen", away < 2, away);
         parent.insertBefore(container, next);
