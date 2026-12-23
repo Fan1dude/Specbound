@@ -37,8 +37,12 @@ function stop(message) {
     process.exit(1);
 }
 
+// The CLI would take a project's name or folder from this computer's settings or from a .env file, and then erase that
+// project's stack instead. What it is told here counts for more.
+const env = { ...process.env, SUPABASE_PROJECT_ID: PROJECT, SUPABASE_WORKDIR: ROOT };
+
 function run(command, args, input) {
-    const result = spawnSync(command, args, { cwd: ROOT, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const result = spawnSync(command, args, { cwd: ROOT, env, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     return { ok: result.status === 0, output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ?? ""}` };
 }
 
@@ -66,9 +70,6 @@ if (!["current", "upgrades"].includes(part)) stop("Say which tests to run: curre
 if (!process.env.GITHUB_ACTIONS && process.env.ERASE_LOCAL_STACK !== "yes") {
     stop(`This erases the local Supabase stack "${PROJECT}" and everything in it. To go ahead, set ERASE_LOCAL_STACK=yes.`);
 }
-
-// The CLI would take this name instead of the one in config.toml, and erase that stack.
-if (process.env.SUPABASE_PROJECT_ID) stop("Unset SUPABASE_PROJECT_ID first. It names another stack.");
 
 const files = readdirSync(TESTS).filter(name => name.endsWith(".test.sql")).sort();
 const upgrades = files.filter(name => name.includes("_legacy_upgrade"));
