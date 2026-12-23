@@ -316,25 +316,26 @@ const sections = {
         // The hold starts slowly, through Docker and psql, and on a busy
         // computer far more slowly. So it gets that measured time as a head
         // start, an eighth more after losing a round and an eighth less after
-        // winning one.
+        // winning one. Below zero, recovery gets the head start.
         const before = performance.now();
         await sqlAsync("select 1");
         const startUp = performance.now() - before;
         let headStart = startUp;
+        const wait = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
         for (let round = 0; round < rounds; round++) {
             const user = await newUser("race");
             await uploadAvatar(user);
             await prepareOnly(user);
             makeDue(user);
             const [held] = await Promise.all([
-                sqlAsync(`begin;
+                wait(-headStart).then(() => sqlAsync(`begin;
                     set local role authenticated;
                     set local request.jwt.claims = '{"sub":"${staff.id}","role":"authenticated"}';
                     select 'x' || public.place_legal_hold('${user.id}', 'Synthetic race');
                     reset role;
                     ${counts(user)};
-                    commit;`),
-                new Promise(resolve => setTimeout(resolve, headStart)).then(recover)
+                    commit;`)),
+                wait(headStart).then(recover)
             ]);
             makeDue(user);
             await recover();
@@ -344,7 +345,8 @@ const sections = {
             if (!held.ok || atHold !== final) { broken++; console.log("     ", held.err, atHold, final); }
         }
         check(`hold race: nothing is deleted once a hold commits (${rounds} rounds, users/files left: ${JSON.stringify(seen)})`, broken === 0);
-        check("hold race: the timing really varied", Object.keys(seen).length > 1, JSON.stringify(seen));
+        const first = who => Object.keys(seen).some(left => left.startsWith(who));
+        check("hold race: each side came first at least once", first("1") && first("0"), JSON.stringify(seen));
     },
 
     async pendingWrites() {
