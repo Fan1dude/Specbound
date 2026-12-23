@@ -4,9 +4,9 @@
 -- Two gaps in account deletion (0054):
 --   * build_view_cooldowns keeps when a signed-in person last viewed each
 --     build, under 'user:<account id>'. That is text, not a foreign key, so
---     those rows outlived the account. Clearing an account now removes them,
---     for self-service and manual deletions alike. Rows left by accounts
---     deleted earlier go too, except under a legal hold.
+--     those rows outlived the account. Every deletion that goes through the
+--     queue (0047) now removes them. Rows left by accounts deleted earlier go
+--     too, except under a legal hold.
 --   * An account that had approved or rejected a component submission could
 --     not be deleted. The row had to name its moderator, so emptying that
 --     field was refused and the deletion stopped halfway: content gone,

@@ -2308,5 +2308,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
           where h.released_at is null and v.viewer_key = 'user:' || h.user_id)) as rows_to_delete;
   ```
 - **Testing**: `migration_0057_account_deletion_gaps.test.sql`, which deletes
-  an account and searches every column for its id, and the `leftovers` section
+  an account and searches every column for its id;
+  `migration_0057_legacy_upgrade.test.sql` for the rows left by earlier
+  deletions (run on its own, its header says how); and the `leftovers` section
   of `integration/account_deletion.integration.mjs`.
