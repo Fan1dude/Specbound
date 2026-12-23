@@ -8,7 +8,7 @@ Last updated: [DATE]
 
 - **Much of Specbound is public.** Anyone, also without an account, can see your profile, who you follow, the projects you publish and your comments. Drafts are only for you.
 - We do not sell your data, show advertising, or follow you around the internet.
-- You can delete a project or your whole account yourself.
+- You can delete a project that you published, or your whole account, yourself.
 - You have to be 13 or older and live in the United States to have an account.
 
 Questions: support@specboundapp.com. An adult reads that mailbox.
@@ -25,7 +25,8 @@ Specbound (specboundapp.com) is run by an individual, not by a company. The adul
 
 **What comes from using the site:**
 
-- that you viewed a project, for 30 minutes, so that a second visit does not count twice. If you are not signed in, we use a random number from your browser;
+- that you viewed a project, and when, so that a second visit within 30 minutes does not count twice. If you are not signed in, we use a random number from your browser. This goes when somebody next opens that project after the 30 minutes;
+- when the site breaks: on which page, the error message and your browser. Not who you are, only whether you were signed in. This goes 30 days after the error last happened, or a little later;
 - your notifications, and whether you read them;
 - how many things you added lately, so that nobody can flood the site.
 
@@ -52,7 +53,7 @@ To show your projects, to run and protect the site, to answer you, and to follow
 
 ## Who else receives something
 
-- **Supabase** stores the accounts, the database and the pictures, and sends the emails about your account.
+- **Supabase** stores the accounts, the database and the pictures, and sends the emails about your account. It sees your internet address and your browser, and keeps both with your sign-in.
 - **Cloudflare** delivers and protects the site, and counts visits. To do so it sees your internet address and your browser.
 - **Google** delivers the font, and sees your internet address when it does.
 - **Shops:** if you add a product by its link, our server asks that shop for the name and price. The shop does not learn who you are. If you click a link to a shop or another site, that site's own rules apply.
@@ -68,9 +69,9 @@ If Cloudflare checks whether you are a person, it can set a cookie of its own fo
 
 ## How long we keep it
 
-For as long as you have an account. There is no date after which data is deleted by itself.
+For as long as you have an account. Apart from error reports and old views, nothing is deleted by itself after some time.
 
-- **You delete a project:** its versions, comments and likes go too, and its pictures, except those that your draft still uses. The draft stays until you delete it.
+- **You delete a published project:** its versions, comments and likes go too, and its pictures, except those that your draft still uses. The draft stays until you delete your account, or until you ask us to delete it.
 - **You delete a comment:** nobody sees it any more. Its text stays in our database until the project or your account is deleted.
 - **You delete your account** (Settings → Delete Account): your profile, projects, drafts, pictures, comments, likes, follows and agreements are deleted. Pictures can take a little longer, and one that somebody else's project uses is checked by a person first.
 
@@ -79,6 +80,7 @@ For as long as you have an account. There is no date after which data is deleted
 - a note that an account was deleted, with its internal number but without your name or email address;
 - reports about you, and what moderators decided, under that same number;
 - your feedback, without a link to you. If you wrote your name into it, it stays there;
+- if we ever had to keep your data for longer because of a law or a dispute, a note about that, with the same number and the reason;
 - parts that you suggested and that are now in the shared parts catalog, without your name;
 - encrypted backups from before, for up to [NUMBER] days.
 
@@ -86,7 +88,7 @@ If a law obliges us to keep something, for example because of a dispute, we wait
 
 ## Your choices
 
-You can see and change your profile, projects and Build Logs in the site. Write to support@specboundapp.com if you want a copy of your data, want something corrected or deleted that you cannot reach yourself, or can no longer sign in. We may ask you to show that the account is yours.
+You can see and change your profile, projects and Build Logs in the site. You can put a project away in an archive; that does not hide it. Write to support@specboundapp.com if you want a copy of your data, want something corrected or deleted that you cannot reach yourself, or can no longer sign in. We may ask you to show that the account is yours.
 
 ## Children and teenagers
 
@@ -100,4 +102,4 @@ Connections are encrypted, and the database checks for every request who is aski
 
 ## Changes
 
-The date at the top says when this last changed. If a change matters, we ask you to agree again.
+The date at the top says when this last changed. If a change matters, we ask you to agree again before you next publish or comment.

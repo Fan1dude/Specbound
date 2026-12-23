@@ -17,7 +17,7 @@ Only the adult owner can approve them (decision 20). No attorney review is plann
 | 3 ⚖ | How far is Specbound liable? | It comes "as it is", as far as the law allows. No amount |
 | 4 ⚖ | Agreements with people of 13 to 17: does a parent have to agree? | Asks them to read it with a parent. Nothing is checked |
 | 5 | How long are encrypted backups kept? Undecided (`docs/OPERATIONS.md` §13.2) | "[NUMBER] days" |
-| 6 | How long before a change that matters is it announced? | "[NUMBER] days", in the site |
+| 6 ⚖ | Is a change that matters announced some days before? Nothing on the site can do that yet | No. People are asked to agree before they next publish or comment. Who does neither is not asked |
 | 7 | People from before the age question: ask them too? | Nothing; they will agree to the Terms, which say 13 or older |
 | 8 | "Promoting" (decision 13): may Specbound show a project outside the site? | Yes, public ones, with the builder's name, and it stops when asked |
 | 9 | Has a mail service been set up for sign-up emails in the Supabase dashboard? It would have to be named | Supabase sends them |
@@ -29,7 +29,7 @@ Only the adult owner can approve them (decision 20). No attorney review is plann
 3. That pull request puts the text into `pages/legal/`, with the date, removes "coming soon" and the description that says so, and sets both versions in `js/config/agreements.js`.
 4. Then the versions go into the database (`supabase/migrations.md`, `0062`).
 
-A later change that matters gets a new date in both places, and everybody is asked again. A change of the wording gets a new date on the page only (decision 22).
+A later change that matters gets a new date in both places, and everybody is asked again before they next publish or comment. A change of the wording gets a new date on the page only (decision 22).
 
 ## What each statement in the Privacy Policy rests on
 
@@ -41,7 +41,10 @@ Checked against the code on 2026-12-23.
 | Drafts, saved projects and likes are only for the person; nobody sees who liked or saved | `0001`, `0008`, `0009`; same test |
 | A deleted comment is hidden, and its text stays | `0007`, `delete_comment()` |
 | A picture's address works for up to 7 days after a project is hidden | `docs/STORAGE_ARCHITECTURE.md` §6 |
-| A view is remembered for 30 minutes | `0060`. **Until then: for ever** |
+| A view is remembered until somebody opens the project again after 30 minutes. Nothing else removes it, so for a project that nobody opens it stays | `0060`. **Until then: for ever** |
+| An error report does not say who, and goes after 30 days | `0065`, `js/core/errorMonitoring.js`. Old ones go when the next one arrives |
+| There is no button to delete a draft | `docs/ROADMAP.md`, "Recoverable project Trash" |
+| Supabase keeps the internet address and the browser of each sign-in | The columns `ip` and `user_agent` of `auth.sessions` in production |
 | A view goes with the account | `0057`. **Until then it stays** |
 | Unfinished text, a random number and the sign-in stay in the browser | `draftRecovery.js`, `anonViewerId.js`, Supabase's library |
 | The site sets no cookies; Cloudflare can set one | Specification §11 |
@@ -51,4 +54,4 @@ Checked against the code on 2026-12-23.
 | Discord accounts cannot be linked now | `js/core/featureFlags.js` |
 | No advertising, no sale, no other tracking | Specification §3; decision 16 |
 
-**Depends on:** #49 (`0057`), #56 (`0060`), #61 (age, country and agreements), #51 (backups).
+**Depends on:** #49 (`0057`), #56 (`0060`), #60 (`0061`, changing Build Logs), #61 (`0062`: age, country and agreements), #64 (`0063`, the archive), #67 (`0065`, error reports), #51 (backups).

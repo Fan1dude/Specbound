@@ -6,7 +6,7 @@ Last updated: [DATE]
 
 These are the rules for using Specbound (specboundapp.com). The [Community Guidelines](https://specboundapp.com/pages/legal/community-guidelines.html) belong to them, and the [Privacy Policy](PRIVACY_POLICY.md) says what happens with your data.
 
-Specbound is run by an individual, not by a company: "we" means the adult who runs Specbound. You can reach us at support@specboundapp.com.
+Specbound is run by an individual, not by a company: "we" means the adult who runs Specbound. You can reach us at support@specboundapp.com, also if something on the site does not work for you because of a disability.
 
 ## 1. Who can have an account
 
@@ -76,4 +76,4 @@ You can delete your account at any time in Settings. The Privacy Policy says wha
 
 ## 10. Changes to these Terms
 
-The date at the top says when they last changed. We tell you about a change that matters at least [NUMBER] days before, and ask you to agree again. If you do not agree, you can delete your account.
+The date at the top says when they last changed. If a change matters, we ask you to agree again before you next publish or comment. If you do not agree, you can delete your account.
