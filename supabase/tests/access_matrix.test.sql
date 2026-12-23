@@ -167,6 +167,8 @@ insert into calls values
 
     ('agree', 'delete from public.agreements', 'select public.agree(''{"terms": "2026-01-01"}'')',
         'exists (select 1 from public.agreements)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
+    ('count_product_lookup', null, 'select public.count_product_lookup()',
+        'exists (select 1 from public.write_counts where kind = ''product_lookup'')', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('report_client_error', null, 'select public.report_client_error(''/'', ''new'')',
         'exists (select 1 from public.client_errors where message = ''new'')', 'yes', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('report_content', 'delete from public.content_reports', 'select public.report_content(''profile'', #02, ''x'')',

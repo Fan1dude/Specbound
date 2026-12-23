@@ -67,7 +67,7 @@ jobs:
       - name: Install Deno
         run: npm install --global --ignore-scripts deno@2.9.6
       - working-directory: supabase/functions
-        run: deno test --no-lock .
+        run: deno test --no-lock --allow-net=127.0.0.1 .
       - working-directory: supabase/functions
         run: deno check --no-lock */index.ts _shared/*.ts
 

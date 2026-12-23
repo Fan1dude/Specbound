@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Requests that never get an answer</title>
+</head>
+<body>
+    <h1>Requests that never get an answer</h1>
+
+    <script type="module">
+        import { fetchWithTimeLimit } from "../js/core/requestTimeLimit.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+
+        // Answers never, and gives up only when it is told to.
+        const real = window.fetch;
+        window.fetch = (input, init) => new Promise((_, reject) =>
+            init.signal?.addEventListener("abort", () => reject(init.signal.reason)));
+
+        const outcome = init => Promise.race([
+            fetchWithTimeLimit("/x", init, 50).then(() => "answer", error => error.name),
+            new Promise(done => setTimeout(done, 300, "waiting"))
+        ]);
+
+        test("reading is given up", await outcome() === "TimeoutError");
+        test("also when only the number is asked for", await outcome({ method: "HEAD" }) === "TimeoutError");
+        test("a change is not: it may have worked", await outcome({ method: "POST" }) === "waiting");
+
+        const own = new AbortController();
+        const stopped = outcome({ signal: own.signal });
+        own.abort();
+        test("whoever has a limit of their own keeps it", await stopped === "AbortError");
+
+        window.fetch = async (input, init) => ({ input, init });
+        const { input, init } = await fetchWithTimeLimit("/x", { headers: { a: "b" } });
+        test("everything else stays as it was", input === "/x" && init.headers.a === "b");
+        window.fetch = real;
+
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`requestTimeLimit.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>
