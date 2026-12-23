@@ -6,14 +6,14 @@ What protects Specbound, how each protection is tested, what is still to do, and
 
 **This repository is public.** If something is still open on the live site, it does not belong in here: tell the owner privately, fix it, and only then write down what holds now.
 
-**Keeping it up to date:** a new table or a changed access rule makes the test behind §4 fail until both are updated. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
+**Keeping it up to date:** a new table or function, or a changed access rule, makes the test behind §4 fail until both are updated. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
 
 ---
 
 ## 1. In short
 
 - **The database is the guard, not the website.** Anybody can talk to Supabase directly, with the key that is in every page. So every rule that matters is in the database, and the website only repeats it to be helpful. Row Level Security is on for every table.
-- **Private builds and drafts belong to their owner alone.** `supabase/tests/access_matrix.test.sql` tries every table and every kind of file as six different people.
+- **Private builds and drafts belong to their owner alone.** `supabase/tests/access_matrix.test.sql` tries every table, every kind of file and every function as six different people.
 - **Pages run only the site's own scripts**, so text that someone manages to smuggle into a page stays text.
 - **What remains is mostly settings and routine**, not code: two-step sign-in for the people who run the site, regular backups, and somebody being told when something breaks (§6).
 
@@ -67,7 +67,7 @@ In the order of the [OWASP Top 10:2025](https://top10.owasp.org/2025/). That lis
 | **A05 Injection** | Text goes into pages through `escapeHtml()` or `textContent`. No `eval`. The database gets values, never pieces of SQL. If one place forgets, the Content Security Policy still refuses foreign and inline scripts (3.4.3) | `js/utils/escapeHtml.js`, `safeUrl.js`; the browser tests of each renderer |
 | **A06 Insecure design** | Specification before code, paired rollback for every migration, limits per person | `docs/milestones/`; `0060_abuse_limits.sql` |
 | **A07 Authentication** | Supabase Auth, 8 characters or more, a new password check before deletion. Discord is off until its own review is done | `docs/AUTH_ARCHITECTURE.md`; `docs/DISCORD_SETUP.md` |
-| **A08 Integrity** | Every change goes through a pull request with tests on a throwaway database. Backups are signed | `docs/CI.md`; `tools/backup/` |
+| **A08 Integrity** | Changes go through pull requests, with tests on a throwaway database. Backups are signed | `docs/CI.md`; `tools/backup/` |
 | **A09 Logging and alerting** | Moderation leaves a record that cannot be edited. A stuck account deletion reports itself. **The rest is a gap** (§6) | `moderation_actions` (`0045`); `account-deletion-alert` |
 | **A10 Exceptional conditions** | Functions in the database do everything or nothing. A page that cannot load says so instead of waiting for ever | `js/utils/unavailablePage.js`; `migration_0050…`, `integration/` |
 
@@ -75,7 +75,7 @@ In the order of the [OWASP Top 10:2025](https://top10.owasp.org/2025/). That lis
 
 The website has no server of its own, so the session is kept in the browser's `localStorage`. A script that runs in a page can read it there, and shorter or rotating tokens do not change that (source 6). The answer is that no foreign script can run in the first place:
 
-- `script-src` names only the site itself and Cloudflare's visitor counter. It must never name a host that serves other people's files: a package CDN would let smuggled HTML load any script it likes. `check-csp-bootstrap.js` refuses it.
+- `script-src` names only the site itself and Cloudflare's visitor counter. It must never name a host that serves other people's files, such as a package CDN. `check-csp-bootstrap.js` refuses it.
 - Output is encoded, so there is nothing to smuggle.
 
 Keeping sessions out of reach of any script would need a small server between browser and Supabase. That is in the roadmap as a long-term option, not as a fix that is missing.
@@ -104,7 +104,21 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Pictures of versions | Everybody if the build is public, otherwise the owner | The owner adds and replaces |
 | Deletion jobs, legal holds, invitations, view counts, write counts | Nobody | Nobody |
 
-"Nobody" means that it happens only through a database function that checks who is asking, for example publishing, commenting or reporting. Each function has its own test. Moderators cannot read private builds; that is on purpose.
+"Nobody" means that it happens only through a database function that checks who is asking. The same test calls each of them as all six people, and with the owner's things:
+
+| What a function does | Who can |
+|---|---|
+| Publish, restore an older version, show or hide, delete a build | The owner |
+| Comment | Everybody signed in, on public builds; the owner on private ones too |
+| Delete a comment | Who wrote it, and the owner of the build |
+| Like, save, follow, report, send feedback, use an invitation | Everybody signed in, for themselves |
+| Mark notifications as read, connect Discord, delete an account | The person, for themselves. Deleting needs the password again |
+| Close reports and feedback, give and take community roles | Moderators, staff |
+| Give and take the roles of moderator and staff, legal holds | Staff. Nobody can give themselves a role |
+| Decide about suggested parts | Catalog moderators |
+| The activity feed, roles shown in profiles, counting a view | Everybody, for public builds |
+
+Moderators cannot read private builds; that is on purpose.
 
 ---
 
@@ -120,9 +134,9 @@ Most important first. The second column says what holds once the pull request is
 | 4 | Backups are encrypted, signed, copied to a second place, and each one is tested by restoring it | `tools/backup/` | `unit.test.js`; `rehearsal.mjs`, by hand | A08 | #51 |
 | 5 | A deleted account leaves no traces in other people's counts and lists | `0057_account_deletion_gaps.sql` | `migration_0057_account_deletion_gaps.test.sql` | A01, A04 | #49 |
 | 6 | Somebody is told when an account deletion gets stuck | `account-deletion-alert` | `index.test.ts`, `account_deletion_alerts.integration.mjs` | A09 | #47 |
-| 7 | Every access rule is tested for every kind of person, and a new table cannot be forgotten | `access_matrix.test.sql` | itself: each of 16 loosened or tightened rules made it fail | A01 | this one |
+| 7 | Every table, kind of file and function is tried as every kind of person, and a new one cannot be forgotten | `access_matrix.test.sql` | itself: each of 66 changed rules and functions made it fail | A01 | this one |
 | 8 | The tests for the database and the server functions run on every pull request | `run-database-tests.js` | | A01, A08 | #52 |
-| 9 | CI runs only code whose version is fixed, with no secrets and read-only rights | `ci.yml`, `check-workflows.js` | itself: 25 unsafe variants were refused | A03 | #57 |
+| 9 | CI runs only code whose version is fixed, with no secrets and read-only rights | `ci.yml`, `check-workflows.js` | itself: 67 unsafe variants were refused | A03 | #57 |
 | 10 | Keys can be replaced one at a time, without an outage | `_shared/apiKeys.ts`, `docs/API_KEYS.md` | `apiKeys.test.ts` | A02 | #48 |
 | 11 | Covers of builds are signed only for people who may see that build, also for older ones | `0058_build_cover_access.sql` | `migration_0058_build_cover_access.test.sql` | A01 | #50 |
 | 12 | New passwords have 8 characters or more in all three forms | `js/pages/signup`, `settings`, `updatePassword` | their browser tests | A07 | #54 |
@@ -142,20 +156,22 @@ Most important first. The second column says what holds once the pull request is
 |---|---|---|
 | Two-step sign-in for GitHub, Supabase, Cloudflare and the mail account behind them, and a second owner in the Supabase organization | These accounts are past every rule in the database, and losing the only one locks everybody out | Owner |
 | Make and test regular backups (#51), and turn on the alerts (#47) | The Free plan has no backups | Owner |
-| Auth settings: at least 8 characters on the server too; ask for the old password or a recent sign-in when it is changed; email links that expire within an hour | The forms can only ask politely. Supabase recommends each of these | Owner |
-| The size and type limits of the picture bucket (`docs/OPERATIONS.md` §14) | Already approved, not done yet | Owner |
-| A private way to report a weakness: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | Today someone who finds one can only write it in public | Owner |
+| Go through the settings in Supabase's dashboard once: at least 8 characters on the server too; the old password or a recent sign-in to change it; email links that expire within an hour; the size and type limits of the picture bucket (`docs/OPERATIONS.md` §14). What the site does not use stays off, such as sign-in without an account and S3 access to Storage | They are not in this repository, so nothing here can check them. Supabase recommends the first three | Owner |
+| Compare the live database with the migrations once, with `supabase db diff --remote --schema public,storage`, which only reads, and look at Supabase's Security Advisor | §4 is proven for local copies. The oldest migration was written afterwards (`docs/DATABASE.md`) | Owner approves, then code |
+| Protect `main` on GitHub: only through pull requests, and only when the checks pass | What reaches `main` goes live at once | Owner |
+| An alarm for the size of the database and Storage, and for the traffic | The limits in `0060` stop one person, not a group. Over the Free plan's quotas, Supabase can answer every request with an error until the next month | Code, then owner |
+| Make it easier to report a weakness in private: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | Until then, write to support@specboundapp.com, not in a public issue | Owner |
 
 ### Next
 
 | What | Why | Who |
 |---|---|---|
-| Two-step sign-in for moderators and staff, required by a restrictive policy (`aal2`), not only by the page | Their accounts can do the most harm. App-based codes are part of Supabase Auth | Code, then owner |
+| Two-step sign-in for moderators and staff, required by a restrictive policy (`aal2`), not only by the page | Their accounts can do the most harm. App-based codes are part of Supabase Auth; the names that people give them need a limit too | Code, then owner |
 | CAPTCHA (Cloudflare Turnstile) for sign-up, sign-in and password reset | Supabase Auth checks it on the server, so it cannot be skipped | Code, then owner |
-| Know about trouble before people write in: an uptime check, database and Storage size, failed background jobs, errors in the browser (`docs/OPERATIONS.md` §7) | The Free plan stops writing at 500 MB, and pauses a project after a quiet week | Code, then owner |
+| Know about trouble before people write in: an uptime check, failed background jobs, errors in the browser (`docs/OPERATIONS.md` §7) | The Free plan also pauses a project after a quiet week | Code, then owner |
 | Next step of HTTPS-only (HSTS): one week, then a month, then a year. With it, `base-uri 'none'` | Five minutes was meant as a first try | Owner, then code |
 | Update the Supabase library after #57, through the monthly pull requests | It is several versions behind | Code |
-| Count requests to `product-metadata` in the database, as in `0060`, and give up on slow answers as a whole. Give up on slow requests in the website too | Each limit there is per server instance today | Code |
+| Count requests to `product-metadata` in the database, as in `0060`. Give up on slow requests there and in the website | One place for all limits | Code |
 
 ### Later
 
@@ -180,8 +196,8 @@ Most important first. The second column says what holds once the pull request is
 **A new database function**
 1. `security definer` only if it has to, then with `set search_path = ''` and full names.
 2. `revoke execute … from public, anon, authenticated` first, then open it for whoever needs it.
-3. Ask `auth.uid()` whose row it is. Never take the person from an argument.
-4. Test it as a stranger, not only as the owner. An update that a policy refuses gives no error: check the row.
+3. Ask `auth.uid()` whose row it is. Never take the person from an argument. Compare with `is distinct from`: with `<>`, a row without an owner would belong to everybody.
+4. Add its line to `access_matrix.test.sql`, which fails until it has one, and to §4. An update that a policy refuses gives no error: check the row.
 
 **Something that shows text or addresses**
 1. `textContent` if you can, otherwise `escapeHtml()` / `escapeAttribute()`, for data from the database too.
@@ -258,7 +274,7 @@ The transcripts are YouTube's own, mostly automatic, so names and numbers were c
 Read on 22 and 23 December 2026.
 
 - **OWASP:** [Top 10:2025](https://top10.owasp.org/2025/); ASVS 5.0, chapters [Web Frontend Security](https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md), [Authentication](https://github.com/OWASP/ASVS/blob/master/5.0/en/0x15-V6-Authentication.md) and [Authorization](https://github.com/OWASP/ASVS/blob/master/5.0/en/0x17-V8-Authorization.md)
-- **Supabase:** [Row Level Security](https://supabase.com/docs/guides/database/row-level-security), [Storage access control](https://supabase.com/docs/guides/storage/security/access-control), [production security checklist](https://supabase.com/docs/guides/security/production-checklist), [going into production](https://supabase.com/docs/guides/deployment/going-into-prod), [password security](https://supabase.com/docs/guides/auth/password-security), [two-step sign-in](https://supabase.com/docs/guides/auth/auth-mfa), [CAPTCHA](https://supabase.com/docs/guides/auth/auth-captcha), [rate limits](https://supabase.com/docs/guides/auth/rate-limits), [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow), [API keys](https://supabase.com/docs/guides/getting-started/api-keys), [dependencies of functions](https://supabase.com/docs/guides/functions/dependencies), [backups](https://supabase.com/docs/guides/platform/backups)
+- **Supabase:** [Row Level Security](https://supabase.com/docs/guides/database/row-level-security), [Storage access control](https://supabase.com/docs/guides/storage/security/access-control), [production security checklist](https://supabase.com/docs/guides/security/production-checklist), [going into production](https://supabase.com/docs/guides/deployment/going-into-prod), [password security](https://supabase.com/docs/guides/auth/password-security), [two-step sign-in](https://supabase.com/docs/guides/auth/auth-mfa), [CAPTCHA](https://supabase.com/docs/guides/auth/auth-captcha), [rate limits](https://supabase.com/docs/guides/auth/rate-limits), [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow), [API keys](https://supabase.com/docs/guides/getting-started/api-keys), [dependencies of functions](https://supabase.com/docs/guides/functions/dependencies), [backups](https://supabase.com/docs/guides/platform/backups), [database size](https://supabase.com/docs/guides/platform/database-size), [billing and fair use](https://supabase.com/docs/guides/platform/billing-faq)
 - **GitHub:** [secure use of Actions](https://docs.github.com/en/actions/reference/security/secure-use), [Dependabot options](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference), [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository)
 - **Cloudflare:** [headers on Pages](https://developers.cloudflare.com/pages/configuration/headers/), [checking Turnstile on the server](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 - **Browsers:** [Trusted Types](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API), [HSTS and its stages](https://hstspreload.org/)
