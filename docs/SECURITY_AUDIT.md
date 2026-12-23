@@ -119,7 +119,7 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | The activity feed, roles shown in profiles, counting a view | Everybody, for public builds |
 | Ask whether somebody is a moderator, staff or a catalog moderator | Everybody signed in |
 
-Moderators cannot read private builds, and nobody sees who liked or saved a build, not even its owner. Both are on purpose.
+Moderators cannot read private builds; that is on purpose. Nobody can list who liked or saved a build. Its owner only gets a notification.
 
 ---
 
