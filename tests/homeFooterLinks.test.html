@@ -84,6 +84,7 @@
             const rewrites = {
                 '"./supabase.js"': blobUrl("export const supabase = {};"),
                 '"./auth.js"': blobUrl(authMockSrc),
+                '"./errorMonitoring.js"': blobUrl(""),
                 '"./notificationBell.js"': blobUrl("export async function initNotificationBell() {}"),
                 '"./onboarding.js"': blobUrl("export function maybeShowWelcome() {}"),
                 // Milestone 24 — layout.js now also checks the viewer's

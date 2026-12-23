@@ -2511,3 +2511,17 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **After applying**: give a test project a tag, publish it, and search for it.
 - **Testing**: `migration_0064_tags.test.sql`, `tests/tags.test.html`,
   `tests/searchBuilds.test.html`, `tests/searchPage.test.html`.
+
+## 0065_client_errors
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0064`.
+- **File**: `migrations/0065_client_errors.sql`
+- **Rollback**: `rollbacks/0065_client_errors_rollback.sql`. It deletes the
+  errors reported so far.
+- Errors in the browser are recorded, without anything about the person
+  (`docs/OPERATIONS.md` §7). `report_client_error()` keeps the limits.
+- **Order**: any. Without it, the website's reports are dropped without a word.
+- **After applying**: in the browser's console on the site, run
+  `setTimeout(() => { throw new Error("test") })` and look for the row.
+- **Testing**: `migration_0065_client_errors.test.sql`,
+  `access_matrix.test.sql`, `tests/errorMonitoring.test.html`.

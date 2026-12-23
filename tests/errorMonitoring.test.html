@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Error monitoring</title>
+</head>
+<body>
+    <h1>Error monitoring</h1>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const blobUrl = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+
+        window.__sent = [];
+        const source = await (await fetch("../js/core/errorMonitoring.js")).text();
+        const load = () => import(blobUrl(source.replace(
+            '"../repositories/errorRepository.js"',
+            `"${blobUrl("export async function reportClientError(report) { window.__sent.push(report); throw new Error('offline'); }")}"`
+        )));
+        const { redact } = await load();
+
+        // --- What a report must not say -------------------------------------
+        const keeps = (text, expected) => test(`"${text.slice(0, 60)}"`, redact(text) === expected, redact(text));
+        keeps("Cannot read properties of null (reading 'title')", "Cannot read properties of null (reading title)");
+        keeps("Can't find variable: loadBuild", "Can not find variable: loadBuild");
+        keeps("renderSetupInventorySection is not a function", "renderSetupInventorySection is not a function");
+        keeps(`Unexpected token 'M', "My secret "... is not valid JSON`, "Unexpected token [text], [text]... is not valid JSON");
+        keeps("invalid input syntax: \"never closed", "invalid input syntax: [text]");
+        keeps("No access for ann@example.test", "No access for [email]");
+        keeps("Failed: https://x.test/a?token=abc now", "Failed: [address] now");
+        keeps("JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_def expired", "JWT [code] expired");
+        keeps("No row 3f2b8c1e-1111-4222-8333-444455556666", "No row [code]");
+        test("a very long text does not take long", (() => {
+            const start = performance.now();
+            redact("a".repeat(5_000_000));
+            return performance.now() - start < 200;
+        })());
+
+        // --- What is reported -------------------------------------------------
+        // Listeners of this page would show these errors as its own.
+        const send = (type, detail) => window.dispatchEvent(Object.assign(new Event(type), detail));
+        const makeError = (message, stack) => Object.assign(new Error(message), { stack });
+        const own = `at loadBuild (${location.origin}/js/pages/build/loadBuild.js?v=secret:42:13)`;
+
+        history.replaceState(null, "", "?user=ann");
+        send("error", { error: makeError("One", `Error: One "secret"\n    ${own}\n    at x (chrome-extension://abc/y.js:1:1)\nsave@${location.origin}/js/a.js:7:1`) });
+        const [first] = window.__sent;
+        test("the page, without what comes after the ?", first?.page === location.pathname && !JSON.stringify(first).includes("ann"), JSON.stringify(first));
+        test("our own places in the code, from Chrome and from Firefox, and nothing else",
+            first?.stack === "at loadBuild (/js/pages/build/loadBuild.js:42:13)\nat save (/js/a.js:7:1)", first?.stack);
+        test("the kind of error and its text", first?.message === "Error: One");
+
+        send("error", { error: makeError("One", own) });
+        test("the same error is reported once", window.__sent.length === 1);
+        send("error", { error: makeError("Extension", "at x (chrome-extension://abc/y.js:1:1)") });
+        send("error", { message: "Script error." });
+        send("error", {});
+        test("nothing for extensions, or where nothing is known", window.__sent.length === 1, JSON.stringify(window.__sent));
+
+        send("unhandledrejection", { reason: { message: "Broken promise" } });
+        send("unhandledrejection", { reason: "Just text" });
+        send("unhandledrejection", { reason: undefined });
+        test("promises count too, whatever they were rejected with", window.__sent.slice(1).map(sent => sent.message).join() === "Broken promise,Just text", JSON.stringify(window.__sent));
+
+        for (let n = 0; n < 20; n++) send("error", { error: makeError(`Loop ${n}`, own) });
+        await new Promise(done => setTimeout(done, 50));
+        test("a page sends five at most, also when they cannot be delivered", window.__sent.length === 5, window.__sent.length);
+
+        // --- Report -----------------------------------------------------------
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`errorMonitoring.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>
