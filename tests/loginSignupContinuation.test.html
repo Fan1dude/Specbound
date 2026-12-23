@@ -458,7 +458,7 @@
         }
         {
             const s = await signUpWith({ isUsernameTaken: async () => true, signUpResult: { data: {}, error: { status: 500, message: "{}" } } }, "showToast");
-            test("signup: a taken username is said plainly", s.toast === "That username is already taken. Please choose another one.", s.toast);
+            test("signup: after a server error with a known name, the message fits a stranger's name and one's own", s.toast === "That username is taken. Choose another one, or try again later if you already signed up with it.", s.toast);
             test("signup: it is the typed name that was looked up", s.calls.find(c => c[0] === "isUsernameTaken")?.[1] === "Builder_1", JSON.stringify(s.calls));
             test("signup: the form can be sent again with another name", !s.button.disabled && s.button.textContent === "Create Account", s.button.outerHTML);
         }

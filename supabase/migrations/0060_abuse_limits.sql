@@ -85,7 +85,8 @@ begin
     -- The site shows both texts. The API answers with 413 and 429, "too large"
     -- and "too many requests".
 
-    -- What is too long already can still be saved, only not longer than it is.
+    -- What is too long already can still be saved if, written out, it is not
+    -- larger than what is stored now.
     if v_size > v_longest and (tg_op = 'INSERT' or v_size > pg_column_size(to_jsonb(old))) then
         raise exception 'This is too long to save. Please shorten it.' using errcode = 'PT413';
     end if;
