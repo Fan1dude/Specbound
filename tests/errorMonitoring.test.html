@@ -24,6 +24,7 @@
         const keeps = (text, expected) => test(`"${text.slice(0, 60)}"`, redact(text) === expected, redact(text));
         for (const harmless of [
             "Cannot read properties of null (reading 'title')",
+            "Cannot read properties of undefined (reading '0')",
             "Can't find variable: loadBuild",
             "undefined is not an object (evaluating 'build.title')",
             'can\'t access property "title", build is null',
