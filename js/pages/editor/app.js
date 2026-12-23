@@ -312,8 +312,8 @@ async function initEditor(id) {
     const autosave = createAutosaveController({
         draftId: draft.id,
         save: fields => updateDraft(draft.id, fields),
-        onStatusChange: (status, savedAt) => {
-            setEditorStatus(statusEl, status, savedAt);
+        onStatusChange: (status, savedAt, error) => {
+            setEditorStatus(statusEl, status, savedAt, error);
             readiness.update();
         }
     });

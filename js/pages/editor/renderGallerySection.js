@@ -106,7 +106,8 @@ export async function renderGallerySection(draft, onMediaChange = () => {}) {
                     }
                 }
 
-                showToast(error.message || "Could not upload image.", "error");
+                // Long enough to read what to do when there is no room left.
+                showToast(error.message || "Could not upload image.", "error", 8000);
             }
         }
 

@@ -90,6 +90,7 @@ insert into public.component_submissions
 insert into public.beta_invites (code, created_by, used_by) values
     ('m0057-a', pg_temp.uid(1), pg_temp.uid(2)), ('m0057-b', pg_temp.uid(2), pg_temp.uid(1));
 insert into public.feedback_submissions (user_id, category, message) values (pg_temp.uid(1), 'bug', 'x');
+insert into public.write_counts (user_id, kind, since, writes) values (pg_temp.uid(1), 'comments', now(), 1);
 insert into public.content_reports (reporter_id, target_type, target_id, reason, reviewed_by) values
     (pg_temp.uid(1), 'profile', pg_temp.uid(2), 'spam', pg_temp.uid(2)),
     (pg_temp.uid(2), 'profile', pg_temp.uid(1), 'spam', pg_temp.uid(1));

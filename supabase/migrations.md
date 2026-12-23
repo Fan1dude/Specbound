@@ -1,9 +1,8 @@
 # Migration Log
 
-Migrations are written to `supabase/migrations/` for review before being run
-manually in the Supabase SQL editor (no DB access exists from the
-implementation environment). Status is tracked here since there's no CLI/CI
-pipeline applying these automatically.
+Migrations are written to `supabase/migrations/` for review. A person applies
+them to production after approval (`docs/OPERATIONS.md` §12.3); merging applies
+nothing. Their status is tracked here.
 
 **Naming**: sequential, zero-padded, one number per applied-or-proposed
 change — `0001_description.sql`, `0002_description.sql`, etc. Never reused,
@@ -2374,3 +2373,58 @@ not reapply it. Roll back `0056` and `0055` in either order.
   and §4: no new username comes from an email address.
 - **Testing**: `migration_0059_profile_integrity.test.sql`, and
   `migration_0059_legacy_upgrade.test.sql` for the ownerless profile.
+
+## 0060_abuse_limits
+
+- **Status**: **PROPOSED — not applied.** Apply `0057` to `0059` first, or
+  together.
+- **File**: `migrations/0060_abuse_limits.sql`
+- **Rollback**: `rollbacks/0060_abuse_limits_rollback.sql`
+- Limits far above what anybody does by hand. The numbers are in the migration:
+  - how many comments, likes, reports, drafts and so on one person can add in an
+    hour or a day, and how long one may be, stored or written out. A draft has
+    room for about 440 products with short links, or 200 with long ones;
+  - 2000 files and 200 MB for each person. Pictures in published versions count
+    too;
+  - 3000 bytes for the name and the details of a file, and 10,000 for those of
+    an account. The site needs about 400 and 100;
+  - a like, save or follow that is undone and done again tells the other person
+    once a day.
+- **It deletes something**: `build_view_cooldowns` remembers who viewed which
+  build, so that a second visit within 30 minutes does not count. Until now it
+  did so for ever. Now a visit goes when somebody next opens that build and it
+  is older than 30 minutes, except under a legal hold. The number of views
+  stays, and nothing on the site shows the visits.
+- **Check before applying** (read-only). `long_numbers` must be 0. Otherwise
+  stop and ask, and do not run the second query:
+
+  ```sql
+  select
+    (select count(*) from (
+      select to_jsonb(d) j from public.project_drafts d
+      union all select to_jsonb(b) from public.builds b
+      union all select to_jsonb(r) from public.build_revisions r) x
+      where exists (select 1 from jsonb_path_query(j, 'strict $.** ? (@.type() == "number")') n
+        where abs(n::numeric) > 1e100 or scale(n::numeric) > 100)) as long_numbers,
+    (select max(n) from (select count(*) n from storage.objects where owner_id is not null group by owner_id) f) as most_files,
+    (select max(b) from (select sum((metadata->>'size')::bigint) b from storage.objects where owner_id is not null group by owner_id) f) as most_bytes;
+  ```
+
+  Then the largest draft, measured as the limit does:
+
+  ```sql
+  select max(greatest(pg_column_size(to_jsonb(d)), octet_length(to_jsonb(d)::text))) as largest_draft
+  from public.project_drafts d;
+  ```
+
+  Nobody should be near a limit: 200,000 bytes for a draft, 2000 files and
+  200 MB for a person. Who has more keeps it, but cannot add to it, and may have
+  to shorten a draft that is too long before it can be saved again.
+- **After applying**: run the first query again; `long_numbers` must still be 0. Open
+  a build and see that its number of views goes up by one, once; upload a
+  picture; write a comment.
+- **A new table** fails the test until it has a `limit_writes` trigger or is in
+  the test's list of tables that people cannot fill.
+- **Testing**: `migration_0060_abuse_limits.test.sql`, and
+  `integration/abuse_limits.integration.mjs` (real uploads and requests, also
+  several at once).

@@ -194,8 +194,9 @@ end $$;
 
 -- ---------------------------------------------------------------------
 -- Test 5: refollow after a genuine unfollow produces exactly one NEW
--- notification (total now 2).
+-- notification (total now 2), if the first is over a day old (0060).
 -- ---------------------------------------------------------------------
+update public.notifications set created_at = created_at - interval '25 hours' where type = 'follow';
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000401', true);
 set local role authenticated;
 do $$

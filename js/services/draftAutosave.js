@@ -6,7 +6,7 @@ const DEBOUNCE_MS = 1500;
 // across every editor section (not one per section), so there is exactly
 // one save pipeline and one status indicator no matter how many sections
 // exist. `save(fields)` is called with only the fields that changed since
-// the last flush. `onStatusChange(status, savedAt)` fires with
+// the last flush. `onStatusChange(status, savedAt, error)` fires with
 // "unsaved" | "saving" | "saved" | "error".
 export function createAutosaveController({ draftId, save, onStatusChange }) {
     let timer = null;
@@ -40,7 +40,7 @@ export function createAutosaveController({ draftId, save, onStatusChange }) {
             // includes them — a failed save must never silently drop input.
             // The local buffer already has them either way.
             pendingFields = { ...fieldsToSave, ...pendingFields };
-            onStatusChange("error");
+            onStatusChange("error", null, error);
             throw error;
         }
     }
