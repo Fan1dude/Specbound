@@ -30,7 +30,7 @@
 // DeleteAccountErrorCode values only), or any detail about a user other
 // than the verified caller.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { claimJob, describeError, fetchWithTimeout, processClaimedJob } from "../_shared/accountDeletionWorker.ts";
 import { publishableKey, secretKey } from "../_shared/apiKeys.ts";
 import { errorResponseBody, type DeleteAccountErrorCode } from "./lib.ts";

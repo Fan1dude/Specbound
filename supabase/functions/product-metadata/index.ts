@@ -14,7 +14,7 @@
 // { error } shape the client already treats as "fall back to manual
 // entry."
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { publishableKey } from "../_shared/apiKeys.ts";
 import {
     ALLOWED_RETAILER_DOMAINS,
