@@ -26,7 +26,8 @@ const until = async (test, ms = 20000) => { const end = Date.now() + ms; while (
 const setSecret = value => sql(`delete from vault.secrets where name = 'account_deletion_recovery_secret'; select vault.create_secret('${value}', 'account_deletion_recovery_secret');`);
 const BASE = "https://xpxjqyraizntbtijzoyp.supabase.co/functions/v1/", PRODUCTION = `${BASE}account-deletion-alert`;
 const toLocal = script => script.replaceAll(BASE, "http://kong:8000/functions/v1/");
-const quiet = () => sql("update public.account_deletion_jobs set state = 'storage_cleaned', review_paths = '{}', claimed_at = null, claimed_by = null");
+const HEALTHY = "update public.account_deletion_jobs set state = 'storage_cleaned', review_paths = '{}', claimed_at = null, claimed_by = null";
+const quiet = () => sql(HEALTHY);
 const fail = () => sql("insert into public.account_deletion_jobs (former_user_id, state) values (gen_random_uuid(), 'failed')");
 const ALERT = "select private.alert_on_account_deletion_health()";
 const row = () => sql("select string_agg(attempts || ' ' || accepted, ', ' order by alert_day) from private.account_deletion_alerts");
@@ -99,8 +100,9 @@ const accepts = (code, content, created) => {
 check("only the exact success reply, in time, counts", accepts(200, '{"sent":true}', "created") && !accepts(500, '{"sent":true}', "created")
     && !accepts(200, '{"sent":false}', "created") && !accepts(200, '{"sent":true}', "created + interval '10 minutes'") && !accepts(200, '{"sent":true}', "created - interval '10 minutes'"));
 later("1 hour");
-const waiting = requestId => run(`begin; insert into net.http_request_queue (id, method, url, headers, timeout_milliseconds) select ${requestId}, 'POST', 'http://kong:8000/', '{}', 1000 from private.account_deletion_alerts; ${ALERT}; select 'attempts=' || attempts from private.account_deletion_alerts; rollback;`);
+const waiting = (requestId, first = "") => run(`begin; ${first}; insert into net.http_request_queue (id, method, url, headers, timeout_milliseconds) select ${requestId}, 'POST', 'http://kong:8000/', '{}', 1000 from private.account_deletion_alerts; ${ALERT}; select 'attempts=' || attempts from private.account_deletion_alerts; rollback;`);
 r = waiting("request_id"); check("while the last request still waits to be sent: no other, and it fails loudly", !r.ok && /still waiting: pg_net/.test(r.err) && row() === "2 false", r.err + r.out);
+r = waiting("request_id", HEALTHY); check("but once healthy again, it neither asks nor fails", r.ok && /attempts=2/.test(r.out), r.err + r.out);
 r = waiting("request_id + 1000000"); check("somebody else's waiting request does not hold it up", r.ok && /attempts=3/.test(r.out), r.err + r.out);
 id = sql(ALERT);
 check("refused twice: a third", id !== "" && row() === "3 false" && await answered(id), row());
@@ -116,9 +118,9 @@ id = sql("select private.request_account_deletion_alert()");
 check("the test message can be requested while healthy, and uses up no attempt", await answered(id) && status(id).startsWith("503") && row() === "3 false, 1 true");
 setSecret("w".repeat(64)); id = sql("select private.request_account_deletion_alert()");
 check("a wrong secret is rejected", await answered(id) && status(id).startsWith("401"), status(id)); setSecret(secret);
-sql("delete from private.account_deletion_alerts; insert into private.account_deletion_alerts (alert_day) values ('2020-01-01')"); fail();
+sql("delete from private.account_deletion_alerts; insert into private.account_deletion_alerts (alert_day) select (now() at time zone 'utc')::date - n from unnest(array[90, 91]) as n"); fail();
 sql("select cron.schedule('account-deletion-alert', '2 seconds', 'select private.alert_on_account_deletion_health()')");
-check("cron itself sends one, then waits; old records are cleared", await until(() => sql("select count(*) >= 3 from cron.job_run_details d join cron.job j using (jobid) where jobname = 'account-deletion-alert' and status = 'succeeded'") === "t") && row() === "1 false", row());
+check("cron itself sends one, then waits; records over 90 days old are cleared", await until(() => sql("select count(*) >= 3 from cron.job_run_details d join cron.job j using (jobid) where jobname = 'account-deletion-alert' and status = 'succeeded'") === "t") && row() === "1 false, 1 false", row());
 check("the secret is in no history or response", sql(`select (select count(*) from cron.job_run_details d where d::text like '%${secret}%') + (select count(*) from net._http_response n where n::text like '%${secret}%')`) === "0");
 // Everything it checks is as installed, apart from the address and the interval changed above.
 sql("select cron.schedule('account-deletion-alert', '12 * * * *', 'select private.alert_on_account_deletion_health()')");
@@ -126,8 +128,9 @@ r = run(verify.replaceAll(BASE, "http://kong:8000/functions/v1/")); check("the v
 const wrong = (change, script = verify.replaceAll(BASE, "http://kong:8000/functions/v1/")) => run(`begin; ${change}; ${script} rollback;`).out.split("\n").filter(l => l.includes("|")).flatMap((l, i) => l.endsWith("|t") ? [] : [i]).join();
 const job = (name, change) => `select cron.alter_job(jobid, ${change}) from cron.job where jobname = '${name}'`;
 const noticed = [wrong(job("account-deletion-alert", "schedule := '12 3 * * *'")), wrong(job("account-deletion-alert", "active := false")), wrong(job("account-deletion-health", "active := false")), wrong("select 1", verify),
-    wrong("grant execute on function private.request_account_deletion_alert(jsonb) to service_role"), wrong("grant select on private.account_deletion_alerts to authenticated"), wrong("alter table private.account_deletion_alerts disable row level security")];
-check("and each of its six checks notices when it is not", noticed.join(" ") === "0 0 1 2 3 4 5", noticed.join(" "));
+    wrong("grant execute on function private.request_account_deletion_alert(jsonb) to service_role"), wrong("grant execute on function private.alert_on_account_deletion_health() to anon"),
+    ...["select", "insert", "update", "delete"].map(privilege => wrong(`grant ${privilege} on private.account_deletion_alerts to authenticated`)), wrong("alter table private.account_deletion_alerts disable row level security")];
+check("and each of its six checks notices when it is not", noticed.join(" ") === "0 0 1 2 3 3 4 4 4 4 5", noticed.join(" "));
 r = run(rollback); check("rollback removes the alerts only, twice over", r.ok && run(rollback).ok && others() === before && sql("select (select count(*) from cron.job where jobname = 'account-deletion-alert') + (select count(*) from pg_proc where proname in ('alert_on_account_deletion_health', 'request_account_deletion_alert')) + (to_regclass('private.account_deletion_alerts') is not null)::int") === "0", r.err);
 quiet(); sql(file("account-deletion-recovery/3_rollback.sql"));
 console.log(bad ? `${bad} FAILED` : "ALL PASSED"); process.exitCode = bad ? 1 : 0;

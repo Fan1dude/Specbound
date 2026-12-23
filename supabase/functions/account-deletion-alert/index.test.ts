@@ -50,7 +50,13 @@ async function call(options: Options = {}) {
 }
 
 Deno.test("a missing or wrong secret, or an unset one, is refused before anything else", async () => {
-    for (const options of [{ secret: null }, { secret: "wrong" }, { env: { ACCOUNT_DELETION_RECOVERY_SECRET: undefined } }]) {
+    // The third must not learn that a setting is missing.
+    for (const options of [
+        { secret: null },
+        { secret: "wrong" },
+        { secret: null, env: { ALERT_GRAPH_TENANT_ID: undefined } },
+        { env: { ACCOUNT_DELETION_RECOVERY_SECRET: undefined } }
+    ]) {
         const r = await call(options);
         assertEquals([r.status, r.calls.length, r.logs.length], [401, 0, 0]);
     }
@@ -130,7 +136,14 @@ Deno.test("anything but whole counts or the test request is refused, and sends n
 Deno.test("the test message says it is a test", async () => {
     const r = await call({ body: TEST });
     assertEquals(r.text, '{"sent":true}');
-    assert(JSON.parse(String(r.calls[1].init.body)).message.subject.includes("test"));
+    assertEquals(JSON.parse(String(r.calls[1].init.body)), {
+        message: {
+            subject: "Specbound: test of the account deletion alert",
+            body: { contentType: "Text", content: "This is a test. Nothing is wrong and nothing needs doing." },
+            toRecipients: [{ emailAddress: { address: ENV.ALERT_MAIL_TO } }]
+        },
+        saveToSentItems: false
+    });
 });
 
 Deno.test("a failure at Microsoft is reported, without secrets in the log or reply", async () => {

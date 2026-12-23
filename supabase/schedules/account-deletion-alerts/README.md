@@ -41,7 +41,7 @@ step 5, and no schedule would exist until step 6.
 |---|---|---|
 | The app that sends | Microsoft Entra | **None.** `Mail.Send` granted here would cover every mailbox |
 | The app that sends | Exchange Online | `Application Mail.Send`, limited to one mailbox. It cannot read mail |
-| Person setting it up | Microsoft Entra | Application Developer, to register the app |
+| Person setting it up | Microsoft Entra | Application Developer, to register the app, and Global Reader, to see the policies in step 1 |
 | Person setting it up | Exchange Online | Exchange Administrator (Organization Management), to grant the role above |
 | Person setting it up | Supabase | Owner or Administrator, to add the settings |
 
@@ -55,9 +55,11 @@ chat, a command, a commit or a screenshot.
    [Exchange](https://admin.exchange.microsoft.com) admin centers and confirm
    the roles above. If Microsoft 365 was bought through a reseller, the account
    may not have them. Also look in Entra under **Enterprise apps → Application
-   policies** for "Block password addition", which would block the client secret
-   in step 5. If either stands in the way, stop here: do not move the tenant or
-   loosen a policy for this.
+   policies**. A policy counts if its status is **On** and its mode is
+   **Enforce**: "Block password addition" blocks the client secret in step 5, and
+   "Restrict max password lifetime" can make it expire sooner than six months. If
+   a missing role or the first policy stands in the way, stop here: do not move
+   the tenant or loosen a policy for this.
 
    Then, in PowerShell, run `Install-Module ExchangeOnlineManagement` (once),
    `Connect-ExchangeOnline` and `(Get-OrganizationConfig).IsDehydrated`. If that
@@ -97,7 +99,7 @@ chat, a command, a commit or a screenshot.
 5. **Add the settings** in the Supabase dashboard (Edge Functions → Secrets):
    `ALERT_GRAPH_TENANT_ID`, `ALERT_GRAPH_CLIENT_ID`, `ALERT_MAIL_FROM` and
    `ALERT_MAIL_TO`. Then, with both pages open, create one client secret in Entra
-   that lasts six months and paste its value straight into
+   that lasts six months at most and paste its value straight into
    `ALERT_GRAPH_CLIENT_SECRET`. Entra shows it only once; keep no other copy. Set
    a reminder for two weeks before it expires.
 6. **Turn it on and test it.** Deploy with
@@ -145,8 +147,10 @@ to be sent still goes out.
 
 **If the credential leaks**, delete the app under **App registrations** in Entra.
 That removes its secrets and its access too; deleting only the secret, or only
-the entry under Enterprise apps, is not enough. Never restore the app. Access that
-Microsoft has already issued can keep working for up to 90 minutes.
+the entry under Enterprise apps, is not enough. Then delete it permanently under
+**Deleted applications**: until then it can be restored for 30 days, secrets
+included. Access that Microsoft has already issued can keep working for up to 90
+minutes.
 
 **To renew the client secret** before it expires: add a second one, replace the
 setting, send the test message, then delete the old one.
