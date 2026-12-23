@@ -110,7 +110,7 @@ Milestone 23 introduced this app's first Supabase Edge Function — `supabase/fu
 supabase functions deploy product-metadata --project-ref <project-ref>
 ```
 
-**Requires no new secrets** — the function reads only `SUPABASE_URL`/`SUPABASE_ANON_KEY` from its own Edge Function runtime environment (both auto-provided by Supabase for every deployed function) and verifies the caller's JWT itself; no service-role key is used anywhere in the function or in any browser code. Confirmed at deployment: `supabase secrets list --project-ref <project-ref>` shows no custom secrets were added for this function, by design — only Supabase's automatically-supplied runtime variables are used.
+**Requires no new secrets** — the function reads only `SUPABASE_URL` and the publishable key (`docs/API_KEYS.md`) from its own Edge Function runtime environment (both auto-provided by Supabase for every deployed function) and verifies the caller's JWT itself; no service-role key is used anywhere in the function or in any browser code. Confirmed at deployment: `supabase secrets list --project-ref <project-ref>` shows no custom secrets were added for this function, by design — only Supabase's automatically-supplied runtime variables are used.
 
 **Deployment order followed for Milestone 23** (executed 2026-08-12):
 

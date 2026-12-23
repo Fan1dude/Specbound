@@ -22,25 +22,25 @@
 // caller's own authenticated context to the two RPCs below, which do
 // the real verification.
 //
-// Never exposes: the service-role key itself (read once from
-// Deno.env, never echoed anywhere), legal-hold status or existence
+// Never exposes: the secret key itself (read once, see
+// ../_shared/apiKeys.ts, never echoed anywhere), legal-hold status or existence
 // (self_delete_account() already collapses that into the same generic
 // error every other failure produces), raw database/Storage/Auth error
 // text (every failure surfaces one of lib.ts's sanitized
 // DeleteAccountErrorCode values only), or any detail about a user other
 // than the verified caller.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { claimJob, describeError, fetchWithTimeout, processClaimedJob } from "../_shared/accountDeletionWorker.ts";
+import { publishableKey, secretKey } from "../_shared/apiKeys.ts";
 import { errorResponseBody, type DeleteAccountErrorCode } from "./lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-// Never SUPABASE_SERVICE_ROLE_KEY by any other name, never hardcoded,
-// never logged, never returned in any response — read once, used only
-// to construct adminClient below, which never leaves this server-side
-// runtime.
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const PUBLISHABLE_KEY = publishableKey();
+// Never hardcoded, never logged, never returned in any response — read
+// once, used only to construct adminClient below, which never leaves
+// this server-side runtime.
+const SECRET_KEY = secretKey();
 
 // How long the user waits for their files to go before account-deletion-
 // recovery takes over the rest.
@@ -94,7 +94,7 @@ Deno.serve(async req => {
     // from auth.uid()) applies exactly as it does for any other
     // authenticated client call. This client is never used for anything
     // requiring elevated privilege — see adminClient below for that.
-    const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    const userClient = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
         global: { headers: { Authorization: authHeader } }
     });
 
@@ -139,10 +139,20 @@ Deno.serve(async req => {
     // steps that genuinely require it (Auth Admin API, job-row updates
     // after this point, and Storage cleanup once the user's own session
     // is no longer reliable). Never receives the caller's own JWT.
-    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    const adminClient = createClient(SUPABASE_URL, SECRET_KEY, {
         auth: { persistSession: false, autoRefreshToken: false },
         global: { fetch: fetchWithTimeout }
     });
+
+    // Everything after step 1 needs the secret key. If Supabase no longer
+    // accepts it, stop here, while nothing has been deleted.
+    try {
+        const { error } = await adminClient.auth.admin.getUserById(userId);
+        if (error) throw error;
+    } catch (error) {
+        logInternal("secret key check", error);
+        return fail("internal_error", 500);
+    }
 
     // --- Step 1: database preparation (transactional, inside the RPC) ---
     // Passes the just-issued challenge token, consumed atomically inside
