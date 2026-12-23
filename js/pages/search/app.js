@@ -59,8 +59,9 @@ function normalizeScope(value) {
     return VALID_SCOPES.has(value) ? value : "all";
 }
 
-function isActiveQuery(value) {
-    return value.trim().length >= MIN_QUERY_LENGTH;
+// A tag can be one letter, such as "C", and links here.
+function isActiveQuery(value, scope) {
+    return value.trim().length >= (scope === "tag" ? 1 : MIN_QUERY_LENGTH);
 }
 
 function updateUrlParams(trimmed, scope) {
@@ -96,11 +97,11 @@ function runQuery(rawValue, rawScope, { updateUrl }) {
     buildersSection.hidden = !showBuilders;
     blueprintsSection.hidden = !showBlueprints;
 
-    if (!isActiveQuery(trimmed)) {
+    if (!isActiveQuery(trimmed, scope)) {
         latestRequestId += 1;
 
         if (showBuilders) showMessage(buildersList, "Type at least 2 characters to search for builders.");
-        if (showBlueprints) showBlueprintsMessage("Type at least 2 characters to search.");
+        if (showBlueprints) showBlueprintsMessage(scope === "tag" ? "Type a tag to search." : "Type at least 2 characters to search.");
         return;
     }
 

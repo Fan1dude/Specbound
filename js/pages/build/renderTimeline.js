@@ -221,7 +221,7 @@ function setupRevisionToggle(totalRevisions) {
 
         button.textContent = isExpanded
             ? `Show all Build Logs (${totalRevisions})`
-            : "Collapse Journey";
+            : "Show fewer Build Logs";
 
         summary.textContent = isExpanded
             ? `Showing ${INITIAL_REVISION_COUNT} of ${totalRevisions} updates`

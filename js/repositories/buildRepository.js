@@ -177,11 +177,17 @@ export async function searchBuildsByTag(query) {
 
     if (!tag) return [];
 
-    const { data, error } = await supabase
+    const builds = supabase
         .from("builds")
         .select("*")
-        .eq("visibility", "public")
-        .ilike("tags", `%${escapeLikeSpecialChars(tag)}%`)
+        .eq("visibility", "public");
+
+    // One letter is part of nearly every tag, so only a tag of its own counts.
+    const found = [...tag].length === 1
+        ? builds.filter("tags", "imatch", `(^|,)${tag.replace(/[\\^$.|?*+()[\]{}]/, "\\$&")}(,|$)`)
+        : builds.ilike("tags", `%${escapeLikeSpecialChars(tag)}%`);
+
+    const { data, error } = await found
         .order("created_at", { ascending: false })
         .limit(SEARCH_RESULT_LIMIT);
 

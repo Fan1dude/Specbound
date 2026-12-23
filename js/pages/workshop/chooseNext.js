@@ -3,6 +3,9 @@
 
 const RESTING_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
+// What publishing copies from the draft to the project (publish_draft).
+const PUBLISHED_FIELDS = ["title", "description", "category", "specifications", "setup_inventory", "status", "progress", "tags"];
+
 // One entry per project: `build` is null for a draft that was never published,
 // `draft` for a project whose draft is gone.
 export function listProjects(builds, drafts) {
@@ -20,7 +23,8 @@ function toProject(build, draft) {
     const builtAt = toTime(build?.updated_at || build?.created_at);
     const draftedAt = toTime(draft?.updated_at || draft?.created_at);
     // The draft is what the builder works on, so it knows best how far they are.
-    const hasNewerDraft = Boolean(build) && draftedAt > builtAt;
+    // The date alone does not prove a change: migration 0042 moved it on every draft.
+    const hasNewerDraft = Boolean(build) && draftedAt > builtAt && isDifferent(build, draft);
     const current = hasNewerDraft || !build ? draft : build;
 
     return {
@@ -50,7 +54,15 @@ export function isResting(project, now = Date.now()) {
 }
 
 function isUnfinished(project) {
-    return !project.archivedAt && project.status !== "completed";
+    // Finished work that is not published yet still has a step to go.
+    const isPublished = Boolean(project.build) && !project.hasNewerDraft;
+
+    return !project.archivedAt && !(project.status === "completed" && isPublished);
+}
+
+function isDifferent(build, draft) {
+    return PUBLISHED_FIELDS.some(field =>
+        JSON.stringify(build[field] ?? null) !== JSON.stringify(draft[field] ?? null));
 }
 
 function toTime(value) {

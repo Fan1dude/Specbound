@@ -659,7 +659,7 @@ export function renderSetupInventorySection(draft, autosave) {
                 <button type="button" class="btn btn-secondary" data-action="start-add-custom-category">
                     Add Custom Category
                 </button>
-                ${savedCategoriesLoadFailed ? `<p class="setup-inventory-note">Your saved categories couldn't be loaded — blueprint-local categories still work.</p>` : ""}
+                ${savedCategoriesLoadFailed ? `<p class="setup-inventory-note">Your saved categories couldn't be loaded. The categories of this project still work.</p>` : ""}
             </div>
         `;
     }

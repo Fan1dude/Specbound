@@ -335,7 +335,7 @@ export function setupRestoreButton(build, revision) {
         const confirmed = await confirmDialog({
             title: `Restore ${revision.version || "this version"} into your editable draft?`,
             body:
-                "This replaces your current draft's title, description, category, specifications, resources, and gallery with this version's content. " +
+                "This replaces your current draft's title, description, category, tags, specifications, resources, and gallery with this version's content. " +
                 "Nothing published changes: this version and all others stay exactly as they are. " +
                 "You'll review the restored draft and publish it yourself when you're ready.",
             confirmLabel: "Restore"
