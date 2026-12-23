@@ -144,6 +144,16 @@ Deno.serve(async req => {
         global: { fetch: fetchWithTimeout }
     });
 
+    // Everything after step 1 needs the secret key. If Supabase no longer
+    // accepts it, stop here, while nothing has been deleted.
+    try {
+        const { error } = await adminClient.auth.admin.getUserById(userId);
+        if (error) throw error;
+    } catch (error) {
+        logInternal("secret key check", error);
+        return fail("internal_error", 500);
+    }
+
     // --- Step 1: database preparation (transactional, inside the RPC) ---
     // Passes the just-issued challenge token, consumed atomically inside
     // this same RPC call (0049) before any other work happens — a

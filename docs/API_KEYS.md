@@ -16,16 +16,21 @@ Supabase gives these keys to every function by itself. Nobody has to copy, set o
 **Not done yet.** The functions running in production were deployed on 2026-12-23 or earlier and read only the legacy keys, so switching those off today would stop all three. Get the owner's approval for steps 2 and 5.
 
 1. In the dashboard, **Settings → API Keys**, check that a publishable key and a secret key named `default` exist. Don't reveal them.
-2. Deploy the functions from `main`, `account-deletion-recovery` first, because it can be tested without deleting anything:
+2. From `main`, deploy `account-deletion-recovery` alone, because it can be tested without deleting anything:
 
    ```
    supabase functions deploy account-deletion-recovery --remote=<project-ref>
+   ```
+
+   Send it one request (`docs/DEPLOYMENT.md` §8.2). `200` means its key works. **Go on only then**: the function uses a legacy key only if there is no current one, not if Supabase refuses the current one.
+
+   ```
    supabase functions deploy product-metadata --remote=<project-ref>
    supabase functions deploy delete-account --remote=<project-ref>
    ```
 
-3. Test them.
-   - `account-deletion-recovery`: send it one request (`docs/DEPLOYMENT.md` §8.2). `200` means its key works.
+   To go back, check out `58ec5bb`, the last version that reads only the legacy keys, and deploy the same functions from there. That works until step 5.
+3. Test the other two.
    - `product-metadata`: signed in, add a product to a draft by its link.
    - `delete-account`: a full test would delete an account, so don't do one. This only starts the function and must answer `200`; its keys and its deletion code are the same as the recovery function's:
 
@@ -33,16 +38,16 @@ Supabase gives these keys to every function by itself. Nobody has to copy, set o
      curl -i -X OPTIONS https://<project-ref>.supabase.co/functions/v1/delete-account
      ```
 
-   - In the log of each function, look for `LEGACY_API_KEY` and for errors. There must be neither.
+   - In the logs of all three, look for `LEGACY_API_KEY` and for errors. There must be neither.
 4. Look for anything else that still uses a legacy key: scripts on your own computers, other services, saved requests. Supabase has no list of who uses a key.
 5. Under **Settings → API Keys**, deactivate the legacy keys. This can be undone in the same place.
-6. Straight away, open the site signed out and signed in, open a build with pictures, and repeat step 3. An hour later, check that the scheduled jobs still succeed (`docs/OPERATIONS.md` §10.16).
+6. Straight away, open the site signed out and signed in, open a build with pictures, and repeat the tests from steps 2 and 3. An hour later, check that the scheduled jobs still succeed (`docs/OPERATIONS.md` §10.16).
 
 If something stops working, activate the legacy keys again, find what used them, and move it over. If a legacy key may have leaked, don't activate them again: follow [Supabase's steps for a leaked key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) to the end, including revoking the legacy JWT secret.
 
 ## Replacing the secret key
 
-The functions use the secret key named `default`. To replace it, delete it, create a new one with the same name, deploy the three functions again so that they read it, and test as above. Until then account deletion is refused, and unfinished deletions wait and are retried. A deleted secret key cannot be brought back.
+The functions use the secret key named `default`. To replace it, delete it, create a new one with the same name, deploy the three functions again so that they read it, and test as above. Until then account deletion is refused before anything is removed, and unfinished deletions wait and are retried. A deleted secret key cannot be brought back. Not tried yet: whether Supabase accepts the name `default` again. If it does not, use another name and change it in `apiKeys.ts`.
 
 ## Testing locally
 
