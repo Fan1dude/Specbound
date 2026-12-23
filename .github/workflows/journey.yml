@@ -1,25 +1,26 @@
-name: Access test, with and without a widened rule
+name: Whole journey
 on:
   push:
     branches: [scratch/journey]
 permissions:
   contents: read
 jobs:
-  rules:
+  journey:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - run: npm install --global --ignore-scripts supabase@3.7.0
-      - run: supabase db start
-      - name: As it is
-        run: |
-          docker exec -i supabase_db_specbound psql -U postgres -d postgres -Xq -v ON_ERROR_STOP=1 -f - < supabase/tests/access_matrix.test.sql > as-is.txt 2>&1; echo "AS IS exit $?, passed $(grep -c PASS as-is.txt), failed $(grep -c 'FAIL' as-is.txt)"; grep FAIL as-is.txt | head -5
-      - name: With a widened rule
+      - run: cd tools/ci && npm ci --ignore-scripts && npx --no playwright install --with-deps chromium
+      - run: echo "ACCOUNT_DELETION_RECOVERY_SECRET=$(openssl rand -hex 32)" > supabase/functions/.env
+      - run: supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
+      - name: The access test shows whole fingerprints
         shell: bash {0}
         run: |
-          docker exec -i supabase_db_specbound psql -U postgres -d postgres -Xq -v ON_ERROR_STOP=1 -c "alter policy \"Anyone can read avatar files\" on storage.objects using (bucket_id = 'project-images' and (name like 'avatars/%' or name like 'other/%'))"
-          echo "ALTER exit $?"
-          docker exec -i supabase_db_specbound psql -U postgres -d postgres -Xq -v ON_ERROR_STOP=1 -f - < supabase/tests/access_matrix.test.sql > wide.txt 2>&1; echo "WIDENED exit $?, passed $(grep -c PASS wide.txt)"; grep FAIL wide.txt | head -5; true
+          (echo "begin; alter policy \"Anyone can read avatar files\" on storage.objects using (bucket_id = 'project-images');"; sed '0,/^begin;/s///' supabase/tests/access_matrix.test.sql) | docker exec -i supabase_db_specbound psql -U postgres -d postgres -Xq -v ON_ERROR_STOP=1 -f - 2>&1 | grep FAIL; true
+      - run: node e2e/journey.mjs
