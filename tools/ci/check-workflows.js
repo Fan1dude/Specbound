@@ -30,8 +30,9 @@ for (const name of readdirSync(WORKFLOWS)) {
 }
 
 const { packages } = JSON.parse(readFileSync(join(SCRIPT_DIR, "package-lock.json"), "utf8"));
-for (const [path, { integrity }] of Object.entries(packages)) {
-    if (path && !integrity) problems.push(`package-lock.json: ${path} has no checksum ("integrity").`);
+for (const [path, { resolved, integrity }] of Object.entries(packages)) {
+    const address = `https://registry.npmjs.org/${path.split("node_modules/").at(-1)}/-/`;
+    if (path && !(integrity && resolved?.startsWith(address))) problems.push(`package-lock.json: ${path} needs a checksum ("integrity") and an address that begins with ${address}`);
 }
 
 for (const problem of problems) console.error(`✗ ${problem}`);

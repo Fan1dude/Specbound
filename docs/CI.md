@@ -63,7 +63,7 @@ None of these jobs gets a secret, and their access token can only read this repo
 A job runs only code whose exact version is fixed in this repository, so that a stolen package or action cannot get in by itself:
 
 - GitHub's two actions by their commit, because a tag such as `v7` can be moved to other code.
-- npm packages with the checksums in `tools/ci/package-lock.json`. Their install scripts do not run.
+- npm packages from npm itself, with the checksums in `tools/ci/package-lock.json`. Their install scripts do not run.
 - Deno and the Supabase CLI by their exact version.
 
 **`tools/ci/check-workflows.js`** refuses anything else in `.github/workflows`. It also refuses secrets, more rights than reading this repository, and text that a stranger can choose, such as the title of a pull request.
