@@ -96,7 +96,7 @@ A read-only check today confirmed: `http://specboundapp.com/` redirects to `http
 - **Redirect URLs** includes `https://specboundapp.com/pages/settings.html` — the exact URL `js/pages/settings/app.js` passes as `redirectTo` when a user links Discord (`window.location.href` at the moment "Connect Discord" is clicked). The password-reset flow (`js/pages/forgotPassword/app.js`) builds its own `redirectTo` dynamically from the current origin, so it doesn't require a separate allowlist entry beyond the Site URL itself.
 - **Discord provider:** enabled, with manual identity linking enabled (`GOTRUE_SECURITY_MANUAL_LINKING_ENABLED`) — required for `supabase.auth.linkIdentity()` to attach Discord to an already-signed-in account rather than only supporting first-time sign-in.
 
-No RLS, storage policy, or schema change is required as part of deployment — those are managed through this repository's tracked migrations (`supabase/migrations/`) and applied independently via the Supabase CLI, not through Cloudflare Pages. Repository presence of a migration file is not the same fact as production application. As of the Milestone 23 production deployment (2026-08-12), **production's migration history matched local through `0035`** — `supabase migration list --linked` confirmed all 36 migrations present on both sides at that time, and a `supabase db push --linked --dry-run` afterward reported production up to date. `0034` had, in fact, already been applied before that deployment's own preflight even started (this document previously said otherwise — see `supabase/migrations.md`'s `0034` entry for that discrepancy); `0035` was the one genuinely pending migration at that time, applied as part of that deployment. **As of Milestone 27A PR4 (2026-08-15), production's migration history matches local through `0041`** (42 files total) — re-confirmed directly via `supabase migration list --linked`, which reported every migration `0000`–`0041` present on both sides with no pending migrations.
+No RLS, storage policy, or schema change is required as part of deployment — those are managed through this repository's tracked migrations (`supabase/migrations/`) and applied independently via the Supabase CLI, not through Cloudflare Pages. Repository presence of a migration file is not the same fact as production application. As of the Milestone 23 production deployment (2026-08-12), **production's migration history matched local through `0035`** — `supabase migration list --linked` confirmed all 36 migrations present on both sides at that time, and a `supabase db push --linked --dry-run` afterward reported production up to date. `0034` had, in fact, already been applied before that deployment's own preflight even started (this document previously said otherwise — see `supabase/migrations.md`'s `0034` entry for that discrepancy); `0035` was the one genuinely pending migration at that time, applied as part of that deployment. **As of Milestone 27A PR4 (2026-08-15), production's migration history matches local through `0041`** (42 files total) — re-confirmed directly via `supabase migration list --linked`, which reported every migration `0000`–`0041` present on both sides with no pending migrations. **As of 2026-12-23 production has `0000`–`0056`**; `supabase/migrations.md` has the details.
 
 ---
 
@@ -127,7 +127,7 @@ Metadata extraction is always best-effort — manual product entry (title, price
 
 ### 8.1 `delete-account` — self-service account deletion (live since 2026-12-23)
 
-**This is a genuine architectural first for this project: `delete-account` is the first Edge Function — and the first anything in this repository — that requires a service-role key.** `docs/OPERATIONS.md` §5 has stated since Milestone 27A "there is no service-role key... anywhere in this codebase to rotate... If that ever changes... this section will need real secret-management guidance that doesn't exist today." That change has now happened; §5's rotation guidance has been updated accordingly — read it before deploying this function.
+`delete-account` was the first part of this project to need a service-role key. `docs/OPERATIONS.md` §5 covers what that key can do and how to replace it.
 
 **Rollout, 2026-12-23 (UTC).** In this order: encrypted backup and a restore test of it (`docs/OPERATIONS.md` §13), migrations `0044`-`0054`, both functions, the recovery secret, the schedule, and only then the merge to `main`. Keep that order for any similar feature: Cloudflare deploys `main` automatically, so merging is what shows it to users.
 
@@ -137,7 +137,7 @@ Metadata extraction is always best-effort — manual product entry (title, price
 supabase functions deploy delete-account --remote=<project-ref>
 ```
 
-**Needs no secret to be set.** Supabase already gives every deployed function `SUPABASE_SERVICE_ROLE_KEY`, along with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and rejects custom secrets whose names start with `SUPABASE_`. Nobody should ever copy or handle that key. (An earlier version of this section said to set it by hand; that was wrong.) Supabase now lists it as a legacy key: before turning legacy keys off, move both functions to `SUPABASE_SECRET_KEYS`.
+**Needs no secret to be set.** Supabase already gives every deployed function `SUPABASE_SERVICE_ROLE_KEY`, along with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and rejects custom secrets whose names start with `SUPABASE_`. Nobody should ever copy or handle that key. (An earlier version of this section said to set it by hand; that was wrong.) It is a legacy key; read `docs/OPERATIONS.md` §5 before turning legacy keys off.
 
 **Required migrations, in order, before this function is deployed** (see `supabase/migrations/0044`-`0054`'s own headers for the full rationale behind each):
 
@@ -265,13 +265,18 @@ It is set in production, and must stay equal to the Vault secret below. To repla
    - Add it in the dashboard (Integrations → Vault), not in the SQL Editor, where the statement would be saved.
    - If creating it ever fails, treat the value as exposed: generate a new one and set it in both places.
    - Never add the `net`, `cron`, `vault` or `private` schemas to the project's exposed API schemas. `net` in particular is open to every database role, and briefly holds the secret while a request is queued.
-2. **Manual, operator-run invocation** — for a one-off check:
+2. **By hand, in the SQL Editor** — for a one-off check, for example after replacing the secret. Nobody has to handle the secret, but it goes to the address below, so check that first:
 
-```bash
-read -rs SECRET   # paste the secret and press Enter; it is not shown or saved
-printf 'x-recovery-secret: %s' "$SECRET" | curl -X POST -H @- \
-  "https://<project-ref>.supabase.co/functions/v1/account-deletion-recovery"
-unset SECRET
+```sql
+select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/account-deletion-recovery',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-recovery-secret',
+        (select decrypted_secret from vault.decrypted_secrets where name = 'account_deletion_recovery_secret')),
+    timeout_milliseconds := 60000
+);
+
+-- Up to a minute later, with the number that returned. 200: it ran. 401: the two secrets differ.
+select status_code, content from net._http_response where id = <number>;
 ```
 
 **Which secret protects it**: `ACCOUNT_DELETION_RECOVERY_SECRET` alone — this function's own `supabase/config.toml` entry sets `verify_jwt = false` deliberately (see that entry's own comment for why a Supabase Auth JWT check would be actively misleading here, not merely redundant). A request missing the header, or presenting the wrong value, is rejected `401` before any database call — see `isAuthorizedRecoveryRequest()`/`timingSafeEqual()` in the function's own `lib.ts`.
@@ -385,7 +390,7 @@ Genuinely open items — nothing here is marked complete without evidence:
 - SMTP/email provider configuration for production traffic — Supabase's default email service has strict rate limits, not recommended at scale. Not verified in this task.
 - Deciding on managed backups or point-in-time recovery. Checked 2026-12-23: do not rely on either; see `docs/OPERATIONS.md` §13.
 - Connecting an alert for account deletions that need a person (`docs/OPERATIONS.md` §10.16). Until then, check weekly.
-- Moving both account-deletion functions off the legacy service-role key (§8.1).
+- Moving all three Edge Functions off Supabase's legacy keys before early 2027 (`docs/OPERATIONS.md` §5).
 - A real production password-reset email test, confirming the emailed link resolves to `https://specboundapp.com`.
 - A real rollback drill (§13) — capability is documented, a live test is not.
 - Cross-browser/cross-device manual checks — not currently covered by any automated or manual process beyond ad hoc spot checks during development.
