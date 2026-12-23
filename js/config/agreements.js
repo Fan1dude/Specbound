@@ -1,6 +1,6 @@
 // What somebody agrees to when they sign up, and the version of each text: the
 // date on which it last changed in a way that matters. The database refuses an
-// account that lacks one, or has another version (public.required_agreements,
+// account that lacks one, or has an older version (public.required_agreements,
 // supabase/migrations/0062_sign_up_agreements.sql). Change both, website first.
 export const SIGN_UP_STATEMENTS = {
     age_13: "2026-12-23",

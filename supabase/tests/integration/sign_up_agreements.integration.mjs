@@ -67,11 +67,11 @@ const invited = address();
 const admin = await http("/auth/v1/admin/users", SERVICE_ROLE_KEY, { email: invited, password: "Synthetic-Test-1!", email_confirm: true });
 check("the server's own key does not get around it either", !admin.ok && !exists(invited), admin.text);
 
-const person = (await signUp({ agreed: { ...ALL, terms: "2020-01-01" } })).json;
+const person = (await signUp({ agreed: { ...ALL, terms: "9999-01-01", other: "2026-01-01" } })).json;
 const own = token => http("/rest/v1/agreements?select=document,version,agreed_at&order=document", token, undefined, "GET");
 let kept = (await own(person.access_token)).json;
 check("with every answer there is an account", Boolean(person.access_token));
-check("what was agreed to is kept, and nothing that was not asked", kept.map(row => `${row.document} ${row.version}`).join() ===
+check("what was agreed to is kept, and nothing that cannot be", kept.map(row => `${row.document} ${row.version}`).join() ===
     Object.entries(ALL).sort().map(entry => entry.join(" ")).join(), JSON.stringify(kept));
 check("and when", kept.every(row => Math.abs(new Date(row.agreed_at) - Date.now()) < 600_000));
 
@@ -88,7 +88,9 @@ check("changing the details of the account changes nothing here", (await own(per
 // The Terms are published, and changed later.
 const agree = documents => http("/rest/v1/rpc/agree", person.access_token, { p_agreed: documents });
 try {
-    check("nobody can agree to a text that is not there", !(await agree({ terms: "2026-01-01" })).ok);
+    for (const impossible of [{ other: "2026-01-01" }, { terms: "9999-01-01" }, { terms: "soon" }, { terms: "2026-01-01", other: "2026-01-01" }]) {
+        check(`nobody can agree to ${JSON.stringify(impossible)}`, !(await agree(impossible)).ok);
+    }
     sql("insert into public.required_agreements values ('terms', '2026-01-01'), ('privacy', '2026-01-01')");
     check("once the Terms are published, a new account needs them", !(await signUp({ agreed: ALL })).ok
         && (await signUp({ agreed: { ...ALL, terms: "2026-01-01", privacy: "2026-01-01" } })).ok);
@@ -97,6 +99,10 @@ try {
     sql("update public.required_agreements set version = '2026-02-01' where document = 'terms'");
     const late = await agree({ terms: "2026-01-01" });
     check("agreeing to the version of before is refused, and says why", !late.ok && late.json.message.includes("Reload the page"), late.text);
+    // The website has a new text, and the database does not know it yet.
+    check("a newer version than the required one stops nobody", (await agree({ privacy: "2026-03-01" })).ok
+        && (await signUp({ agreed: { ...ALL, terms: "2026-02-01", privacy: "2026-03-01" } })).ok);
+    sql(`delete from public.agreements where user_id = '${person.user.id}' and version = '2026-03-01'`);
     check("both versions are kept", (await agree({ terms: "2026-02-01" })).ok && (await own(person.access_token)).json.length === 5);
     for (const nothing of [{}, [], null, "terms", { terms: null }]) {
         check(`${JSON.stringify(nothing)} is no agreement`, !(await agree(nothing)).ok);

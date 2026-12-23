@@ -57,6 +57,25 @@ create trigger account_deletion_guard
     before insert or update on public.agreements
     for each row execute function public.guard_writes_during_account_deletion();
 
+-- What of p_agreed counts: a known document with the version that is required, or
+-- a newer one. So the website can show a new text before this database knows its
+-- date, and nobody is stopped in between.
+create function public.valid_agreements(p_agreed jsonb)
+returns table (document text, version text)
+language sql
+stable
+set search_path = ''
+as $$
+    select a.key, a.value
+    from jsonb_each_text(case when jsonb_typeof(p_agreed) = 'object' then p_agreed else '{}' end) as a
+    left join public.required_agreements as r on r.document = a.key
+    where a.key in ('age_13', 'us_resident', 'terms', 'privacy')
+        and a.value ~ '^\d{4}-\d{2}-\d{2}$'
+        and a.value collate "C" >= coalesce(r.version, '')
+        -- One day of room: the date of the website can be ahead of this clock.
+        and a.value collate "C" <= to_char(now() + interval '1 day', 'YYYY-MM-DD');
+$$;
+
 -- 2. `agreed` in the details of the account names the version of each document.
 -- People can change those details later, but not what is recorded here.
 create function public.record_sign_up_agreements()
@@ -75,14 +94,15 @@ begin
     end if;
 
     if exists (
-        select 1 from public.required_agreements as r
-        where v_agreed ->> r.document is distinct from r.version
+        select r.document from public.required_agreements as r
+        except
+        select a.document from public.valid_agreements(v_agreed) as a
     ) then
         raise exception 'An account needs every agreement that is asked for when signing up.' using errcode = 'check_violation';
     end if;
 
     insert into public.agreements (user_id, document, version)
-    select new.id, r.document, r.version from public.required_agreements as r;
+    select new.id, a.document, a.version from public.valid_agreements(v_agreed) as a;
 
     return new;
 end;
@@ -92,7 +112,7 @@ create trigger record_sign_up_agreements
     after insert on auth.users
     for each row execute function public.record_sign_up_agreements();
 
--- 3. Same form as `agreed` above. Only what is required now can be recorded.
+-- 3. Same form as `agreed` above. An older version is refused.
 create function public.agree(p_agreed jsonb)
 returns void
 language plpgsql
@@ -105,22 +125,20 @@ begin
     end if;
 
     if jsonb_typeof(p_agreed) is distinct from 'object' or p_agreed = '{}' or exists (
-        select 1 from jsonb_each_text(p_agreed) as a
-        where not exists (
-            select 1 from public.required_agreements as r
-            where r.document = a.key and r.version = a.value
-        )
+        select a.key from jsonb_each_text(p_agreed) as a
+        except
+        select v.document from public.valid_agreements(p_agreed) as v
     ) then
         raise exception 'This text has changed in the meantime. Reload the page and read it again.' using errcode = 'check_violation';
     end if;
 
     insert into public.agreements (user_id, document, version)
-    select auth.uid(), a.key, a.value from jsonb_each_text(p_agreed) as a
+    select auth.uid(), a.document, a.version from public.valid_agreements(p_agreed) as a
     on conflict do nothing;
 end;
 $$;
 
-revoke all on function public.record_sign_up_agreements(), public.agree(jsonb) from public, anon, authenticated;
+revoke all on function public.valid_agreements(jsonb), public.record_sign_up_agreements(), public.agree(jsonb) from public, anon, authenticated;
 grant execute on function public.agree(jsonb) to authenticated;
 
 commit;
