@@ -26,7 +26,7 @@ r = run(`begin;
   create extension if not exists pg_cron; create extension if not exists pg_net; create schema if not exists private;
   create or replace function private.request_account_deletion_alert(p_body jsonb default '{"test": true}') returns bigint
     language plpgsql as $f$ begin raise notice 'asked'; perform set_config('size.asked', p_body::text, true); return 7; end $f$;
-  delete from cron.job;
+  do $j$ begin perform cron.unschedule(jobid) from cron.job; end $j$;
   select cron.schedule('other', '1 1 * * *', 'select 1');
   ${install} ${install}
   ${verify}
