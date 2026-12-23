@@ -42,6 +42,7 @@ Supabase gives these keys to every function by itself. Nobody has to copy, set o
 4. Look for anything else that still uses a legacy key: scripts on your own computers, other services, saved requests. Supabase has no list of who uses a key.
 5. Under **Settings → API Keys**, deactivate the legacy keys. This can be undone in the same place.
 6. Straight away, open the site signed out and signed in, open a build with pictures, and repeat the tests from steps 2 and 3. An hour later, check that the scheduled jobs still succeed (`docs/OPERATIONS.md` §10.16).
+7. Update `docs/OPERATIONS.md` §5. From then on, the key to replace after a leak is the secret key, as described [below](#replacing-the-secret-key), and no longer the service-role key.
 
 If something stops working, activate the legacy keys again, find what used them, and move it over. If a legacy key may have leaked, don't activate them again: follow [Supabase's steps for a leaked key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) to the end, including revoking the legacy JWT secret.
 
@@ -50,10 +51,11 @@ If something stops working, activate the legacy keys again, find what used them,
 The functions use the secret key named `default`. Create the new key before deleting the old one, and nothing stops in between:
 
 1. In the dashboard, create a second secret key under another name, for example `default_2`.
-2. In `supabase/functions/_shared/apiKeys.ts`, make `secretKey` read that name. `publishableKey` must go on reading `default`. Deploy the three functions and test them as above.
+2. In `supabase/functions/_shared/apiKeys.ts`, make `secretKey` read that name. `publishableKey` must go on reading `default`. `apiKeys.test.ts` beside it names the key too. Deploy the three functions and test them as above.
 3. Only then delete the old key. It cannot be brought back.
+4. Straight away, send the recovery function one more request. Only now does a `200` show that the functions use the new key: while both keys exist, either one works. If it answers anything else, the deployment in step 2 did not work. Repeat it; until then, no account can be deleted.
 
-**If the key may have leaked, delete it first.** Whoever has it can read and change everything. Until the functions read the new key, account deletion is refused before anything is removed, and unfinished deletions wait and are retried.
+**If the key may have leaked, delete it first.** Whoever has it can read and change everything. Until the functions read the new key, account deletion is refused before anything is removed (unless the legacy keys are still active: then the functions use those), and unfinished deletions wait and are retried.
 
 ## Testing locally
 
