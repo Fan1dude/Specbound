@@ -15,6 +15,7 @@
 // entry."
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { publishableKey } from "../_shared/apiKeys.ts";
 import {
     ALLOWED_RETAILER_DOMAINS,
     ipv4ToInt,
@@ -25,7 +26,7 @@ import {
 } from "./lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const PUBLISHABLE_KEY = publishableKey();
 
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 5000;
@@ -258,7 +259,7 @@ Deno.serve(async req => {
         return jsonResponse({ error: "auth_required" }, 401);
     }
 
-    const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    const supabaseClient = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
         global: { headers: { Authorization: authHeader } }
     });
 
