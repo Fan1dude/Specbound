@@ -9,13 +9,13 @@ const MOST_REPORTS_PER_PAGE = 5;
 const MOST_FRAMES = 10;
 const HIDDEN = "[text]";
 
-// Names as they are in code: no numbers, no long keys.
+// Names as they are in code: no telephone numbers, no long keys.
 const NAME = String.raw`[A-Za-z_$][\w$]{0,39}(?:\.[A-Za-z_$][\w$]{0,39}){0,3}`;
 const KNOWN_KINDS = ["Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "URIError", "AggregateError",
     "AbortError", "TimeoutError", "NetworkError", "NotFoundError", "NotAllowedError", "NotSupportedError",
     "InvalidStateError", "SecurityError", "QuotaExceededError", "DataCloneError"];
 const KNOWN_MESSAGES = [
-    String.raw`Cannot (?:read|set) properties of (?:null|undefined)(?: \((?:reading|setting) '${NAME}'\))?`,
+    String.raw`Cannot (?:read|set) properties of (?:null|undefined)(?: \((?:reading|setting) '(?:${NAME}|\d{1,3})'\))?`,
     String.raw`Cannot access '${NAME}' before initialization`,
     String.raw`Can't find variable: ${NAME}`,
     String.raw`can't access property "${NAME}", ${NAME} is (?:null|undefined)`,

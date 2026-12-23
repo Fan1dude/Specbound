@@ -83,6 +83,14 @@
         test("who is signed out is", location.hash === "#login" && !main.innerHTML);
         main.remove();
 
+        const again = await loadAuth(noAnswer, null, { name: "AuthRetryableFetchError" });
+        await again.getCurrentUser();
+        again.clearCurrentUserCache();
+        window.__auth.getUser = async () => { throw new Error("broken"); };
+        await again.getCurrentUser().catch(() => {});
+        window.__auth.getUser = async () => ({ data: { user: session.user }, error: null });
+        test("a failure is not remembered: trying again asks again", (await again.getCurrentUser().catch(() => null))?.id === "ann");
+
         const own = new AbortController();
         const stopped = outcome({ signal: own.signal });
         own.abort();
