@@ -224,16 +224,16 @@ Most important first. The second column says what holds once the pull request is
 
 | Lesson | From | Where it went |
 |---|---|---|
-| Authorization that is scattered over the code has no source of truth. Write the rules down, then test them | 2 (17:18, 24:48), 9 (15:40) | §4 and `access_matrix.test.sql` |
-| Repeat every request as a second person and as a lower role | 17, 15 (3:38) | How that test works |
+| Authorization that is scattered over the code has no source of truth. Write the rules down, then test them | 2 (9:12, 17:45, 24:48), 9 (15:40) | §4 and `access_matrix.test.sql` |
+| Repeat every request as a second person and as a lower role | 17, 15 (4:34) | How that test works |
 | Over 95% of policies that list allowed hosts can be bypassed, mostly through hosts that serve anybody's files | 8 (3:45, 11:01) | No. 1 in §5 |
-| Tokens in the browser's storage are only as safe as the page. Preventing foreign scripts comes first | 6 (8:41, 37:01), 16 (7:20) | §3, "Sessions" |
-| `auto-update to the latest` is no longer good advice. Fix versions and wait about a week | 7 (39:17), 14 (33:00) | No. 9; the seven-day wait in `.github/dependabot.yml` |
-| Pin actions to a commit; never paste a pull request's title into a script; no install scripts | 7 (9:56, 14:44, 29:33) | `check-workflows.js` |
-| A backup that was never restored is a hope | 13 (13:52, 32:56) | No. 4: each backup is restored right away, and `status` complains if the newest is too old |
-| Logging without an alert helps nobody | 1 (26:04) | No. 6, and "Next" in §6 |
-| Fail closed, undo half-done work, one place for errors | 1 (29:46) | No. 13; §7 |
-| Limits belong into the design, not only into a firewall | 1 (14:50), 12 | No. 3. Cloudflare's rules cannot see our API |
+| Tokens in the browser's storage are only as safe as the page. Preventing foreign scripts comes first | 6 (9:06, 37:01), 16 (7:52) | §3, "Sessions" |
+| `auto-update to the latest` is no longer good advice. Fix versions and wait about a week | 7 (39:53), 14 (41:00) | No. 9; the seven-day wait in `.github/dependabot.yml` |
+| Pin actions to a commit; never paste a pull request's title into a script; no install scripts | 7 (9:56, 14:44, 30:27) | `check-workflows.js` |
+| A backup that was never restored is a hope | 13 (14:19, 32:56) | No. 4: each backup is restored right away, and `status` complains if the newest is too old |
+| Logging without an alert helps nobody | 1 (26:16) | No. 6, and "Next" in §6 |
+| Fail closed, undo half-done work, one place for errors | 1 (32:19) | No. 13; §7 |
+| Limits belong into the design, not only into a firewall | 1 (14:15, 32:26) | No. 3. Cloudflare's rules cannot see our API |
 | Input checks are useful but are not the main defence | 15 (27:03) | Encoding and access rules first, `0059` second |
 
 One talk contradicts today's documentation: the Row Level Security talk of 2024 (source 3) writes a definer function without a `search_path`. PostgreSQL's manual and Supabase's guide both ask for one, and every function here has it.
