@@ -155,7 +155,7 @@ export async function renderActivityFeed(currentUser) {
 
         const uniqueBuildIds = [...new Set(page.map(activity => activity.build_id))];
         const rawBuilds = await getBuildsByIds(uniqueBuildIds);
-        const builds = await resolveBuildImageUrls(await attachBuildProfiles(rawBuilds));
+        const builds = await attachBuildProfiles(rawBuilds, resolveBuildImageUrls(rawBuilds));
         const buildsById = new Map(builds.map(build => [build.id, build]));
 
         return page

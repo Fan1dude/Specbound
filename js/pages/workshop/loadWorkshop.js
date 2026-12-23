@@ -68,23 +68,22 @@ export async function loadWorkshop() {
     // to user_id = user.id) — attach the profile already fetched above
     // directly, rather than a batch getProfilesByIds() call for a set of
     // ids that's always just [user.id].
-    const builds = await resolveBuildImageUrls(
-        rawBuilds.map(build => ({ ...build, profiles: profile }))
-    );
+    const ownBuilds = rawBuilds.map(build => ({ ...build, profiles: profile }));
+    const nextBuild = chooseNext(listProjects(ownBuilds, drafts))?.build;
+
+    const [builds, nextStep] = await Promise.all([
+        resolveBuildImageUrls(ownBuilds),
+        // Secondary: what the builder wrote down as the next step in the last
+        // Build Log. Without it the card still says which project it is.
+        nextBuild
+            ? getLatestBuildRevision(nextBuild.id).then(log => log?.next_step || null, error => {
+                console.error("Workshop next step load error:", error);
+                return null;
+            })
+            : null
+    ]);
     const projects = listProjects(builds, drafts);
     const next = chooseNext(projects);
-
-    // Secondary: what the builder wrote down as the next step in the last
-    // Build Log. Without it the card still says which project it is.
-    let nextStep = null;
-
-    if (next?.build) {
-        try {
-            nextStep = (await getLatestBuildRevision(next.build.id))?.next_step || null;
-        } catch (error) {
-            console.error("Workshop next step load error:", error);
-        }
-    }
 
     if (load !== latestLoad) return;
 
@@ -152,5 +151,5 @@ async function loadSavedBuilds(userId) {
         .map(ref => buildsById.get(ref.build_id))
         .filter(Boolean);
 
-    return resolveBuildImageUrls(await attachBuildProfiles(orderedBuilds));
+    return attachBuildProfiles(orderedBuilds, resolveBuildImageUrls(orderedBuilds));
 }

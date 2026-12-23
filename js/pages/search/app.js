@@ -1,6 +1,6 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { searchBuilds, searchBuildsByTitle, searchBuildsByCategoryIds, searchBuildsByTag } from "../../repositories/buildRepository.js";
-import { searchProfiles, getProfilesByIds } from "../../repositories/profileRepository.js";
+import { searchProfiles, attachBuildProfiles } from "../../repositories/profileRepository.js";
 import { resolveBuildImageUrls, resolveAvatarUrls } from "../../repositories/mediaRepository.js";
 import { searchTechnologies } from "../../config/technologies/index.js";
 import { BlueprintFeed } from "../../components/BlueprintFeed.js";
@@ -183,7 +183,7 @@ async function loadBlueprints(query, scope, requestId) {
     if (requestId !== latestRequestId) return;
 
     try {
-        results = await attachCreators(await resolveBuildImageUrls(results));
+        results = await attachBuildProfiles(results, resolveBuildImageUrls(results));
     } catch (error) {
         if (requestId !== latestRequestId) return;
 
@@ -200,23 +200,6 @@ async function loadBlueprints(query, scope, requestId) {
         `Nothing matched "${query}" — try a different term or browse by category.`,
         "search"
     );
-}
-
-// Every user_id across the *result* builds needs a profile attached for
-// the card (creator name/avatar) — not just the ones that matched via
-// username, since a build can match on title/description/category with
-// a completely different author. One batch lookup, not N+1.
-async function attachCreators(builds) {
-    if (!builds.length) return builds;
-
-    const uniqueUserIds = [...new Set(builds.map(build => build.user_id).filter(Boolean))];
-    const profiles = await getProfilesByIds(uniqueUserIds);
-    const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
-
-    return builds.map(build => ({
-        ...build,
-        profiles: profilesById.get(build.user_id) || null
-    }));
 }
 
 function renderBlueprintFeed(builds, emptyTitle, emptyDescription, emptyIcon) {
