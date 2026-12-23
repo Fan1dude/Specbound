@@ -7,6 +7,6 @@ begin
     end if;
 end $$;
 drop function if exists private.alert_on_account_deletion_health();
-drop function if exists private.request_account_deletion_alert(boolean);
+drop function if exists private.request_account_deletion_alert(jsonb);
 drop table if exists private.account_deletion_alerts;
 commit;

@@ -2,14 +2,13 @@
 // index.test.ts can run it without a network. See index.ts for the overview.
 import { isAuthorizedRecoveryRequest } from "../account-deletion-recovery/lib.ts";
 
-export type AlertConfig = { tenantId: string; clientId: string; clientSecret: string; from: string; to: string };
-export type Health = { failed: number; review_required: number; overdue: number; needs_attention: boolean };
 export type AlertDeps = {
     env: (name: string) => string | undefined;
-    loadHealth: () => Promise<Health | null>;
-    fetchFn: typeof fetch;
+    fetchFn: (url: string, init: RequestInit) => Promise<Response>;
     log: (stage: string, status?: number) => void;
 };
+type AlertConfig = { tenantId: string; clientId: string; clientSecret: string; from: string; to: string };
+type Message = { subject: string; text: string };
 
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // Specbound's own mailboxes only, so a wrong setting cannot send mail elsewhere.
@@ -29,35 +28,36 @@ export function readAlertConfig(env: AlertDeps["env"]): AlertConfig | null {
     return valid ? config : null;
 }
 
-const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? String(value) : "unknown";
-
-// Fixed text and three counts: never an id, address, path or error text.
-export function buildMessage(health: Health | null): { subject: string; text: string } {
-    if (!health) {
+// The request is either {"test": true} or three counts. Null for anything
+// else, so only fixed text and those numbers can ever reach the email.
+export function buildMessage(request: unknown): Message | null {
+    const { test, failed, review_required, overdue } = (request ?? {}) as Record<string, unknown>;
+    if (test === true) {
         return {
             subject: "Specbound: test of the account deletion alert",
             text: "This is a test. Nothing is wrong and nothing needs doing."
         };
     }
+    if (![failed, review_required, overdue].every(n => Number.isSafeInteger(n) && (n as number) >= 0)) return null;
     return {
         subject: "Specbound: an account deletion needs attention",
         text: [
             "One or more account deletions did not finish by themselves.",
             "",
-            `Failed: ${count(health.failed)}`,
-            `Files needing review: ${count(health.review_required)}`,
-            `More than a day old: ${count(health.overdue)}`,
+            `Failed: ${failed}`,
+            `With files to check: ${review_required}`,
+            `Unfinished after a day: ${overdue}`,
             "",
-            "What to do: docs/OPERATIONS.md, section 10.16. This repeats at most once a day until it is resolved."
+            "What to do: docs/OPERATIONS.md, section 10.16. This repeats daily until it is resolved."
         ].join("\n")
     };
 }
 
 // True only if Microsoft accepted the message. That is not proof it arrived.
-export async function sendMail(config: AlertConfig, message: { subject: string; text: string }, deps: Pick<AlertDeps, "fetchFn" | "log">) {
+async function sendMail(config: AlertConfig, message: Message, { fetchFn, log }: AlertDeps): Promise<boolean> {
     let stage = "token";
     try {
-        const tokenResponse = await deps.fetchFn(`https://login.microsoftonline.com/${config.tenantId}/oauth2/v2.0/token`, {
+        const tokenResponse = await fetchFn(`https://login.microsoftonline.com/${config.tenantId}/oauth2/v2.0/token`, {
             method: "POST",
             redirect: "error",
             body: new URLSearchParams({
@@ -69,12 +69,12 @@ export async function sendMail(config: AlertConfig, message: { subject: string; 
         });
         const token = tokenResponse.ok ? (await tokenResponse.json())?.access_token : null;
         if (typeof token !== "string" || !token) {
-            deps.log(stage, tokenResponse.status);
+            log(stage, tokenResponse.status);
             return false;
         }
 
         stage = "send";
-        const response = await deps.fetchFn(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(config.from)}/sendMail`, {
+        const response = await fetchFn(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(config.from)}/sendMail`, {
             method: "POST",
             redirect: "error",
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -88,10 +88,10 @@ export async function sendMail(config: AlertConfig, message: { subject: string; 
             })
         });
         if (response.status === 202) return true;
-        deps.log(stage, response.status);
+        log(stage, response.status);
     } catch {
         // The error itself is not logged: it could quote the request.
-        deps.log(stage);
+        log(stage);
     }
     return false;
 }
@@ -111,28 +111,11 @@ export async function handleAlertRequest(req: Request, deps: AlertDeps): Promise
         return json({ error: "alerts_not_configured" }, 503);
     }
 
-    let test: boolean;
-    try {
-        test = (await req.json())?.test === true;
-    } catch {
-        return json({ error: "invalid_body" }, 400);
-    }
+    const message = buildMessage(await req.json().catch(() => null));
+    if (!message) return json({ error: "invalid_body" }, 400);
 
-    let health: Health | null = null;
-    if (!test) {
-        try {
-            health = await deps.loadHealth();
-        } catch {
-            health = null;
-        }
-        if (typeof health?.needs_attention !== "boolean") {
-            deps.log("health");
-            return json({ error: "health_failed" }, 500);
-        }
-        if (!health.needs_attention) return json({ sent: false });
-    }
-
-    return await sendMail(config, buildMessage(health), deps)
+    // The schedule looks for exactly {"sent":true} before it stops retrying.
+    return await sendMail(config, message, deps)
         ? json({ sent: true })
         : json({ error: "send_failed" }, 502);
 }
