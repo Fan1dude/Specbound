@@ -21,8 +21,9 @@ begin;
 -- Give up rather than queue behind a long transaction and block the site.
 set local lock_timeout = '5s';
 
--- How many bytes a value has, for the limits below. A number of more than 100
--- digits counts as endless; nothing on the site has one.
+-- How many bytes a value has, for the limits below: as it is stored, or written
+-- out as in an answer, whichever is more. Numbers can have up to 100 digits;
+-- nothing on the site has more.
 create function public.json_size(p_value jsonb)
 returns integer
 language sql
@@ -30,12 +31,14 @@ stable
 set search_path = ''
 as $$
     select case
+        -- Over every limit already, so no closer look.
+        when pg_column_size(p_value) > 300000 then pg_column_size(p_value)
         when exists (
-            select 1 from jsonb_path_query(p_value, 'strict $.** ? (@.type() == "number")') as n
+            -- All at once: jsonb_path_query() gets slower with every number.
+            select 1 from jsonb_array_elements(jsonb_path_query_array(p_value, 'strict $.** ? (@.type() == "number")')) as n
             where abs(n::numeric) > 1e100 or scale(n::numeric) > 100
         ) then 2147483647
-        -- Of a copy: what is stored already can be compressed.
-        else pg_column_size(jsonb_build_array(p_value))
+        else greatest(pg_column_size(p_value), octet_length(p_value::text))
     end;
 $$;
 
@@ -69,19 +72,21 @@ declare
     v_most integer := tg_argv[0];
     v_span interval := tg_argv[1];
     v_longest integer := tg_argv[2];
-    v_size integer := public.json_size(to_jsonb(new));
+    v_size integer;
     v_writes integer;
 begin
-    -- The server's own work.
+    -- The server's own work, or a visitor, whom the access rules refuse.
     if v_user is null then
         return new;
     end if;
+
+    v_size := public.json_size(to_jsonb(new));
 
     -- The site shows both texts. The API answers with 413 and 429, "too large"
     -- and "too many requests".
 
     -- What is too long already can still be saved, only not longer than it is.
-    if v_size > v_longest and (tg_op = 'INSERT' or v_size > public.json_size(to_jsonb(old))) then
+    if v_size > v_longest and (tg_op = 'INSERT' or v_size > pg_column_size(to_jsonb(old))) then
         raise exception 'This is too long to save. Please shorten it.' using errcode = 'PT413';
     end if;
 
@@ -177,7 +182,7 @@ begin
     end if;
 
     if v_bytes + v_size > 200000000 or (v_replaced is null and v_files >= 2000) then
-        raise exception 'You have no room for more pictures. Those in published versions count too; deleting a whole build makes room.'
+        raise exception 'You have no room for more pictures. Remove some from your drafts. A picture in a published version goes only when you delete that build too.'
             using errcode = 'insufficient_privilege';
     end if;
 
@@ -199,7 +204,7 @@ as $$
 declare
     v_size integer := public.json_size(new.raw_user_meta_data);
 begin
-    if v_size > 10000 and (tg_op = 'INSERT' or v_size > public.json_size(old.raw_user_meta_data)) then
+    if v_size > 10000 and (tg_op = 'INSERT' or v_size > pg_column_size(to_jsonb(old.raw_user_meta_data))) then
         raise exception 'These account details are too long.' using errcode = 'check_violation';
     end if;
 

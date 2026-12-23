@@ -18,7 +18,7 @@ Instead, `tools/ci/package.json` lives one level down. Cloudflare's root-directo
 
 ## 2. What runs automatically (`.github/workflows/ci.yml`)
 
-Four jobs, all on every push to `main`/`master` and every pull request. None of them gets a secret, and their access token can only read this repository.
+Every job below runs on every push to `main`/`master` and on every pull request.
 
 ### `syntax-and-references` (no dependencies beyond Node itself)
 
@@ -55,6 +55,8 @@ Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The 
 A new file in those folders is picked up by itself. A file fails if it stops with an error, reports a `FAIL`, or reports no result at all.
 
 The stack uses the Postgres version that comes with the Supabase CLI version named in `ci.yml`, which can be newer than production's.
+
+None of these jobs gets a secret, and their access token can only read this repository.
 
 ---
 

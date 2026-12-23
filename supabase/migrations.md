@@ -1,9 +1,8 @@
 # Migration Log
 
-Migrations are written to `supabase/migrations/` for review before being run
-manually in the Supabase SQL editor (no DB access exists from the
-implementation environment). Status is tracked here since there's no CLI/CI
-pipeline applying these automatically.
+Migrations are written to `supabase/migrations/` for review. A person applies
+them to production after approval (`docs/OPERATIONS.md` §12.3); merging applies
+nothing. Their status is tracked here.
 
 **Naming**: sequential, zero-padded, one number per applied-or-proposed
 change — `0001_description.sql`, `0002_description.sql`, etc. Never reused,
@@ -2373,7 +2372,9 @@ not reapply it. Roll back `0056` and `0055` in either order.
       where coalesce(u.raw_user_meta_data->>'username', '') = ''
         and p.username = split_part(u.email, '@', 1)) as from_email;
   ```
-- **After applying**: save something in Settings, and change the picture.
+- **After applying**: save something in Settings, and change the picture. Then
+  correct `docs/milestones/MILESTONE_27B_LEGAL_READINESS_SPECIFICATION.md`, §3
+  and §4: no new username comes from an email address.
 - **Testing**: `migration_0059_profile_integrity.test.sql`.
 
 ## 0060_abuse_limits
@@ -2384,11 +2385,11 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Rollback**: `rollbacks/0060_abuse_limits_rollback.sql`
 - Limits far above what anybody does by hand. The numbers are in the migration:
   - how many comments, likes, reports, drafts and so on one person can add in an
-    hour or a day, and how long one may be. A draft has room for about 440
-    products with short links, or 200 with long ones;
-  - 2000 files and 200 MB for each person, so that a few people cannot use up
-    Storage. Raise it when Storage grows. Pictures in published versions count
-    too;
+    hour or a day, and how long one may be, stored or written out. A draft has
+    room for about 440 products with short links, or 200 with long ones;
+  - 2000 files and 200 MB for each person. This stops one person, not a group:
+    all of Storage has 1 GB on the Free plan. Pictures in published versions
+    count too;
   - 3000 bytes for the name and the details of a file, and 10,000 for those of
     an account. The site needs about 400 and 100;
   - a like, save or follow that is undone and done again tells the other person
@@ -2401,9 +2402,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Check before applying** (read-only). Nobody should be near a limit. The
   largest draft may have 200,000 bytes, and a person 2000 files and 200 MB. Who
   has more keeps it and can still change it, but cannot add to it.
-  `long_numbers` must be 0. It counts rows with a number of more than 100
-  digits, which the site never makes and which can keep a row from being shown
-  or backed up. Correct such rows first:
+  `long_numbers` must be 0. Otherwise stop and ask:
 
   ```sql
   select
@@ -2417,8 +2416,9 @@ not reapply it. Roll back `0056` and `0055` in either order.
     (select max(n) from (select count(*) n from storage.objects where owner_id is not null group by owner_id) f) as most_files,
     (select max(b) from (select sum((metadata->>'size')::bigint) b from storage.objects where owner_id is not null group by owner_id) f) as most_bytes;
   ```
-- **After applying**: open a build and see that its number of views goes up by
-  one, once; upload a picture; write a comment.
+- **After applying**: run the query again; `long_numbers` must still be 0. Open
+  a build and see that its number of views goes up by one, once; upload a
+  picture; write a comment.
 - **A new table** fails the test until it has a `limit_writes` trigger or is in
   the test's list of tables that people cannot fill.
 - **Testing**: `migration_0060_abuse_limits.test.sql`, and
