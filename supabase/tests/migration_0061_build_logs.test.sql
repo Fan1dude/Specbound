@@ -100,7 +100,7 @@ begin
     perform pg_temp.ok('exactly that many fit, in any language', v_error is null, v_error);
 
     v_error := pg_temp.try(2, format($s$select public.edit_build_log(%L, 'Mine')$s$, pg_temp.uid(11)));
-    perform pg_temp.ok('nobody else can write it', v_error = 'P0002 Build Log not found.', v_error);
+    perform pg_temp.ok('nobody else can write it', v_error = 'P0001 Build Log not found.', v_error);
     perform pg_temp.ok('and one that does not exist gets the same answer',
         pg_temp.try(2, format($s$select public.edit_build_log(%L, 'Mine')$s$, pg_temp.uid(99))) = v_error);
 
