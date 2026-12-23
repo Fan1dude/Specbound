@@ -11,8 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const COPY = join(SCRIPT_DIR, "..", "..", "js", "vendor", "supabase-js.js");
-const MODULES = join(SCRIPT_DIR, "node_modules");
-const PACKAGE = join(MODULES, "@supabase", "supabase-js");
+const PACKAGE = join(SCRIPT_DIR, "node_modules", "@supabase", "supabase-js");
 
 const read = (...path) => readFileSync(join(...path), "utf8").replaceAll("\r\n", "\n").trim();
 const { version } = JSON.parse(read(PACKAGE, "package.json"));
@@ -28,16 +27,15 @@ if (!integrity || dist?.integrity !== integrity) {
     process.exit(1);
 }
 
-const copyright = (...path) => read(MODULES, ...path).match(/^Copyright .+$/m)[0];
-
 // The build is a plain script that leaves its result in a variable. The last
-// line turns it into a module.
+// line turns it into a module. The two copyright lines are written out here,
+// because nothing above proves what is in those packages.
 const expected = `/*!
 @supabase/supabase-js ${version}, dist/umd/supabase.js from npm. Do not edit: see docs/OPERATIONS.md §6.
 
 It includes parts of two others, under the same licence as its own:
-Phoenix, ${copyright("@supabase", "phoenix", "LICENSE.md")}
-iceberg-js, ${copyright("iceberg-js", "LICENSE")}
+Phoenix, Copyright (c) 2014 Chris McCord
+iceberg-js, Copyright (c) 2025 Supabase
 
 ${read(PACKAGE, "LICENSE")}
 */

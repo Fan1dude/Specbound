@@ -38,5 +38,5 @@ jobs:
       - name: Install headless Chromium
         working-directory: tools/ci
         run: npx playwright install --with-deps chromium
-      - run: node tools/ci/check-vendored-code.js
       - run: node tools/ci/run-tests.js
+      - run: node tools/ci/check-vendored-code.js

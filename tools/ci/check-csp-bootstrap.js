@@ -153,22 +153,28 @@ if (!searchFocusMatch) {
 // --- 5. CSP contains only the intended, narrow analytics allowances —
 // present where required, absent of anything broader. -------------------
 const headers = readFileSync(join(ROOT, "_headers"), "utf8");
-const cspLine = headers.split("\n").find((line) => line.includes("Content-Security-Policy:"));
+const cspLines = headers.split("\n").filter((line) => !/^\s*#/.test(line) && /Content-Security-Policy\s*:/i.test(line));
+const [cspLine] = cspLines;
 
-if (!cspLine) {
-    fail("_headers has no Content-Security-Policy line");
+if (cspLines.length !== 1) {
+    fail(`_headers has ${cspLines.length} Content-Security-Policy lines instead of one`);
 } else {
     const directives = Object.fromEntries(
         cspLine
-            .slice(cspLine.indexOf("Content-Security-Policy:") + "Content-Security-Policy:".length)
+            .slice(cspLine.indexOf(":") + 1)
             .split(";")
             .map((part) => part.trim())
             .filter(Boolean)
             .map((part) => {
                 const [name, ...values] = part.split(/\s+/);
-                return [name, values];
+                return [name.toLowerCase(), values];
             })
     );
+
+    // Browsers keep the first of two directives with the same name, this check the last.
+    if (Object.keys(directives).length !== cspLine.split(";").filter((part) => part.trim()).length) {
+        fail("the Content-Security-Policy names a directive twice");
+    }
 
     const scriptSrc = directives["script-src"] ?? [];
     const connectSrc = directives["connect-src"] ?? [];
