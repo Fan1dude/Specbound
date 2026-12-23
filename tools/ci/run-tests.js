@@ -67,6 +67,10 @@ const testFiles = readdirSync(testDir).filter((f) => f.endsWith(".test.html")).s
 const browser = await chromium.launch();
 const page = await browser.newPage();
 
+// The tests bring their own data. Nothing may reach the internet, least of all
+// the production project that js/core/config.js names.
+await page.route((url) => url.protocol.startsWith("http") && url.hostname !== "localhost", (route) => route.abort());
+
 let totalPass = 0;
 let totalFail = 0;
 let hardFailures = 0;

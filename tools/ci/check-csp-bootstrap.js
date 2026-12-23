@@ -153,22 +153,28 @@ if (!searchFocusMatch) {
 // --- 5. CSP contains only the intended, narrow analytics allowances —
 // present where required, absent of anything broader. -------------------
 const headers = readFileSync(join(ROOT, "_headers"), "utf8");
-const cspLine = headers.split("\n").find((line) => line.includes("Content-Security-Policy:"));
+const cspLines = headers.split("\n").filter((line) => !/^\s*#/.test(line) && /Content-Security-Policy\s*:/i.test(line));
+const [cspLine] = cspLines;
 
-if (!cspLine) {
-    fail("_headers has no Content-Security-Policy line");
+if (cspLines.length !== 1) {
+    fail(`_headers has ${cspLines.length} Content-Security-Policy lines instead of one`);
 } else {
     const directives = Object.fromEntries(
         cspLine
-            .slice(cspLine.indexOf("Content-Security-Policy:") + "Content-Security-Policy:".length)
+            .slice(cspLine.indexOf(":") + 1)
             .split(";")
             .map((part) => part.trim())
             .filter(Boolean)
             .map((part) => {
                 const [name, ...values] = part.split(/\s+/);
-                return [name, values];
+                return [name.toLowerCase(), values];
             })
     );
+
+    // Browsers keep the first of two directives with the same name, this check the last.
+    if (Object.keys(directives).length !== cspLine.split(";").filter((part) => part.trim()).length) {
+        fail("the Content-Security-Policy names a directive twice");
+    }
 
     const scriptSrc = directives["script-src"] ?? [];
     const connectSrc = directives["connect-src"] ?? [];
@@ -178,6 +184,20 @@ if (!cspLine) {
     }
     if (!connectSrc.includes("https://cloudflareinsights.com")) {
         fail("connect-src is missing https://cloudflareinsights.com (Cloudflare Web Analytics beacon reporting)");
+    }
+    // A host that serves other people's files, such as a package CDN, would let
+    // injected HTML load any script it likes. See _headers.
+    for (const source of scriptSrc) {
+        if (!["'self'", "https://static.cloudflareinsights.com"].includes(source)) {
+            fail(`script-src allows ${source} — only the site itself and Cloudflare's own beacon may supply scripts`);
+        }
+    }
+    // Either of these would take the place of script-src without changing it.
+    for (const name of Object.keys(directives).filter((name) => name.startsWith("script-src-"))) {
+        fail(`${name} replaces script-src for some scripts — use script-src alone`);
+    }
+    if (/^\s*!\s*Content-Security-Policy\b/im.test(headers)) {
+        fail("_headers takes the Content-Security-Policy away from some pages");
     }
     if (scriptSrc.some((v) => v.includes("unsafe-inline"))) {
         fail("script-src contains 'unsafe-inline' — this defeats the point of the bootstrap-script fix");
@@ -189,7 +209,6 @@ if (!cspLine) {
     // dropped while widening these two.
     for (const [directive, expected] of [
         ["script-src", "'self'"],
-        ["script-src", "https://cdn.jsdelivr.net"],
         ["connect-src", "'self'"],
         ["connect-src", "https://xpxjqyraizntbtijzoyp.supabase.co"]
     ]) {
@@ -260,6 +279,19 @@ for (const file of jsFiles) {
             }
         }
     });
+}
+
+// --- 7. No page and no module loads code from another site. CSP blocks
+// that too, but only where _headers is sent: not in local tests. --------
+const EXTERNAL_IMPORT = /\b(?:from|import)\s*\(?\s*["'`](?:https?:)?\/\//;
+const EXTERNAL_SCRIPT = /<script\b[^>]*\ssrc\s*=\s*["']?(?:https?:)?\/\//i;
+const rootPages = ["index.html", "404.html", "design-system.html"].map((name) => join(ROOT, name));
+
+for (const file of [...jsFiles, ...htmlFiles, ...rootPages]) {
+    const pattern = file.endsWith(".js") ? EXTERNAL_IMPORT : EXTERNAL_SCRIPT;
+    if (pattern.test(readFileSync(file, "utf8"))) {
+        fail(`${relative(ROOT, file)} loads code from another site — ship a copy instead (docs/OPERATIONS.md §6)`);
+    }
 }
 
 if (failures > 0) {

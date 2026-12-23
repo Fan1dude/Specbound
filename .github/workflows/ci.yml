@@ -54,6 +54,7 @@ jobs:
         working-directory: tools/ci
         run: npx --no playwright install --with-deps chromium
       - run: node tools/ci/run-tests.js
+      - run: node tools/ci/check-vendored-code.js
 
   edge-function-tests:
     name: Edge Function tests

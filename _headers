@@ -3,7 +3,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), microphone=(), camera=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://static.cloudflareinsights.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://xpxjqyraizntbtijzoyp.supabase.co; connect-src 'self' https://xpxjqyraizntbtijzoyp.supabase.co https://cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://xpxjqyraizntbtijzoyp.supabase.co; connect-src 'self' https://xpxjqyraizntbtijzoyp.supabase.co https://cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 
 # Strict-Transport-Security is being rolled out in stages rather than
 # shipped at a long duration immediately: max-age=300 (5 minutes) is
@@ -17,6 +17,12 @@
 # once Stage 1 has run in production without incident — see
 # docs/DEPLOYMENT.md for the staged rollout plan. Do not add
 # includeSubDomains or preload, and do not raise max-age, in this PR.
+
+# script-src names no host that serves other people's files, and none may be
+# added. jsDelivr used to be here for the Supabase client. It serves every
+# package on npm, so HTML that someone managed to inject into a page could
+# have loaded a script of their own from it, which is what this policy is
+# meant to stop. The site now ships its own copy (js/vendor/supabase-js.js).
 
 # img-src's blob: (added alongside the pre-existing 'self'/data:/Supabase
 # origin, nothing else changed) — js/services/imageService.js's
