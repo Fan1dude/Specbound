@@ -61,13 +61,18 @@ Deno.test("any missing or malformed setting means nothing is sent, test message 
     const wrong: Record<string, string | undefined>[] = [
         { ALERT_GRAPH_TENANT_ID: "common" },
         { ALERT_GRAPH_TENANT_ID: "x/../y" },
+        { ALERT_GRAPH_TENANT_ID: `${ENV.ALERT_GRAPH_TENANT_ID}/x` },
+        { ALERT_GRAPH_TENANT_ID: `x${ENV.ALERT_GRAPH_TENANT_ID}` },
         { ALERT_GRAPH_CLIENT_ID: "" },
+        { ALERT_GRAPH_CLIENT_ID: `${ENV.ALERT_GRAPH_CLIENT_ID}x` },
         { ALERT_GRAPH_CLIENT_SECRET: "short" },
         { ALERT_MAIL_TO: "someone@example.com" },
         { ALERT_MAIL_TO: "a@specboundapp.com,b@example.com" },
+        { ALERT_MAIL_TO: "b@example.com,a@specboundapp.com" },
         { ALERT_MAIL_TO: "a@specboundapp.com.example.com" },
         { ALERT_MAIL_TO: "a@specboundapp.com\n" },
-        { ALERT_MAIL_FROM: "someone@example.com" }
+        { ALERT_MAIL_FROM: "someone@example.com" },
+        { ALERT_MAIL_FROM: "someone@example.com/a@specboundapp.com" }
     ];
     for (const name of Object.keys(ENV).filter(key => key.startsWith("ALERT_"))) wrong.push({ [name]: undefined });
     for (const env of wrong) {
@@ -110,9 +115,12 @@ Deno.test("one message, to the configured mailbox, with counts only", async () =
 });
 
 Deno.test("anything but whole counts or the test request is refused, and sends nothing", async () => {
-    const bodies = ["not json", "", "null", "[]", "{}", '{"test":"true"}', '{"failed":1,"overdue":0}',
-        '{"failed":"<b>1</b>","review_required":0,"overdue":0}', '{"failed":-1,"review_required":0,"overdue":0}',
-        '{"failed":1.5,"review_required":0,"overdue":0}', '{"failed":null,"review_required":0,"overdue":0}'];
+    const bodies = ["not json", "", "null", "[]", "{}", '{"test":"true"}'];
+    for (const count of ["failed", "review_required", "overdue"]) {
+        for (const value of ["<b>1</b>", "1", -1, 1.5, null, undefined, [1], true]) {
+            bodies.push(JSON.stringify({ failed: 0, review_required: 0, overdue: 0, [count]: value }));
+        }
+    }
     for (const body of bodies) {
         const r = await call({ body });
         assertEquals([r.status, r.calls.length], [400, 0], body);
@@ -140,10 +148,12 @@ Deno.test("a failure at Microsoft is reported, without secrets in the log or rep
     }
 });
 
-Deno.test("index.ts connects the real settings, and both requests fit in the 60 seconds the database waits", async () => {
-    const real = { serve: Deno.serve, get: Deno.env.get, fetch: globalThis.fetch, timeout: AbortSignal.timeout };
+Deno.test("index.ts connects the real settings, both requests fit in the 60 seconds the database waits, and it logs no secret", async () => {
+    const real = { serve: Deno.serve, get: Deno.env.get, fetch: globalThis.fetch, timeout: AbortSignal.timeout, error: console.error };
     const signals: unknown[] = [];
     const limits: number[] = [];
+    const logged: unknown[][] = [];
+    console.error = (...line) => logged.push(line);
     AbortSignal.timeout = ms => {
         limits.push(ms);
         return real.timeout.call(AbortSignal, ms);
@@ -153,15 +163,18 @@ Deno.test("index.ts connects the real settings, and both requests fit in the 60 
     Deno.env.get = name => ENV[name];
     globalThis.fetch = (_url, init) => {
         signals.push(init?.signal);
-        return Promise.resolve(signals.length === 1 ? token() : accepted());
+        return Promise.resolve([token(), accepted(), new Response(CLIENT_SECRET, { status: 401 })][signals.length - 1]);
     };
+    const request = () => new Request("http://local/", { method: "POST", headers: { "x-recovery-secret": SECRET }, body: TEST });
     try {
         await import("./index.ts");
-        const response = await handler!(new Request("http://local/", { method: "POST", headers: { "x-recovery-secret": SECRET }, body: TEST }));
-        assertEquals(await response.text(), '{"sent":true}');
+        assertEquals(await (await handler!(request())).text(), '{"sent":true}');
         assert(signals.length === 2 && signals.every(signal => signal instanceof AbortSignal));
         assert(limits.length === 2 && limits[0] + limits[1] <= 50_000, String(limits));
+        assertEquals((await handler!(request())).status, 502);
+        assertEquals(logged, [["account-deletion-alert: token failed", 401]]);
     } finally {
+        console.error = real.error;
         Deno.serve = real.serve;
         Deno.env.get = real.get;
         globalThis.fetch = real.fetch;

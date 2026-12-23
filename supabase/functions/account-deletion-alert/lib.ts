@@ -28,8 +28,9 @@ export function readAlertConfig(env: AlertDeps["env"]): AlertConfig | null {
     return valid ? config : null;
 }
 
-// The request is either {"test": true} or three counts. Null for anything
-// else, so only fixed text and those numbers can ever reach the email.
+// The request is either {"test": true} or three counts; null if it is neither.
+// Other fields are ignored, so only fixed text and those numbers can ever
+// reach the email.
 export function buildMessage(request: unknown): Message | null {
     const { test, failed, review_required, overdue } = (request ?? {}) as Record<string, unknown>;
     if (test === true) {

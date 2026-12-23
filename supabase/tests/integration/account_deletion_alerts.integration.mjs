@@ -60,13 +60,13 @@ r = run(`${install.replace(/^commit;$/m, "")}
   insert into public.account_deletion_jobs (former_user_id, state, created_at) values (gen_random_uuid(), 'auth_deleted', now() - interval '2 days');
   select 'sent=' || (private.alert_on_account_deletion_health() is not null);
   select 'to=' || string_agg(distinct url, ',') from net.http_request_queue;
-  select 'body=' || convert_from(body, 'utf8') from net.http_request_queue;
+  select 'body=' || convert_from(body, 'utf8') || ' waits=' || timeout_milliseconds from net.http_request_queue;
   select private.request_account_deletion_alert();
   select 'test=' || convert_from(body, 'utf8') from net.http_request_queue order by id desc limit 1;
   rollback;`);
 check("the exact script adds one hourly job", r.out.split("\n").filter(l => l.startsWith("job=")).join() === "job=12 * * * * select private.alert_on_account_deletion_health() true", r.err + r.out);
 check("it only ever addresses production", /sent=true/.test(r.out) && r.out.includes(`to=${PRODUCTION}\n`) && !/https?:\/\//.test(install.replaceAll(PRODUCTION, "")), r.err + r.out);
-check("it sends three counts and nothing else", r.out.includes('body={"failed": 2, "overdue": 1, "review_required": 1}\n'), r.out);
+check("it sends three counts and nothing else, and waits a minute", r.out.includes('body={"failed": 2, "overdue": 1, "review_required": 1} waits=60000\n'), r.out);
 check("with no argument, it asks for the test message", r.out.includes('test={"test": true}'), r.out);
 check("no secret in the source; no other role can use it", /secret=0/.test(r.out) && /open=0/.test(r.out) && /table=0/.test(r.out) && /rls=true/.test(r.out), r.out);
 check("nothing from that run was kept", sql("select to_regclass('private.account_deletion_alerts') is null") === "t");
@@ -99,8 +99,9 @@ const accepts = (code, content, created) => {
 check("only the exact success reply, in time, counts", accepts(200, '{"sent":true}', "created") && !accepts(500, '{"sent":true}', "created")
     && !accepts(200, '{"sent":false}', "created") && !accepts(200, '{"sent":true}', "created + interval '10 minutes'") && !accepts(200, '{"sent":true}', "created - interval '10 minutes'"));
 later("1 hour");
-r = run(`begin; insert into net.http_request_queue (id, method, url, headers, timeout_milliseconds) select request_id, 'POST', 'http://kong:8000/', '{}', 1000 from private.account_deletion_alerts; ${ALERT}; select 'attempts=' || attempts from private.account_deletion_alerts; rollback;`);
-check("while the last request still waits to be sent: no other", r.ok && /attempts=2/.test(r.out), r.err + r.out);
+const waiting = requestId => run(`begin; insert into net.http_request_queue (id, method, url, headers, timeout_milliseconds) select ${requestId}, 'POST', 'http://kong:8000/', '{}', 1000 from private.account_deletion_alerts; ${ALERT}; select 'attempts=' || attempts from private.account_deletion_alerts; rollback;`);
+r = waiting("request_id"); check("while the last request still waits to be sent: no other, and it fails loudly", !r.ok && /still waiting: pg_net/.test(r.err) && row() === "2 false", r.err + r.out);
+r = waiting("request_id + 1000000"); check("somebody else's waiting request does not hold it up", r.ok && /attempts=3/.test(r.out), r.err + r.out);
 id = sql(ALERT);
 check("refused twice: a third", id !== "" && row() === "3 false" && await answered(id), row());
 later("1 hour");
@@ -122,7 +123,11 @@ check("the secret is in no history or response", sql(`select (select count(*) fr
 // Everything it checks is as installed, apart from the address and the interval changed above.
 sql("select cron.schedule('account-deletion-alert', '12 * * * *', 'select private.alert_on_account_deletion_health()')");
 r = run(verify.replaceAll(BASE, "http://kong:8000/functions/v1/")); check("the verify script finds everything in order", r.ok && r.out.split("\n").length === 6 && r.out.split("\n").every(l => l.endsWith("|t")), r.err + r.out);
-r = run(`begin; select cron.alter_job(jobid, active := false) from cron.job where jobname = 'account-deletion-alert'; alter table private.account_deletion_alerts disable row level security; grant select on private.account_deletion_alerts to service_role; ${verify} rollback;`); check("and notices when it is not", r.ok && r.out.split("\n").filter(l => l.endsWith("|f")).length === 4, r.err + r.out);
+const wrong = (change, script = verify.replaceAll(BASE, "http://kong:8000/functions/v1/")) => run(`begin; ${change}; ${script} rollback;`).out.split("\n").filter(l => l.includes("|")).flatMap((l, i) => l.endsWith("|t") ? [] : [i]).join();
+const job = (name, change) => `select cron.alter_job(jobid, ${change}) from cron.job where jobname = '${name}'`;
+const noticed = [wrong(job("account-deletion-alert", "schedule := '12 3 * * *'")), wrong(job("account-deletion-alert", "active := false")), wrong(job("account-deletion-health", "active := false")), wrong("select 1", verify),
+    wrong("grant execute on function private.request_account_deletion_alert(jsonb) to service_role"), wrong("grant select on private.account_deletion_alerts to authenticated"), wrong("alter table private.account_deletion_alerts disable row level security")];
+check("and each of its six checks notices when it is not", noticed.join(" ") === "0 0 1 2 3 4 5", noticed.join(" "));
 r = run(rollback); check("rollback removes the alerts only, twice over", r.ok && run(rollback).ok && others() === before && sql("select (select count(*) from cron.job where jobname = 'account-deletion-alert') + (select count(*) from pg_proc where proname in ('alert_on_account_deletion_health', 'request_account_deletion_alert')) + (to_regclass('private.account_deletion_alerts') is not null)::int") === "0", r.err);
 quiet(); sql(file("account-deletion-recovery/3_rollback.sql"));
 console.log(bad ? `${bad} FAILED` : "ALL PASSED"); process.exitCode = bad ? 1 : 0;

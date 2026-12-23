@@ -61,8 +61,9 @@ end;
 $$;
 
 -- Returns null if there was nothing to send. Otherwise asks for one email. If
--- Microsoft did not accept it, a later run asks again, at most three times a
--- UTC day. If Microsoft's answer is lost, that can mean a duplicate email.
+-- Microsoft's acceptance does not come back within five minutes, a later run
+-- asks again, at most three times a UTC day. So a lost or late answer can mean
+-- a duplicate email.
 create or replace function private.alert_on_account_deletion_health()
 returns bigint
 language plpgsql
@@ -90,12 +91,13 @@ begin
         return null;
     end if;
 
-    -- The last request has not even been sent: another would only pile up.
+    -- An hour later, a request still in the queue means that pg_net has
+    -- stopped. Another would only pile up, so fail: cron's history shows it.
     if exists (
         select 1 from net.http_request_queue as q
         join private.account_deletion_alerts as a on a.request_id = q.id
     ) then
-        return null;
+        raise exception 'The last alert request is still waiting: pg_net may have stopped.';
     end if;
 
     -- One statement, so that two runs at once cannot both go ahead.
