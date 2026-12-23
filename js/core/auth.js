@@ -19,6 +19,8 @@ let isSignInUnknown = false;
 export function getCurrentUser() {
     if (!cachedUserPromise) {
         cachedUserPromise = askForUser();
+        // So that trying again asks again.
+        cachedUserPromise.catch(clearCurrentUserCache);
     }
 
     return cachedUserPromise;
@@ -40,6 +42,7 @@ async function askForUser() {
 
 export function clearCurrentUserCache() {
     cachedUserPromise = null;
+    isSignInUnknown = false;
 }
 
 export async function requireAuth(redirectPath = "login.html") {
