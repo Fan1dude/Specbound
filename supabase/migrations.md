@@ -2372,7 +2372,9 @@ not reapply it. Roll back `0056` and `0055` in either order.
       where coalesce(u.raw_user_meta_data->>'username', '') = ''
         and p.username = split_part(u.email, '@', 1)) as from_email;
   ```
-- **After applying**: save something in Settings, and change the picture.
+- **After applying**: save something in Settings, and change the picture. Then
+  correct `docs/milestones/MILESTONE_27B_LEGAL_READINESS_SPECIFICATION.md`, §3
+  and §4: no new username comes from an email address.
 - **Testing**: `migration_0059_profile_integrity.test.sql`.
 
 ## 0060_abuse_limits
