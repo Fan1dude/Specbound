@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // A problem whose message is safe to show and to log.
 export class Problem extends Error {}
@@ -22,10 +23,14 @@ export function mask(text) {
     return shown.replace(/(sbp_|sb_secret_|sb_publishable_|eyJ)[\w.-]+/g, "$1***");
 }
 
+// Every program starts in this tool's own folder. Windows looks for a program in the current folder before anywhere else,
+// and that could be one where someone has put a "docker.exe".
+export const HERE = fileURLToPath(new URL("..", import.meta.url));
+
 // Runs a program and returns what it prints. An error says which step failed, and quotes the program's own message
 // only where that cannot hold personal data (`explain`). With `stay`, it returns the program itself as soon as that says
 // something, and leaves its input open.
-export function run(step, command, args, { input, env, cwd, explain = false, stay = false, timeout = 120_000 } = {}) {
+export function run(step, command, args, { input, env, cwd = HERE, explain = false, stay = false, timeout = 120_000 } = {}) {
     return new Promise((resolve, reject) => {
         const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, windowsHide: true });
         const out = [], err = [];

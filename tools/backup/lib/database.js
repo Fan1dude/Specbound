@@ -29,6 +29,19 @@ const list = names => `{${names.join(",")}}`;
 
 export const docker = (step, args, options) => run(step, "docker", args, options);
 
+// A scheduled run that was missed starts right after someone signs in, and Docker may take minutes to do the same.
+export async function waitForDocker(say, until = Date.now() + 600_000) {
+    for (let asked = 0; ; asked++) {
+        try {
+            return await docker("Docker", ["version"], { explain: true, timeout: 30_000 });
+        } catch (error) {
+            if (Date.now() > until || /could not start/.test(error.message)) throw error; // Or it is not installed at all.
+            if (!asked) say("Docker is not running yet. Waiting for it, up to ten minutes");
+            await new Promise(done => setTimeout(done, 5000));
+        }
+    }
+}
+
 // Instead of the CLI's own sign-in, which can do far more than a backup needs.
 let token;
 export const useToken = value => { token = hide(value); };

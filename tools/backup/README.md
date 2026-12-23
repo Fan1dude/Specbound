@@ -3,8 +3,8 @@
 **Status: proposed. Tried only with made-up data on local stacks. It has never
 run against production, and nothing is scheduled.**
 
-One command copies the whole database and every Storage file, proves that the
-copy can be restored, encrypts it, and puts a second copy in another place.
+One command copies the whole database and every Storage file, tests the copy,
+encrypts it, and puts a second copy in another place.
 
 - **Never on disk unencrypted.** The data stays in memory until it is encrypted.
   It passes through containers that have no disk and no log. (`supabase db dump`
@@ -12,9 +12,11 @@ copy can be restored, encrypts it, and puts a second copy in another place.
 - **This computer cannot open its own backups.** They are encrypted to a public
   key. Opening one takes a recovery code, which is shown once and kept by the
   adult owner.
-- **Tested every time.** Each backup is restored into an empty database without a
+- **Tested every time.** The database is restored into an empty one without a
   network and compared with the source: the rows of every table, and every
-  function, policy, trigger and grant.
+  function, policy, trigger and grant. Each file is compared with its record in
+  the database. Putting files back into Storage is only tried in the
+  [rehearsal](#tests).
 - **Changes do not go unnoticed.** Backups are signed. A changed, swapped or
   renamed one is refused.
 - **Old ones go by fixed rules**, and only once the adult owner has turned that
@@ -26,7 +28,7 @@ copy can be restored, encrypts it, and puts a second copy in another place.
 |---|---|
 | **Included** | Specbound's tables, functions, policies and grants; accounts with their password hashes; the migration history; every Storage file |
 | **Left out on purpose** | Sessions, sign-in tokens and Supabase's sign-in log. After a restore, everyone signs in again |
-| **Has to be set up again** | Scheduled jobs and Vault secrets (a restore lists their names), Edge Functions and their secrets, Auth settings, API keys. If there ever are any: event triggers, Realtime policies and changed role settings (a restore lists what differs) |
+| **Has to be set up again** | Scheduled jobs and Vault secrets (a restore lists their names), Edge Functions and their secrets, Auth settings, API keys. If there ever are any: tables turned on for Realtime, Realtime policies, event triggers and changed role settings (a restore lists what differs) |
 
 A code that was emailed to someone just before the backup, for example to reset a
 password, is in it too. It stops working when it expires, as it would have anyway.
@@ -45,8 +47,9 @@ everything in production.
 2. **Turn on disk encryption** (BitLocker). Windows can write parts of memory to
    disk.
 3. **Install it** from a checkout of the reviewed commit that is used for nothing
-   else: `npm ci` in this folder. It needs Node 20, Docker Desktop running, and
-   Git for Windows, which includes GnuPG.
+   else: `npm ci` in this folder. It needs Node 20, Docker Desktop, and Git for
+   Windows, which includes GnuPG. Let Docker Desktop start when you sign in: a
+   scheduled run waits for it, but only for ten minutes.
 4. **Create the keys:**
 
    ```
@@ -87,7 +90,7 @@ everything in production.
    ```powershell
    $do = New-ScheduledTaskAction -Execute (Get-Command node).Source -Argument "backup.js run --window" -WorkingDirectory "<this folder>"
    $when = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 11:00
-   $how = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+   $how = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 3)
    Register-ScheduledTask -TaskName "Specbound backup" -Action $do -Trigger $when -Settings $how
    ```
 
@@ -101,33 +104,31 @@ everything in production.
   told**, so this is the only way to notice.
 - **Before any risky change:** `node backup.js run`.
 - **Every three months:** `node backup.js drill`. It opens the newest second copy
-  with the recovery code and rebuilds it, as a real restore would. It also proves
-  that the code still works.
+  with the recovery code and rebuilds its database, which also shows that the code
+  still works. Better still, do this on another computer, with
+  `--from <folder of the second copy>`: then the code is not typed on the one that
+  makes the backups (see [Limits](#limits)). A drill leaves its date beside the
+  backups, where `status` finds it.
 - **After changing tables or this tool:** the rehearsal (see [Tests](#tests)).
 
 ### How long they are kept
 
-| Age | Kept |
-|---|---|
-| Up to 14 days | All |
-| Up to 28 days | The newest of each week |
-| Up to 80 days | The newest of each month |
-| Over 80 days | None |
-
-With one backup a week, that is about seven, and they reach back at least six
-weeks. The two newest good ones always stay.
+For 80 days. With one a week, that is about twelve backups. The two newest good
+ones always stay.
 
 **What the privacy policy has to say.** A backup still holds the data of accounts
 deleted after it was made. Old backups are deleted during a run, so with weekly
-runs that are at most three days late, none gets older than **90 days**. Add the
-time that the place of the second copy keeps deleted files: OneDrive's recycle bin
-keeps them for another 30 days, or 93 in a work account.
+runs that are at most three days late, none gets older than **90 days**. That
+holds only while nobody leaves a reported problem unsolved, because some problems
+stop the deleting. Add the time that the place of the second copy keeps deleted
+files: OneDrive's recycle bin keeps them for another 30 days, or 93 in a work
+account.
 
 Nothing is deleted until `deleteOld` is `true` in `config.json`. Until then,
 `node backup.js prune` lists what is due. It deletes nothing if the newest good
-backup is over ten days old or the clock looks wrong, never more than three at a
-time, and never a damaged one: a person should look at that. The numbers are at
-the top of `lib/retention.js`.
+backup is over ten days old or the clock looks wrong, never more than ten at a
+time, and never a damaged one: a person has to look at that and delete it. The
+numbers are at the top of `lib/retention.js`.
 
 ### If a file cannot be read
 
@@ -135,6 +136,16 @@ If Storage has lost a file, or refuses it, everything else is still backed up an
 copied, and the run names the file by its id in `storage.objects`. Such a backup
 does not count as good, so older ones that may still have the file are kept. Get
 the file back from one of those, or delete its record if it is not needed.
+
+### If a restore cannot put a file back
+
+It goes on, and names the file by its id. The new project then has the file's
+record without its content, so the site shows a broken image. If only the
+connection failed, start again with another new project. But Storage never takes
+some files back: whoever uploads a file chooses its type, and it refuses a few of
+those. Such a file is still in the backup. Take it out by hand, as
+`HOW TO RESTORE.txt` explains, and upload it again with a normal type, or delete
+its record.
 
 ## Restoring
 
@@ -162,6 +173,9 @@ project that is not empty.
    `supabase/schedules/` contain the old project's address.
 6. Point the site to the new project (`js/core/config.js` and `_headers`), as a
    reviewed change.
+7. Point the backups to it too: change `source` in `config.json` and repeat step 5
+   of [Setting it up](#setting-it-up) for the new project. Otherwise they go on
+   saving the old one.
 
 **On another computer** you need the folder with the second copy, the recovery
 code, and a checkout of this repository with what step 3 of
@@ -170,8 +184,12 @@ how to open a backup without this tool.
 
 ## Limits
 
-- Someone who controls this computer can read production while it runs, and can
-  sign a false backup. They still cannot open the old ones.
+- **Whoever gets control of this computer can read and change production** with the
+  saved token. If that ever happens, withdraw the token and replace every secret
+  key, because the token can read them all. Such a person can also make false
+  backups, and delete the real ones that this computer can reach. Old backups stay
+  closed to them unless they see the recovery code: setup shows it on this
+  computer, and a drill or restore here asks for it.
 - Everything is held in memory, about three times over. Tried with 500 MB; Specbound
   has about 20 MB.
 - Files are read just after the database. If one changes in between, everything is

@@ -7,8 +7,8 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { newCode, readCode } from "./lib/crypt.js";
-import { checkNew, drill, prune, restore, run, setup, status } from "./lib/jobs.js";
-import { mask, Problem } from "./lib/util.js";
+import { checkNew, drill, drillFolder, prune, restore, run, setup, status } from "./lib/jobs.js";
+import { HERE, mask, Problem } from "./lib/util.js";
 
 const USAGE = `Usage: node backup.js <command>
 
@@ -28,14 +28,16 @@ function say(text) {
     const line = mask(text);
     console.log(line);
     said.push(line);
-    if (existsSync(join(home, "config.json"))) appendFileSync(join(home, "log.txt"), `${new Date().toISOString()} ${line}\n`);
+    try {
+        if (existsSync(join(home, "config.json"))) appendFileSync(join(home, "log.txt"), `${new Date().toISOString()} ${line}\n`);
+    } catch { /* On a full disk, for example. The window has to open all the same. */ }
 }
 
 // It stays open after this program has ended, until someone closes it.
 function openWindow() {
     const show = "Add-Type -AssemblyName System.Windows.Forms; $front = New-Object Windows.Forms.Form -Property @{ TopMost = $true }; [void][Windows.Forms.MessageBox]::Show($front, $env:TEXT, 'Specbound backup', 'OK', 'Warning')";
     const env = { ...process.env, TEXT: `The Specbound backup needs a person.\n\n${said.slice(-8).join("\n\n").slice(0, 1500)}\n\nMore: ${join(home, "log.txt")}` };
-    spawnSync("cmd.exe", ["/d", "/c", "start", "", "/min", "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(show, "utf16le").toString("base64")], { env, stdio: "ignore", windowsHide: true });
+    spawnSync("cmd.exe", ["/d", "/c", "start", "", "/min", "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(show, "utf16le").toString("base64")], { cwd: HERE, env, stdio: "ignore", windowsHide: true });
 }
 
 async function ask(question) {
@@ -52,6 +54,12 @@ function needPerson() {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Problem("Run this yourself, in a terminal window.");
 }
 
+async function askCode(question = "Recovery code: ") {
+    const typed = await ask(question);
+    console.clear(); // It should not stay on the screen.
+    return readCode(typed);
+}
+
 const commands = {
     async setup([source]) {
         needPerson();
@@ -60,8 +68,7 @@ const commands = {
         console.log(`\nThis is the recovery code. It is shown once and saved nowhere:\n\n    ${code}\n\n`
             + "Whoever has it can read every backup. Without it, nobody can.\n"
             + "Save it now in the adult owner's password manager, and on paper in a safe place.\n");
-        if (readCode(await ask("Then type it here, from the saved copy: ")) !== code) throw new Problem("That is not the same code. Nothing was set up; start again.");
-        console.clear();
+        if (await askCode("Then type it here, from the saved copy: ") !== code) throw new Problem("That is not the same code. Nothing was set up; start again.");
         await setup(home, source, code);
         say(`Set up in ${home}. Next: step 5 of "Setting it up" in README.md`);
         return true;
@@ -71,14 +78,16 @@ const commands = {
     prune: (_, { yes }) => prune(home, say, yes === true),
     async drill(_, { from }) {
         needPerson();
-        return drill(home, from, readCode(await ask("Recovery code: ")), say);
+        const folder = drillFolder(home, from);
+        return drill(folder, await askCode(), say);
     },
     async restore(_, { from, to }) {
         needPerson();
         if (!from || !to) throw new Problem(USAGE);
+        const code = await askCode();
         if (to.startsWith("local:")) console.log("\nA local stack keeps everything on this computer's disk, NOT ENCRYPTED. Delete it when you are done, in its folder:\n\n    supabase stop --no-backup\n");
         if (await ask(`This fills ${to}, which must be new and empty. Type that again to go on: `) !== to) throw new Problem("Nothing was changed.");
-        return restore(from, to, readCode(await ask("Recovery code: ")), say);
+        return restore(from, to, code, say);
     }
 };
 

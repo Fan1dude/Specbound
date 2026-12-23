@@ -26,7 +26,7 @@ with app as (
     union all
     select 'relation', name, concat_ws(' ', relkind, relowner::regrole, relpersistence, relrowsecurity, relforcerowsecurity,
         relispartition, relreplident, reloptions, case when relkind in ('v', 'm') then pg_get_viewdef(oid) end)
-    from rel where is_app and relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+    from rel where is_app and relkind in ('r', 'p', 'v', 'm', 'S', 'f', 'c')
     union all
     select 'row security', name, relrowsecurity || ' ' || relforcerowsecurity from rel where not is_app and relkind = 'r'
     union all
@@ -35,7 +35,7 @@ with app as (
         (select string_agg(o, ',' order by o) from unnest(a.attoptions) as o where o not like 'pg_attver=%')), ', ' order by a.attnum)
     from rel as r join pg_attribute as a on a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped
     left join pg_attrdef as d on d.adrelid = a.attrelid and d.adnum = a.attnum
-    where r.is_app and r.relkind in ('r', 'p', 'v', 'm', 'f') group by r.name
+    where r.is_app and r.relkind in ('r', 'p', 'v', 'm', 'f', 'c') group by r.name
     union all
     select 'constraint', r.name || ' ' || c.conname, pg_get_constraintdef(c.oid) || ' ' || c.convalidated
     from pg_constraint as c join rel as r on r.oid = c.conrelid where r.is_app
@@ -69,8 +69,6 @@ with app as (
     union all
     select 'extension', extname, '' from pg_extension
     union all
-    select 'published table', pubname || ' ' || schemaname || '.' || tablename, coalesce(rowfilter, '') from pg_publication_tables
-    union all
     select 'grant', object, string_agg(privilege, ', ' order by privilege collate "C") from (
         select what || ' ' || name as object, concat(case grantee when 0 then 'public' else grantee::regrole::text end, ' ', privilege_type,
             case when is_grantable then ' with grant option' end) as privilege
@@ -81,11 +79,15 @@ with app as (
             union all
             select 'function', name, coalesce(proacl, acldefault('f', proowner)) from func
             union all
+            select 'type', format('%I.%I', a.nspname, typname), coalesce(typacl, acldefault('T', typowner)) from pg_type join app as a on a.oid = typnamespace where typtype in ('d', 'e', 'r')
+            union all
             select concat('new objects of type ', defaclobjtype, ' in'), case defaclnamespace when 0 then 'any schema' else defaclnamespace::regnamespace::text end, defaclacl
             from pg_default_acl where defaclrole = 'postgres'::regrole and (defaclnamespace = 0 or defaclnamespace in (select oid from app))
         ) as object, aclexplode(acl)
     ) as privileges group by object
     -- Not in a backup, because these belong to what Supabase manages. A restore names the ones that differ.
+    union all
+    select 'by hand: published table', pubname || ' ' || schemaname || '.' || tablename, coalesce(rowfilter, '') from pg_publication_tables
     union all
     select 'by hand: event trigger', evtname, concat_ws(' ', evtenabled, evtevent, evttags, evtfoid::regprocedure) from pg_event_trigger where evtowner = 'postgres'::regrole
     union all

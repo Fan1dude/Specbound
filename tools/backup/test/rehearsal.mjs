@@ -6,7 +6,7 @@
 // Takes a few minutes. Not part of CI, which has no Supabase stack.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import { newCode, signature } from "../lib/crypt.js";
 import { cli, jsonIn, testRestore } from "../lib/database.js";
 import { unpack } from "../lib/archive.js";
 import { decrypt } from "../lib/crypt.js";
-import { drill, restore, run, setup, status } from "../lib/jobs.js";
+import { drill, drillFolder, restore, run, setup, status } from "../lib/jobs.js";
 
 const [source, target] = process.argv.slice(2);
 const MARK = `MARK-${randomUUID()}`;
@@ -57,6 +57,9 @@ for (const line of ["\\.\n\\restrict x\nGRANT ALL ON SCHEMA public TO anon;", "$
 const bucket = `b${randomUUID().slice(0, 8)}`;
 await from.api("/storage/v1/bucket", from.server, { method: "POST", body: JSON.stringify({ id: bucket, name: bucket, public: false }) });
 await put(from.server, bucket, "deep/er/empty.txt", Buffer.alloc(0), "text/plain");
+// Whoever uploads a file chooses its type. Storage takes this one inside a form, but not when a restore sends it.
+const odd = `projects/${ana.draft}/odd.jpg`;
+await put(ana.token, "project-images", odd, `--x\r\nContent-Disposition: form-data; name="file"; filename="a"\r\nContent-Type: multipart/form-data\r\n\r\n${MARK}\r\n--x--\r\n`, "multipart/form-data; boundary=x");
 // The migrations create this bucket public; production's was made private by hand.
 from.sql("update storage.buckets set public = false where id = 'project-images'");
 // Limits that are newer than a file, a legal hold and a pending deletion: each can stop a file from coming back.
@@ -65,7 +68,7 @@ from.sql(`update storage.buckets set file_size_limit = 5000, allowed_mime_types 
 
 // Settings that no backup holds: a restore has to name them.
 from.sql("drop event trigger if exists rehearsal; create or replace function private.rehearsal() returns event_trigger language plpgsql as 'begin end'; create event trigger rehearsal on ddl_command_end when tag in ('CREATE RULE') execute function private.rehearsal(); alter role authenticated set statement_timeout = '7s'");
-from.sql("drop policy if exists rehearsal on realtime.messages; create policy rehearsal on realtime.messages for select to authenticated using (false)", "supabase_admin");
+from.sql("drop policy if exists rehearsal on realtime.messages; create policy rehearsal on realtime.messages for select to authenticated using (false); alter publication supabase_realtime set table public.builds", "supabase_admin");
 
 // --- Back up
 const work = mkdtempSync(join(tmpdir(), "specbound-rehearsal-")), home = join(work, "home"), copies = join(work, "copies"), said = [];
@@ -82,7 +85,7 @@ from.move(at, "/tmp/lost");
 const flawed = await run(home, say), told = last(), [, flawedId] = readdirSync(copies).filter(name => /^\d/.test(name)).sort();
 check("one lost file is named, and everything else is still backed up twice", flawed === false && told.includes(`1 file could not be read as the database describes. By id in storage.objects, with Storage's answer: ${lostId} (500)`) && !/no second copy/.test(told) && !!flawedId, told);
 from.move("/tmp/lost", at);
-check("status and drill say so too", await status(home, say) === false && last().includes(`${flawedId}: made with problems: 0 differences, 1 unreadable file`) && await drill(home, undefined, code, say) === false && /1 file missing or different/.test(last()));
+check("status and drill say so too", await status(home, say) === false && last().includes(`${flawedId}: made with problems: 0 differences, 1 unreadable file`) && await drill(drillFolder(home), code, say) === false && /1 file missing or different/.test(last()));
 for (const folder of [join(home, "backups"), copies]) rmSync(join(folder, flawedId), { recursive: true });
 
 const containers = () => spawnSync("docker", ["ps", "-aq", "--filter", "label=specbound-backup"]).stdout.toString().trim(), wait = ms => new Promise(done => setTimeout(done, ms));
@@ -101,7 +104,7 @@ check("nothing readable, and no recovery code, in any file", !everything.some(da
 check("no container is left", containers() === "");
 
 // --- Damage and tricks
-const spoiled = (name, change) => { const folder = join(work, name); cpSync(copies, folder, { recursive: true }); for (const file of readdirSync(join(folder, id))) chmodSync(join(folder, id, file), 0o600); change(folder, join(folder, id)); return refusal(() => drill(home, folder, code, () => {})); };
+const spoiled = (name, change) => { const folder = join(work, name); cpSync(copies, folder, { recursive: true }); for (const file of readdirSync(join(folder, id))) chmodSync(join(folder, id, file), 0o600); change(folder, join(folder, id)); return refusal(() => drill(folder, code, () => {})); };
 const flip = file => { const data = readFileSync(file); data[data.length >> 1] ^= 1; writeFileSync(file, data); };
 check("one changed byte is noticed", /damaged/.test(await spoiled("flipped", (_, backup) => flip(join(backup, "backup.tar.gpg")))));
 check("a changed manifest is noticed", /signature is wrong/.test(await spoiled("manifest", (_, backup) => writeFileSync(join(backup, "manifest.json"), readFileSync(join(backup, "manifest.json"), "utf8").replace("\"files\"", "\"filez\"")))));
@@ -111,12 +114,12 @@ check("someone else's backup with someone else's key is noticed", /does not belo
     writeFileSync(join(backup, "manifest.sig"), signature(readFileSync(join(backup, "manifest.json")), privateKey));
     writeFileSync(join(folder, "signing-public-key.pem"), publicKey.export({ type: "spki", format: "pem" }));
 })));
-check("a wrong recovery code is refused", /does not belong/.test(await refusal(() => drill(home, copies, newCode(), say))));
+check("a wrong recovery code is refused", /does not belong/.test(await refusal(() => drill(copies, newCode(), say))));
 const broken = join(home, "backups", ids[0], "backup.tar.gpg"), original = readFileSync(broken); chmodSync(broken, 0o600); flip(broken);
 check("status notices a damaged backup", await status(home, say) === false && /it is damaged/.test(last())); writeFileSync(broken, original);
 
 // --- Drill
-check("the drill passes, with either folder", await drill(home, undefined, code, say) === true && await drill(home, join(home, "backups"), code, say) === true, last()); last();
+check("the drill passes, with either folder", drillFolder(home) === realpathSync(copies) && await drill(copies, code, say) === true && await drill(join(home, "backups"), code, say) === true, last()); last();
 check("and then status finds nothing wrong", await status(home, say) === true, last()); last();
 const entries = unpack(await decrypt(readFileSync(join(copies, id, "backup.tar.gpg")), join(copies, "private-key.asc"), code));
 const altered = async (file, find, replacement) => { const before = entries[file].toString(), after = before.replace(find, replacement); if (after === before) throw new Error(`${file}: nothing matched ${find}`); return (await testRestore({ ...entries, [file]: Buffer.from(after) })).join(", "); };
@@ -130,9 +133,9 @@ check("the restore test notices a lost row, open table, opened function and lost
 
 // --- Restore into the empty project
 check("it refuses to restore into the project the backup came from", /came from/.test(await refusal(() => restore(join(copies, id), `local:${source}`, code, say))));
-const restored = await restore(join(copies, id), `local:${target}`, code, say), report = last();
-check("the restore reports no difference", restored === true, report);
-check("and says what is left to do", ["scheduled jobs: ", "Vault secrets: ", "roles: ", "event trigger rehearsal (missing)", "policy realtime.messages rehearsal (missing)", "setting of role authenticated statement_timeout (different)"].every(what => report.includes(what)), report);
+const restored = await restore(join(copies, id), `local:${target}`, code, say), report = last(), oddId = from.sql(`select id from storage.objects where name = ${text(odd)}`);
+check("a file that Storage does not take back is named, and the restore finishes with no other problem", restored === false && report.split("PROBLEM").length === 2 && report.includes(`PROBLEM: 1 file not taken by Storage. By id, with its answer: ${oddId} (400) |`), report);
+check("and says what is left to do", ["scheduled jobs: ", "Vault secrets: ", "roles: ", "event trigger rehearsal (missing)", "published table supabase_realtime public.builds (missing)", "policy realtime.messages rehearsal (missing)", "setting of role authenticated statement_timeout (different)"].every(what => report.includes(what)), report);
 check("it refuses a project that is not empty", /not an empty project/.test(await refusal(() => restore(join(copies, id), `local:${target}`, code, say))));
 
 // --- The same questions asked in other ways, without the tool's own comparison

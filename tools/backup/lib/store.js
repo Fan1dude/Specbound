@@ -50,7 +50,7 @@ export function list(folder, publicKey) {
     const names = namesIn(folder);
     return {
         backups: names.map(id => ({ ...inspect(folder, id, publicKey), archive: undefined })), // Not all in memory at once.
-        unknown: readdirSync(folder).filter(name => !names.includes(name) && !KIT.includes(name) && (!isPartial(name) || isLink(join(folder, name))))
+        unknown: readdirSync(folder).filter(name => !names.includes(name) && ![...KIT, DRILL].includes(name) && (!isPartial(name) || isLink(join(folder, name))))
     };
 }
 
@@ -84,6 +84,7 @@ export const removePartial = folder => readdirSync(folder).filter(isPartial).for
 
 // What someone needs, besides the recovery code, to open the backups beside it. Safe to keep there: see lib/crypt.js.
 export const KIT = ["private-key.asc", "signing-public-key.pem", "signing-public-key.mac", "HOW TO RESTORE.txt"];
+export const DRILL = "last-drill"; // When backups from this folder last passed a drill, on whatever computer.
 export function addKit(home, folder) {
     for (const name of KIT) {
         const from = readFileSync(join(home, name)), to = join(folder, name);

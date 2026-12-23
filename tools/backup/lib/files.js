@@ -21,13 +21,15 @@ async function request({ url, key }, method, path, { headers, body } = {}) {
     // Only the old keys are tokens that may also be sent as "Bearer".
     const auth = key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
     for (let attempt = 1; ; attempt++) {
+        let answer;
         try {
             const response = await fetch(`${url}/storage/v1/object/${path}`, { method, headers: { ...auth, ...headers }, body, redirect: "error", signal: AbortSignal.timeout(300_000) });
-            const data = Buffer.from(await response.arrayBuffer()), { ok, status } = response;
-            if (attempt === TRIES || (status < 500 && status !== 429)) return { ok, status, data };
+            answer = { ok: response.ok, status: response.status, data: Buffer.from(await response.arrayBuffer()) };
         } catch (error) {
-            if (attempt === TRIES) throw new Problem(`Storage: no answer (${error.cause?.code ?? error.name})`);
+            answer = { ok: false, status: error.cause?.code ?? error.name }; // The connection broke, for example.
         }
+        // After five minutes without an answer, waiting for the same twice more would only hold up everything else.
+        if (attempt === TRIES || answer.status === "TimeoutError" || (answer.status < 500 && answer.status !== 429)) return answer;
         await new Promise(done => setTimeout(done, attempt * 1000));
     }
 }
@@ -48,8 +50,8 @@ export function matches(file, data) {
     return (file.size === null || data.length === file.size) && (!md5 || createHash("md5").update(data).digest("hex") === md5);
 }
 
-// Storage's answer for each file, with the content if it has one. A refusal does not end the run: a lost file must not
-// stop all others from being backed up.
+// Both return Storage's answer for each file and go on after one that fails. Otherwise a single file could stop every
+// backup or every restore, and any user can make one that Storage will not take back: they choose its type.
 export function download(access, files) {
     return each(files, async file => {
         const { ok, status, data } = await request(access, "GET", `authenticated/${pathOf(file)}`);
@@ -58,11 +60,7 @@ export function download(access, files) {
 }
 
 export function upload(access, files, contents) {
-    return each(files, async (file, index) => {
-        if (!contents[index]) return;
-        const { ok, status } = await request(access, "POST", pathOf(file), {
-            headers: { "content-type": file.type ?? "application/octet-stream", "cache-control": file.cache ?? "no-cache", "x-upsert": "true" }, body: contents[index]
-        });
-        if (!ok) throw new Problem(`Storage: a file could not be written (${status})`);
-    });
+    return each(files, async (file, index) => contents[index] && request(access, "POST", pathOf(file), {
+        headers: { "content-type": file.type ?? "application/octet-stream", "cache-control": file.cache ?? "no-cache", "x-upsert": "true" }, body: contents[index]
+    }));
 }

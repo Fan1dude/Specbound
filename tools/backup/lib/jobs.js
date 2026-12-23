@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pack, unpack } from "./archive.js";
 import { decrypt, encrypt, newKeys, signature, trustedKey } from "./crypt.js";
-import { BY_HAND, dump, locate, restoreInto, testRestore, useToken } from "./database.js";
+import { BY_HAND, dump, locate, restoreInto, testRestore, useToken, waitForDocker } from "./database.js";
 import { download, matches, storageAccess, upload } from "./files.js";
 import { expired } from "./retention.js";
-import { addKit, checkPlace, inspect, KIT, list, lock, missingFromKit, nameAt, namesIn, partsOf, remove, removePartial, save } from "./store.js";
+import { addKit, checkPlace, DRILL, inspect, KIT, list, lock, missingFromKit, nameAt, namesIn, partsOf, remove, removePartial, save } from "./store.js";
 import { Problem, run as command, sha256 } from "./util.js";
 
 const DAY = 86_400_000;
@@ -20,7 +20,10 @@ Without it, in any terminal with GnuPG (Git for Windows brings one, "Git Bash"):
     gpg --decrypt <backup>/backup.tar.gpg | tar -x
 
 GnuPG asks for the recovery code. Type it with its capital letters and dashes. What comes out is personal data:
-unpack it only on an encrypted disk, and delete it afterwards.
+unpack it only on an encrypted disk, and delete it afterwards. "files.json" lists the uploaded files in order: the
+first one in the list is "files/000001".
+
+This way, nothing checks who made the backup or whether someone has changed it. The tool does check that.
 `;
 
 const backupsIn = home => join(home, "backups");
@@ -90,6 +93,7 @@ export async function run(home, say) {
 async function backUp(home, { source, main, others, deleteOld, publicKey }, say) {
     addKit(home, main);
     removePartial(main);
+    await waitForDocker(say);
     await useSavedToken(home);
     const place = locate(source), access = await storageAccess(place);
 
@@ -133,16 +137,15 @@ async function backUp(home, { source, main, others, deleteOld, publicKey }, say)
     return fine;
 }
 
-// Every intact backup that is newer than what the folder has, so that a drive that was away catches up. One with a known
-// problem is copied too, because it can still be the best there is.
+// Every intact backup that the folder lacks, so that a drive that was away catches up. One with a known problem is copied
+// too, because it can still be the best there is.
 export function copyTo(home, main, folder, publicKey, newest) {
     if (!existsSync(folder)) throw new Problem("the folder is not there");
     addKit(home, folder);
     removePartial(folder);
     const intact = place => list(place, publicKey).backups.filter(b => !b.problem);
-    const last = Math.max(0, ...intact(folder).map(b => b.time));
-    for (const { id, time } of intact(main)) {
-        if (time > last && !existsSync(join(folder, id))) save(folder, id, partsOf(main, id), publicKey);
+    for (const { id } of intact(main)) {
+        if (!existsSync(join(folder, id))) save(folder, id, partsOf(main, id), publicKey);
     }
     if (!intact(folder).some(b => b.id === newest)) throw new Problem(`${newest} did not arrive. Is something else there under its name?`);
 }
@@ -197,8 +200,8 @@ export async function status(home, say) {
         if (ids.length && !deleteOld) problem(`${folder}: past their time: ${ids.join(", ")}. Delete them with "prune --yes", or turn on "deleteOld"`);
     }
     if (!others.length) problem("there is no second copy. If this computer is lost, so are the backups");
-    const drill = existsSync(join(home, "last-drill")) ? Date.parse(readFileSync(join(home, "last-drill"), "utf8")) : NaN;
-    if (!(days(drill) < LATE.drill)) problem(`no restore drill in the last ${LATE.drill} days`);
+    const drills = [main, ...others].map(folder => join(folder, DRILL)).filter(existsSync).map(file => Date.parse(readFileSync(file, "utf8")));
+    if (!drills.some(time => days(time) < LATE.drill)) problem(`no restore drill in the last ${LATE.drill} days`);
     if (fine) say("Everything is in order");
     return fine;
 }
@@ -214,10 +217,16 @@ export async function openBackup(folder, id, code) {
     return { manifest, entries, files, contents: files.map((_, index) => entries[nameOf(index)]) };
 }
 
-// Opens the newest backup with the recovery code, as a real restore would, and rebuilds it without a network.
-export async function drill(home, from, code, say) {
-    const configured = existsSync(join(home, "config.json")) ? open(home) : null;
-    const folder = resolve(from ?? configured?.others.find(existsSync) ?? configured?.main ?? ".");
+// The folder that a drill uses unless told otherwise: a second copy, because that is what a real restore would need.
+export function drillFolder(home, from) {
+    if (from) return resolve(from);
+    if (!existsSync(join(home, "config.json"))) throw new Problem("Nothing is set up on this computer, so say where the backups are: drill --from <folder>");
+    const { main, others } = open(home);
+    return others.find(existsSync) ?? main;
+}
+
+// Opens the newest backup with the recovery code, as a real restore would, and rebuilds its database without a network.
+export async function drill(folder, code, say) {
     const id = existsSync(folder) && namesIn(folder).at(-1);
     if (!id) throw new Problem(`There is no backup in ${folder}.`);
     say(`Drill with ${id} from ${folder}`);
@@ -225,10 +234,10 @@ export async function drill(home, from, code, say) {
     const found = await testRestore(entries), wrong = files.filter((file, index) => !contents[index] || !matches(file, contents[index])).length;
     if (found.length) say(`PROBLEM: ${some(found.length, "difference")}: ${shorten(found)}`);
     if (wrong) say(`PROBLEM: ${some(wrong, "file")} missing or different`);
-    const fine = !found.length && !wrong;
-    if (fine && configured) writeFileSync(join(home, "last-drill"), new Date().toISOString());
-    if (fine) say(`The drill passed: the database and ${some(files.length, "file")} came back complete`);
-    return fine;
+    if (found.length || wrong) return false;
+    say(`The drill passed: the database and ${some(files.length, "file")} came back complete`);
+    writeFileSync(join(folder, DRILL), new Date().toISOString());
+    return true;
 }
 
 // Puts one backup into a new, empty project.
@@ -237,12 +246,15 @@ export async function restore(from, to, code, say) {
     const { manifest, entries, files, contents } = await openBackup(dirname(resolve(from)), id, code);
     if (to === manifest.source) throw new Problem("That is the project the backup came from. Restore into a new, empty one.");
     const access = await storageAccess(target);
-    const found = await restoreInto(target, entries, () => upload(access, files, contents));
+    let answers;
+    const found = await restoreInto(target, entries, async () => { answers = await upload(access, files, contents); });
     const missing = contents.filter(data => !data).length, wrong = found.filter(name => !BY_HAND.test(name));
+    const refused = files.flatMap(({ id }, index) => answers[index]?.ok === false ? [`${id} (${answers[index].status})`] : []);
     if (wrong.length) say(`PROBLEM: ${some(wrong.length, "difference")}: ${shorten(wrong)}`);
     if (missing) say(`PROBLEM: ${some(missing, "file")} not in the backup`);
-    say(`Restored ${id}: the database and ${some(files.length - missing, "file")}. Not finished yet: see "Restoring" in README.md. To set up again:`);
+    if (refused.length) say(`PROBLEM: ${some(refused.length, "file")} not taken by Storage. By id, with its answer: ${shorten(refused)}`);
+    say(`Restored ${id}: the database and ${some(files.length - missing - refused.length, "file")}. Not finished yet: see "Restoring" in README.md. To set up again:`);
     const again = { ...JSON.parse(entries["again.json"]), "not the same as in the old project": found.filter(name => BY_HAND.test(name)).map(name => name.replace(BY_HAND, "")) };
     for (const [what, names] of Object.entries(again)) say(`  ${what}: ${names.join(", ") || "none"}`);
-    return !wrong.length && !missing;
+    return !wrong.length && !missing && !refused.length;
 }

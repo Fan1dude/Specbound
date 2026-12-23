@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
-import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -13,9 +13,9 @@ import { pack, unpack } from "../lib/archive.js";
 import { decrypt, encrypt, newCode, newKeys, readCode, signature, trustedKey } from "../lib/crypt.js";
 import { differences, locate } from "../lib/database.js";
 import { download, matches, upload } from "../lib/files.js";
-import { copyTo, openBackup, prune, status } from "../lib/jobs.js";
+import { copyTo, drillFolder, openBackup, prune, status } from "../lib/jobs.js";
 import { expired, KEEP } from "../lib/retention.js";
-import { checkPlace, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
+import { checkPlace, DRILL, inspect, KIT, list, lock, nameAt, remove, removePartial, save } from "../lib/store.js";
 import { hide, mask, Problem, run, sha256 } from "../lib/util.js";
 
 const DAY = 86_400_000;
@@ -47,50 +47,32 @@ test("an archive comes back exactly, whatever the sizes", () => {
     assert.throws(() => pack({ ["x".repeat(100)]: Buffer.alloc(0) }), RangeError);
 });
 
-test("retention keeps what it promises, for more than a year of daily and of weekly backups", () => {
-    for (const every of [1, 7]) {
-        let kept = [];
-        for (let day = 0; day < 430; day++) {
-            const now = Date.UTC(2026, 0, 1, 3) + day * DAY;
-            if (day % every === 0) kept.push({ id: nameAt(new Date(now)), time: now, good: true });
-            const { ids, refused } = expired(kept, now);
-            assert.equal(refused, undefined);
-            assert.ok(ids.length <= KEEP.atOnce);
-            kept = kept.filter(b => !ids.includes(b.id));
-            const ages = kept.map(b => (now - b.time) / DAY).sort((a, b) => a - b), gap = limit => Math.max(0, ...ages.filter(age => age <= limit).map((age, i) => i ? age - ages[i - 1] : 0));
-            assert.ok(ages.at(-1) <= KEEP.longest, `day ${day}: one is too old`);
-            if (every === 1) assert.equal(ages.filter(age => age < KEEP.everyOne).length, Math.min(day + 1, KEEP.everyOne));
-            assert.ok(gap(28) <= 14 && gap(90) <= 38, `day ${day}: a gap of ${gap(28)} or ${gap(90)} days`);
-            if (day > 100) assert.ok(ages.at(-1) > 45, `day ${day}: the oldest is only ${ages.at(-1)} days old`);
-        }
-        assert.ok(kept.length <= 14 + 4 + 4, `${kept.length} kept`);
-    }
-});
-
-test("nothing gets older than 90 days, even if each weekly run is up to three days late", () => {
+test("nothing gets older than 90 days or goes before day 80, with weekly runs up to three days late and some extra ones", () => {
     for (let round = 0; round < 300; round++) {
         let kept = [], oldest = 0;
         for (let week = 0; week < 70; week++) {
             const now = Date.UTC(2026, 0, 1 + round) + (week * 7 + Math.random() * 3) * DAY;
             oldest = Math.max(oldest, ...kept.map(b => (now - b.time) / DAY)); // Right before anything is deleted.
-            kept.push({ id: nameAt(new Date(now)), time: now, good: true });
-            const { ids } = expired(kept, now);
-            kept = kept.filter(b => !ids.includes(b.id));
+            for (let extra = Math.random() < 0.2 ? 9 : 0; extra >= 0; extra--) kept.push({ id: nameAt(new Date(now - extra * 60_000)), time: now - extra * 60_000, good: Math.random() < 0.9 || !extra });
+            const { ids, refused } = expired(kept, now), gone = kept.filter(b => ids.includes(b.id));
+            assert.equal(refused, undefined);
+            assert.ok(ids.length <= KEEP.atOnce && gone.every(b => now - b.time > 80 * DAY));
+            kept = kept.filter(b => !gone.includes(b));
         }
-        assert.ok(oldest <= 90 && kept.length <= 9, `${oldest} days, ${kept.length} kept`);
+        assert.ok(oldest <= 90, `${oldest} days`);
     }
 });
 
 test("retention refuses when something is wrong, and never picks a damaged backup", () => {
     const now = Date.UTC(2026, 5, 15), at = (days, more) => ({ id: `d${days}`, time: now - days * DAY, good: true, ...more });
-    const old = [at(200), at(201), at(202), at(203), at(204)];
+    const old = Array.from({ length: 12 }, (_, i) => at(200 + i));
     assert.match(expired([], now).refused, /no good backup/);
     assert.match(expired([at(11), ...old], now).refused, /no good backup/);
     assert.match(expired([at(1, { good: false }), ...old], now).refused, /no good backup/);
     assert.match(expired([at(0), at(-1), ...old], now).refused, /future/);
-    assert.deepEqual(expired([at(0), ...old], now), { ids: ["d204", "d203", "d202"], more: 1 }, "oldest first, three at once, and the newest two stay");
+    assert.deepEqual(expired([at(0), ...old], now), { ids: old.slice(2).reverse().map(b => b.id), more: 1 }, "oldest first, ten at once, and the newest two stay");
     assert.deepEqual(expired([at(9), at(300)], now).ids, [], "the second newest stays, however old it is");
-    assert.deepEqual(expired([at(0), at(1), at(200, { good: false, problem: "it is damaged" }), at(15, { good: false }), at(13, { good: false })], now).ids, ["d15"]);
+    assert.deepEqual(expired([at(0), at(1), at(200, { good: false, problem: "it is damaged" }), at(81, { good: false }), at(79, { good: false }), at(79.5)], now).ids, ["d81"]);
 });
 
 test("damage, a missing part, another signer and another name are all noticed", () => {
@@ -152,6 +134,9 @@ test("a second folder gets every new backup, or the run says that it did not", a
     const next = add(main, now - DAY);
     copy(next);
     assert.deepEqual(backups(), [first, next], "a damaged copy does not stop the next one");
+    remove(other, first);
+    copy(next);
+    assert.deepEqual(backups(), [first, next], "an older copy that got lost comes back");
     const last = add(main, now);
     mkdirSync(join(other, last));
     assert.throws(() => copy(last), /did not arrive/);
@@ -233,8 +218,15 @@ test("prune only lists unless told otherwise, and treats every folder by itself"
     assert.deepEqual([left(main), left(copies), said.filter(line => /would delete/.test(line)).length], [4, 3, 2]);
     assert.equal(await status(home, say), false);
     for (const expected of [/not plugged in is not there/, /no good backup from the last 8 days/, /past their time: /, /no restore drill/]) assert.ok(said.some(line => expected.test(line)), String(expected));
+    writeFileSync(join(copies, DRILL), new Date().toISOString());
+    said.length = 0;
+    assert.equal(await status(home, say), false);
+    assert.ok(!said.some(line => /drill|also contains/.test(line)), "a drill counts wherever it was, even on another computer");
+    rmSync(join(copies, DRILL));
     assert.equal(await prune(home, say, true), false);
     assert.deepEqual([left(main), left(copies)], [2, 3], "nothing is deleted where the newest one is too old");
+    assert.equal(drillFolder(home), copies);
+    assert.throws(() => drillFolder(folder("not set up")), /say where the backups are/);
     const configure = text => writeFileSync(join(home, "config.json"), text);
     configure("{ \"copies\": [] }");
     assert.equal(await prune(home, say, true), true);
@@ -281,6 +273,19 @@ test("messages show no secret, and another program's words only where they are h
     await assert.rejects(run("Step", process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeout: 300 }), /took too long/);
 });
 
+test("a program that lies in the current folder is not started", { skip: process.platform !== "win32" && "only Windows looks there" }, async () => {
+    const before = process.cwd(), place = folder("planted"), { NoDefaultCurrentDirectoryInExePath: setting } = process.env;
+    copyFileSync("C:/Windows/System32/hostname.exe", join(place, "docker-of-someone-else.exe"));
+    delete process.env.NoDefaultCurrentDirectoryInExePath; // Where it is set, Windows never looks there.
+    process.chdir(place);
+    try {
+        await assert.rejects(run("Step", "docker-of-someone-else", []), /could not start \(ENOENT\)/);
+    } finally {
+        process.chdir(before);
+        if (setting) process.env.NoDefaultCurrentDirectoryInExePath = setting;
+    }
+});
+
 test("differences name what is missing, extra or changed", () => {
     assert.deepEqual(differences({ same: "1", changed: "1", missing: "1" }, { same: "1", changed: "2", extra: "1" }), ["changed (different)", "extra (extra)", "missing (missing)"]);
     assert.equal(locate("a".repeat(20)).url, `https://${"a".repeat(20)}.supabase.co`);
@@ -310,15 +315,16 @@ test("files: checked against the database's record, and keys are sent the way ea
     await new Promise(done => server.listen(0, "127.0.0.1", done));
     t.after(() => server.close());
     const url = `http://127.0.0.1:${server.address().port}`, modern = { url, key: "sb_secret_x" };
-    const named = name => ({ bucket: "b", name }), dead = assert.rejects(download(modern, [named("dead")]), /no answer/);
-    const answers = await download(modern, [file, ...["gone", "lost", "busy", "cut"].map(named)]);
+    const named = name => ({ bucket: "b", name }), [dead, ...answers] = await download(modern, [named("dead"), file, ...["gone", "lost", "busy", "cut"].map(named)]);
     assert.deepEqual(answers, [{ status: 200, data }, { status: 400, data: null }, { status: 500, data: null }, { status: 200, data }, { status: 200, data }], "one lost file does not stop the others");
+    assert.ok(dead.data === null && /^[A-Z_]+$/.test(dead.status), `nor does one that never answers: ${dead.status}`);
     const one = seen.find(r => r.url === "/storage/v1/object/authenticated/b/a%20b/%C3%BC%3F%23.jpg");
     assert.deepEqual([one.apikey, one.authorization], ["sb_secret_x", undefined]);
-    await dead;
     seen.length = 0;
     await upload({ url, key: "eyJold" }, [file, file], [data, undefined]);
     assert.equal(seen.length, 1);
     assert.deepEqual(["method", "authorization", "apikey", "x-upsert", "content-type", "cache-control", "body"].map(name => seen[0][name]), ["POST", "Bearer eyJold", "eyJold", "true", "image/jpeg", "max-age=5", "content"]);
-    await Promise.all([upload(modern, [named("busy"), named("cut")], [data, data]), assert.rejects(upload(modern, [named("lost")], [data]), /could not be written \(500\)/)]);
+    const taken = await upload(modern, ["gone", "busy", "dead", "cut", "lost"].map(named).concat({ ...file, type: "no header 🚀" }), Array(6).fill(data));
+    assert.deepEqual(taken.map(answer => answer.ok), [false, true, false, true, false, false], "one that Storage refuses does not stop the others here either");
+    assert.deepEqual([taken[0].status, taken[4].status], [400, 500]);
 });
