@@ -269,6 +269,19 @@ test("the recovery code opens a backup, and nothing else does", { skip: noGpg },
     assert.throws(() => trustedKey(place, code), /does not belong/);
 });
 
+test("keys and backups work where a folder has an umlaut in its name", { skip: noGpg }, async () => {
+    const place = folder("Jürgen"), code = newCode(), data = randomBytes(1000);
+    const names = ["TEMP", "TMP", "TMPDIR"], before = names.map(name => process.env[name]);
+    for (const name of names) process.env[name] = place; // GnuPG's own folder is made in there.
+    try {
+        for (const [name, content] of Object.entries(await newKeys(code))) writeFileSync(join(place, name), content);
+        const sealed = await encrypt(data, join(place, "public-key.asc"));
+        assert.ok((await decrypt(sealed, join(place, "private-key.asc"), code)).equals(data));
+    } finally {
+        names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; });
+    }
+});
+
 test("a recovery code may be typed loosely, but not wrongly", () => {
     const code = newCode();
     assert.match(code, /^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
