@@ -13,10 +13,10 @@ jobs:
     name: Syntax + broken-reference checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 24
       - run: node tools/ci/check-syntax.js
       - run: node tools/ci/check-references.js
       - run: node tools/ci/check-a11y-regressions.js
@@ -26,33 +26,34 @@ jobs:
       - run: node tools/ci/check-security-headers.js
       - run: node tools/ci/check-crawl-policy.js
       - run: node tools/ci/check-deploy-artifact.js
+      - run: node tools/ci/check-workflows.js
 
   browser-tests:
     name: Browser test suite (tests/*.test.html)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 24
       - name: Install CI-only tooling (playwright)
         working-directory: tools/ci
-        run: npm install
+        run: npm ci --ignore-scripts
       - name: Install headless Chromium
         working-directory: tools/ci
-        run: npx playwright install --with-deps chromium
+        run: npx --no playwright install --with-deps chromium
       - run: node tools/ci/run-tests.js
 
   edge-function-tests:
     name: Edge Function tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 24
       - name: Install Deno
-        run: npm install --global deno@2.9.6
+        run: npm install --global --ignore-scripts deno@2.9.6
       - working-directory: supabase/functions
         run: deno test --no-lock .
       - working-directory: supabase/functions
@@ -67,10 +68,10 @@ jobs:
       matrix:
         part: [current, upgrades]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 24
       - name: Install the Supabase CLI
-        run: npm install --global supabase@3.7.0
+        run: npm install --global --ignore-scripts supabase@3.7.0
       - run: node tools/ci/run-database-tests.js ${{ matrix.part }}
