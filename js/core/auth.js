@@ -14,10 +14,23 @@ let cachedUserPromise = null;
 
 export function getCurrentUser() {
     if (!cachedUserPromise) {
-        cachedUserPromise = supabase.auth.getUser().then(({ data }) => data.user);
+        cachedUserPromise = askForUser();
     }
 
     return cachedUserPromise;
+}
+
+async function askForUser() {
+    const { data, error } = await supabase.auth.getUser();
+
+    // No answer is not the same as "signed out": without this, a slow connection
+    // sends people to the login page. The database checks every request itself.
+    if (error?.name === "AuthRetryableFetchError") {
+        const { data: stored } = await supabase.auth.getSession();
+        return stored.session?.user ?? null;
+    }
+
+    return data.user;
 }
 
 export function clearCurrentUserCache() {
