@@ -2356,17 +2356,22 @@ not reapply it. Roll back `0056` and `0055` in either order.
   people also lose rights on tables that nothing uses, such as emptying one.
 - **New columns** of `profiles` and `social_connections` can no longer be
   changed by people unless a migration grants it: `grant update (...)`.
-- **Check before applying** (read-only). `same_name` must be 0. Otherwise two
-  usernames differ only in case, and the migration stops without changing
-  anything: one of the two people has to take another name first. The other
-  numbers are only good to know. `old_names` break the new rule and
-  `from_email` were made from an email address; both stay until their owner
-  changes them:
+- **Check before applying** (read-only). `same_name` must be 0. Otherwise the
+  usernames of two people differ only in case, and the migration stops without
+  changing anything: one of the two has to take another name first. The other
+  numbers are only good to know. `ownerless` profiles have no account behind
+  them (`docs/OPERATIONS.md` §10.12) and the same name as somebody else; they
+  get a neutral name. `old_names` break the new rule and `from_email` were made
+  from an email address; both stay until their owner changes them:
 
   ```sql
   select
     (select count(*) from (
-      select 1 from public.profiles group by lower(username) having count(*) > 1) d) as same_name,
+      select 1 from public.profiles p join auth.users u on u.id = p.id
+      group by lower(p.username) having count(*) > 1) d) as same_name,
+    (select count(*) from public.profiles p
+      where not exists (select 1 from auth.users u where u.id = p.id)
+        and exists (select 1 from public.profiles o where lower(o.username) = lower(p.username) and o.id <> p.id)) as ownerless,
     (select count(*) from public.profiles where username !~ '^[A-Za-z0-9_]{3,30}$') as old_names,
     (select count(*) from public.profiles p join auth.users u on u.id = p.id
       where coalesce(u.raw_user_meta_data->>'username', '') = ''
@@ -2375,7 +2380,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **After applying**: save something in Settings, and change the picture. Then
   correct `docs/milestones/MILESTONE_27B_LEGAL_READINESS_SPECIFICATION.md`, §3
   and §4: no new username comes from an email address.
-- **Testing**: `migration_0059_profile_integrity.test.sql`.
+- **Testing**: `migration_0059_profile_integrity.test.sql`, and
+  `migration_0059_legacy_upgrade.test.sql` for the ownerless profile.
 
 ## 0060_abuse_limits
 
