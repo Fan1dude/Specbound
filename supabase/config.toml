@@ -413,6 +413,10 @@ deno_version = 2
 [functions.account-deletion-recovery]
 verify_jwt = false
 
+# account-deletion-alert uses the same secret check, for the same reason.
+[functions.account-deletion-alert]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
