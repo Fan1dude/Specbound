@@ -18,7 +18,7 @@ Instead, `tools/ci/package.json` lives one level down. Cloudflare's root-directo
 
 ## 2. What runs automatically (`.github/workflows/ci.yml`)
 
-Two jobs, both on every push to `main`/`master` and every pull request:
+Every job below runs on every push to `main`/`master` and on every pull request.
 
 ### `syntax-and-references` (no dependencies beyond Node itself)
 
@@ -42,6 +42,22 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 **No Supabase secrets are used or required.** The two test files that reference `../core/supabase.js` (`tests/searchBuilds.test.html`, `tests/legacyImageUrlCompatibility.test.html`) do so through the existing "blob-URL module rewriting" pattern already used elsewhere in the suite: they fetch the real source file under test, rewrite its `"../core/supabase.js"` import string to point at an in-file mock (constructed as a `Blob` URL), and import the rewritten module. No real network call to Supabase happens in any of the 24 tests. This was confirmed by inspecting both files before wiring them into CI, not assumed.
 
+### `edge-function-tests` (installs Deno)
+
+Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site.
+
+### `database-tests` (installs the Supabase CLI, uses Docker)
+
+- **`tools/ci/run-database-tests.js`** starts a local Supabase stack from this repository alone. It never contacts the hosted project. Two parts run side by side:
+  - `current`: every `supabase/tests/*.test.sql` on a new database with every migration, then every `supabase/tests/integration/*.integration.mjs`. Those go through the stack's real sign-in, Storage and Edge Functions.
+  - `upgrades`: the `*_legacy_upgrade.test.sql` files. Each starts from an older database that already holds data, and lets the later migrations run over it. A new one must be added to the list at the top of the script.
+
+A new file in those folders is picked up by itself. A file fails if it stops with an error, reports a `FAIL`, or reports no result at all.
+
+The stack uses the Postgres version that comes with the Supabase CLI version named in `ci.yml`, which can be newer than production's.
+
+None of these jobs gets a secret, and their access token can only read this repository.
+
 ---
 
 ## 3. Running the same checks locally
@@ -61,6 +77,22 @@ node tools/ci/run-tests.js
 
 All four require a locally installed Node (not otherwise needed for this project — see `docs/DEPLOYMENT.md`).
 
+The Edge Function tests need Deno:
+
+```bash
+cd supabase/functions
+deno test --no-lock .
+```
+
+The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares, with everything in it**, so they run only if you say so:
+
+```powershell
+$env:ERASE_LOCAL_STACK = "yes"
+node tools/ci/run-database-tests.js current
+node tools/ci/run-database-tests.js upgrades
+npx supabase stop --no-backup   # removes the stack with its test data
+```
+
 ---
 
 ## 4. What CI does *not* cover — manual/browser verification still required
@@ -69,7 +101,8 @@ This is the explicit boundary between "automated, runs on every push" and "revie
 
 | Not covered by CI | Why | Where it's addressed instead |
 |---|---|---|
-| Live Supabase behavior — RLS policies, RPC functions (`record_build_view`, etc.), real auth flows | Would require a configured test Supabase project and real (or seeded) accounts; this environment has anon-key-only access and no service-role/CLI access (see `docs/DATABASE.md`'s Known Gap section) | Implementation-reviewed at the time each milestone shipped; noted case-by-case in each milestone's report where live verification wasn't possible (e.g. Milestone 11B's 3 private-build cases) |
+| The hosted Supabase project: its dashboard settings, its data, and which migrations and functions it really has | CI builds a local stack from the repository and has no access to the project | `docs/OPERATIONS.md`, and the checks listed for each migration in `supabase/migrations.md` |
+| The pages together with a real Supabase stack | The browser tests replace Supabase with a mock, and the database tests do not open pages | By hand, on a local stack |
 | Actual visual rendering, layout, contrast as rendered by a real browser engine | The syntax/reference checks are static-analysis only; they don't render anything | `docs/BRAND.md`'s WCAG AA contrast verification (Milestone 14) and the accessibility audit (Milestone 18) — both done via live browser testing, not CI |
 | Cross-browser/cross-device behavior | CI only runs headless Chromium | Not currently covered by any automated or manual process beyond ad hoc spot checks during development |
 | Runtime-constructed asset/URL references (template-literal paths) | Outside what a regex-based static check can see (§2's known limitation) | Not currently covered — flagged here as a real gap, not silently assumed safe |

@@ -154,74 +154,9 @@ supabase functions deploy delete-account --remote=<project-ref>
 
 **All of them are applied to production**, along with the fixes for private files (`0055`, `enforce_media_file_ownership`) and build ownership (`0056`, `enforce_draft_build_ownership`), which `delete-account` also depends on. See "Production ledger, and how 0044-0054 were applied" in `supabase/migrations.md`. For a new environment, apply every migration before deploying either function: `0054` is the first to grant anyone permission to run `self_delete_account()`.
 
-**Running the SQL test suite — corrected.** A previous version of this section documented a single loop over `supabase/tests/*.test.sql` as if every file in that glob could run independently against one full `db reset --local`. **That was wrong**, caught by real local testing: five files are NOT independently runnable that way — each requires its own destructive, version-pinned reset plus a specific legacy fixture loaded BEFORE the remaining migrations run, or every assertion in it fails immediately with errors like `relation public._legacy_upgrade_pre_components does not exist`:
+**Running the database tests.** CI runs all of them on every push and pull request. `docs/CI.md` says how to run them here and what each part covers. `supabase/tests/superseded/` is left out on purpose: those files test an earlier design (see its `README.md`).
 
-- `migration_0020_0033_legacy_upgrade.test.sql` — reset to version `0019`, then `fixtures/legacy_catalog_fixture.sql`.
-- `migration_0042_legacy_upgrade.test.sql` — reset to version `0041`, then `fixtures/legacy_build_status_fixture.sql`.
-- `migration_0044_legacy_upgrade.test.sql` — reset to version `0043`, then `fixtures/production_shaped_user_deletion_fks_fixture.sql`.
-- `migration_0054_legacy_upgrade.test.sql` — reset to version `0053`, then `fixtures/pre_0054_account_deletion_fixture.sql`.
-- `migration_0056_legacy_upgrade.test.sql` — reset to version `0055`, then `fixtures/pre_0056_draft_links_fixture.sql`.
-
-Each of those five files' own header already documents its exact required sequence (reset → inject fixture → `migration up` → run the test) — this section does not repeat it, only makes explicit that these five must be run **separately from, and never interleaved with,** the main loop below, and that the main loop must **exclude** them. `migration_0020_0033_fresh_install.test.sql` and `migration_0044_fresh_install.test.sql` are NOT in this category — despite the similar naming, both use a normal full `db reset --local` and belong in the main loop.
-
-**PowerShell (Windows — the primary shell for this repository):**
-
-```powershell
-# 1. Main loop — every test EXCEPT the five legacy-upgrade files above,
-#    against one full db reset (0000-latest).
-npx supabase db reset --local
-$dbUrl = (npx supabase status -o env --local | Where-Object { $_ -match '^DB_URL=' }) -replace '^DB_URL=', '' -replace '"', ''
-
-$mainTests = Get-ChildItem supabase/tests/*.test.sql | Where-Object { $_.Name -notlike '*_legacy_upgrade.test.sql' }
-foreach ($f in $mainTests) {
-    Write-Host "=== $($f.Name) ==="
-    psql $dbUrl -v ON_ERROR_STOP=1 -f $f.FullName
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "FAILED: $($f.Name)"
-        break
-    }
-}
-```
-
-```powershell
-# 2. The five legacy-upgrade files — run separately, each in its own
-#    version-pinned reset + fixture-injection cycle. Requires the local
-#    Supabase Postgres container's name (find it once with
-#    `docker ps --format "{{.Names}}"` -- the one whose image is
-#    supabase/postgres) and psql on PATH (or substitute the equivalent
-#    `docker exec -i <container> psql ...` form each file's own header
-#    already documents, if psql isn't installed locally).
-$container = "<the container name found above>"
-
-$legacyTests = @(
-    @{ Version = "0019"; Fixture = "supabase/tests/fixtures/legacy_catalog_fixture.sql"; Test = "supabase/tests/migration_0020_0033_legacy_upgrade.test.sql" },
-    @{ Version = "0041"; Fixture = "supabase/tests/fixtures/legacy_build_status_fixture.sql"; Test = "supabase/tests/migration_0042_legacy_upgrade.test.sql" },
-    @{ Version = "0043"; Fixture = "supabase/tests/fixtures/production_shaped_user_deletion_fks_fixture.sql"; Test = "supabase/tests/migration_0044_legacy_upgrade.test.sql" },
-    @{ Version = "0053"; Fixture = "supabase/tests/fixtures/pre_0054_account_deletion_fixture.sql"; Test = "supabase/tests/migration_0054_legacy_upgrade.test.sql" },
-    @{ Version = "0055"; Fixture = "supabase/tests/fixtures/pre_0056_draft_links_fixture.sql"; Test = "supabase/tests/migration_0056_legacy_upgrade.test.sql" }
-)
-
-foreach ($t in $legacyTests) {
-    Write-Host "=== legacy harness: $($t.Test) (reset to $($t.Version)) ==="
-    npx supabase db reset --local --no-seed --version $($t.Version)
-    Get-Content $($t.Fixture) -Raw | docker exec -i $container psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
-    npx supabase migration up --local
-    Get-Content $($t.Test) -Raw | docker exec -i $container psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
-}
-```
-
-```powershell
-# 3. Restore the local stack to the full, current migration chain
-#    afterward -- step 2 above leaves the database pinned to an old
-#    version plus fixture data, not representative of a real instance.
-npx supabase db reset --local
-```
-
-**A fresh `db reset --local` is required**, not optional — several separate times in the sequence above (once before the main loop; implicitly once per legacy-upgrade file, since each pins to a different historical version; once more at the end to restore full-chain state) — and once again right now regardless, before running any of this, since this PR's own `0051` migration (and everything in this PR) did not exist in whatever local database state was used for the previous test run reported.
-
-**Accuracy correction**: the previous version of this section implied every file under `supabase/tests/*.test.sql` could be executed independently by the same simple loop. That is not true for the five legacy-upgrade files above, and is not claimed here. `supabase/tests/superseded/*.superseded.sql` remains excluded by the glob itself (see that directory's own `README.md`) — those files test an earlier, now-replaced design and are expected to fail if run directly against the current migration chain; that is not a regression.
-
-**Integration tests.** `supabase/tests/integration/account_deletion.integration.mjs` drives the same rules through real local Auth, Storage and Edge Functions, including two-user isolation and races. SQL alone cannot show that Storage kept a file. Its header explains how to run it; use a disposable stack.
+**Integration tests.** `supabase/tests/integration/account_deletion.integration.mjs` drives the same rules through real local Auth, Storage and Edge Functions, including two-user isolation and races. SQL alone cannot show that Storage kept a file. The same command runs it.
 
 **Production verification, 2026-12-23 (UTC).**
 
@@ -340,7 +275,7 @@ Verified directly against the repository source and, where noted, a live fetch t
 
 Kept deliberately separated by who or what actually performs each check, so nothing gets assumed covered by a layer that doesn't actually cover it.
 
-**Automated, on every push and pull request (GitHub Actions, `.github/workflows/ci.yml`):** JavaScript syntax validation, local reference checking, accessibility regressions, CSP/bootstrap validation, production-domain validation, crawl-policy validation, security-header validation, **the deployment-artifact check (`tools/ci/check-deploy-artifact.js`)**, and the browser-based regression suite under `tests/*.test.html`. See `docs/CI.md` for exactly what each covers and its known limitations. **GitHub Actions does not run the SQL migration/RLS policy tests** — those live under `supabase/tests/` and require a separate, disposable local Supabase/Docker stack (`supabase db reset --local`); they are not part of this CI pipeline.
+**Automated, on every push and pull request (GitHub Actions, `.github/workflows/ci.yml`):** JavaScript syntax validation, local reference checking, accessibility regressions, CSP/bootstrap validation, production-domain validation, crawl-policy validation, security-header validation, **the deployment-artifact check (`tools/ci/check-deploy-artifact.js`)**, the browser-based regression suite under `tests/*.test.html`, the Edge Function tests, and the database tests under `supabase/tests/`, on a throwaway local Supabase stack. See `docs/CI.md` for exactly what each covers and its known limitations.
 
 `tools/ci/check-deploy-artifact.js` runs the real `build.sh`, then asserts against the resulting `dist/`: its top-level entries exactly match §5's allowlist (nothing missing, nothing unexpected); none of the excluded categories (`docs/`, `supabase/`, `tests/`, `tools/`, `.github/`, `.claude/`, `README.md`, `build.sh`, package files) exist anywhere within it, at any depth; `_headers`, `404.html`, `robots.txt`, `sitemap.xml`, and `manifest.webmanifest` are present; and every local HTML/CSS/JS reference resolves to a real file *within* `dist/` — not merely somewhere in the repository — so a reference that would 404 in production is caught in CI, not discovered live.
 

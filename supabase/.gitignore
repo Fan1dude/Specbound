@@ -2,6 +2,9 @@
 .branches
 .temp
 
+# Local settings and secrets of the Edge Functions
+functions/.env
+
 # dotenvx
 .env.keys
 .env.local

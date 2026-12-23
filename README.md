@@ -111,7 +111,7 @@ cd ../..
 node tools/ci/run-tests.js
 ```
 
-The SQL test suites under `supabase/tests/` are separate: they run against a disposable local Supabase/Docker stack (`supabase db reset --local`), never against production, and require the Supabase CLI and Docker installed locally.
+The database tests under `supabase/tests/` also run in CI. Running them here needs Docker and the Supabase CLI, and erases the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares: see `docs/CI.md`, section 3.
 
 ---
 
@@ -125,14 +125,10 @@ The SQL test suites under `supabase/tests/` are separate: they run against a dis
 - Accessibility regression checks against known bug classes
 - CSP/bootstrap validation (no inline scripts or styles the production Content-Security-Policy would block)
 - Production-domain validation (no leftover placeholder domain in shipped pages or crawler config)
+- Edge Function tests
+- Migration, Row Level Security and end-to-end account deletion tests (`supabase/tests/`), on a throwaway local Supabase stack, never against production
 
 See `docs/CI.md` for exactly what each check covers and its known limitations.
-
-**Not part of CI — run separately, by hand, against disposable local Supabase/Docker infrastructure:**
-
-- SQL migration and Row Level Security policy tests (`supabase/tests/`), run against a local `supabase db reset --local` stack, never against production or as part of any automated pipeline
-
-This split is deliberate: the CI checks above need nothing but Node, while the SQL suite needs the Supabase CLI and Docker running locally — see [Local development](#local-development) above.
 
 ---
 

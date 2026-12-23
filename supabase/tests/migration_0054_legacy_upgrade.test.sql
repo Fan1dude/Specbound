@@ -1,6 +1,6 @@
 -- Migration 0054 upgrade test: a database that ran 0053 first.
 --
--- Not part of the main loop. Run it as docs/DEPLOYMENT.md §8.1 describes:
+-- `node tools/ci/run-database-tests.js upgrades` does these steps:
 --   supabase db reset --local --no-seed --version 0053
 --   load fixtures/pre_0054_account_deletion_fixture.sql
 --   supabase migration up --local
