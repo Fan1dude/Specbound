@@ -19,4 +19,5 @@ jobs:
       - run: cd tools/ci && npm ci --ignore-scripts && npx --no playwright install --with-deps chromium
       - run: echo "ACCOUNT_DELETION_RECOVERY_SECRET=$(openssl rand -hex 32)" > supabase/functions/.env
       - run: supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
+      - run: docker exec -i supabase_db_specbound psql -U postgres -d postgres -XAtq < e2e/rules.sql
       - run: node e2e/journey.mjs
