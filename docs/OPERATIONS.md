@@ -107,6 +107,7 @@ Recurring things worth checking periodically, not because anything is currently 
 |---|---|---|
 | `client_errors` table (§7, once implemented) | Weekly, or after any deploy touching a high-traffic page | New rows since the last check — anything recurring or new since the last deploy? |
 | Supabase CDN pin (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
+| Account deletions (§10.16) | Weekly, until alerts are connected | `select * from public.account_deletion_health();` — does anything need a person? |
 | Supabase backup/PITR tier | Once, then rarely | Confirm the project's plan tier still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
 | SMTP/email provider | Once, before real signup volume | Supabase's default email service has strict rate limits — confirm custom SMTP is configured before relying on password-reset/signup emails at any scale (tracked as **L9**) |
 | Domain/SSL | Rarely (Cloudflare auto-renews) | Spot-check the site is still serving over valid HTTPS |
@@ -118,11 +119,9 @@ Recurring things worth checking periodically, not because anything is currently 
 
 > **Production-use disclaimer**: this procedure has been rehearsed only against disposable local fixtures, inside a Postgres transaction that was rolled back — it has **never been executed against production**. Using it against real production data requires, every time: separate adult-owner authorization for that specific case (§10.2), independent identity verification (§10.1), a current backup/PITR confirmation (§10.5), and a fresh re-read of this entire section against the live schema immediately before use. Schemas drift; a stale reading of this document is not a substitute for re-checking it.
 
-**As of this writing, Specbound has no self-service account-deletion flow deployed to production.** This manual procedure remains the only path currently live for removing a user's account and published builds, and it is manual, staff-run, and gated on adult-operator approval at every irreversible step. It reflects the approved decision to hard-delete a departing user's published builds along with their account — not a soft-delete or anonymization.
+**Self-service deletion has been live since 2026-12-23** (Settings → Delete Account; `docs/DEPLOYMENT.md` §8.1/§8.2 has the design, rollout and verification results). Use it wherever the owner can still sign in. This manual procedure is the fallback for an owner who has lost access and cannot confirm their password. It remains staff-run and gated on adult-operator approval at every irreversible step, and an active legal hold (§10.15) blocks both. It reflects the approved decision to hard-delete a departing user's published builds along with their account — not a soft-delete or anonymization.
 
-**A self-service flow has been designed, implemented, and implementation-reviewed, but is NOT yet deployed to production** — migrations `0044`-`0054` (`0054` fixes what the pre-rollout security review found; `0049` supersedes `0048`'s original zero-argument deletion RPC after a security review found its reauthentication check insufficient — see `0049_account_deletion_challenge.sql`'s own header; `0050` adds the restricted, service-role-only recovery worker described just below), `supabase/functions/delete-account`, `supabase/functions/account-deletion-recovery`, and `js/pages/settings/renderDeleteAccountSection.js`, per decision packet item 11's requirement that self-service deletion exist before public registration opens (`docs/milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md`). See `docs/DEPLOYMENT.md` §8.1/§8.2 for the exact deployment steps and production verification checklists, none of which have been performed yet. This manual procedure remains necessary as a fallback even after that flow deploys — for accounts whose owner has lost access and cannot complete the self-service reauthentication step, and for any case requiring a legal hold (§10's own audit-log durability concern below is exactly what motivated `0045`'s fix, now applied ahead of the self-service flow specifically so it doesn't reintroduce the same audit-loss problem for every ordinary self-deletion).
-
-**Resuming after Auth deletion, once the former user's own JWT no longer works** — a gap an earlier review of this same flow explicitly disclosed as unaddressed: once `auth.admin.deleteUser()` succeeds, `delete-account` cannot be invoked again for that account (there is no longer any valid session to invoke it with), so a Storage-cleanup failure, or an Auth-deletion failure itself, previously had no path to resolution beyond a support operator manually inspecting `account_deletion_jobs`. `0050_account_deletion_recovery.sql` + `supabase/functions/account-deletion-recovery` close this: a restricted, secret-gated worker (never reachable with a normal user session, at any role — see that function's own header for the full security-boundary reasoning) claims unfinished jobs via `FOR UPDATE SKIP LOCKED`, retries Auth deletion idempotently (an already-gone user counts as success, not failure), retries Storage removal one path at a time (preserving whatever genuinely still fails, never re-marking the whole job complete), and moves a job to `'failed'` — the existing, documented "requires manual attention" terminal state — only once its own bounded retry count is exhausted. Scheduling is not yet configured in production (`docs/DEPLOYMENT.md` §8.2 documents both the recommended `pg_cron`/`pg_net` schedule and the manual-invocation fallback) — until it is, this same manual procedure remains the only way to resolve a stuck job.
+**Resuming after Auth deletion, once the former user's own JWT no longer works** — a gap an earlier review of this same flow explicitly disclosed as unaddressed: once `auth.admin.deleteUser()` succeeds, `delete-account` cannot be invoked again for that account (there is no longer any valid session to invoke it with), so a Storage-cleanup failure, or an Auth-deletion failure itself, previously had no path to resolution beyond a support operator manually inspecting `account_deletion_jobs`. `0050_account_deletion_recovery.sql` + `supabase/functions/account-deletion-recovery` close this: a restricted, secret-gated worker (never reachable with a normal user session, at any role — see that function's own header for the full security-boundary reasoning) claims unfinished jobs via `FOR UPDATE SKIP LOCKED`, retries Auth deletion idempotently (an already-gone user counts as success, not failure), retries Storage removal one path at a time (preserving whatever genuinely still fails, never re-marking the whole job complete), and moves a job to `'failed'` — the existing, documented "requires manual attention" terminal state — only once its own bounded retry count is exhausted. It has run every 15 minutes in production since 2026-12-23 (`docs/DEPLOYMENT.md` §8.2); §10.16 covers a job it gives up on.
 
 Every schema fact cited below (column nullability, constraint definitions, `ON DELETE` behavior) was confirmed by direct, read-only queries (`information_schema.columns`, `pg_constraint`) against the linked production project on 2026-08-15, not assumed from memory.
 
@@ -478,7 +477,7 @@ It does not stop a held user from editing or deleting their own content while th
 
 ### 10.16 Self-service deletions that need a person
 
-**How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed or is more than a day old. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until a log alert is connected, check weekly.
+**How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed or is more than a day old. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until an alert is connected, check weekly. As of 2026-12-23 none is.
 
 **What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count from public.account_deletion_jobs where state = 'failed';`
 
@@ -599,7 +598,7 @@ Each entry below follows the same shape: read-only checks first, when to abort/e
 - **Read-only first**: `supabase migration list --linked` (or `db push --linked --dry-run`) to confirm exactly what's pending; re-read the migration and its paired rollback file in full immediately before running it, even if reviewed earlier — production state can drift (see `0020`'s production-compatibility rewrite, discovered by a real `db push` that stopped safely at exactly that migration).
 - **Abort/escalate**: any unexpected dry-run result (a migration showing partially applied, an out-of-order gap) → stop and investigate before pushing.
 - **Adult-owner only**: authorizing the production migration apply.
-- **Claude may perform after authorization**: `supabase db push --linked --yes` for the confirmed, reviewed, pending migration(s) only — never a broader flag (one exception: `0044`-`0054` need `--remote --include-all`, as `supabase/migrations.md` explains); then the corresponding frontend deploy, migration-first, matching every release so far (PR #24/#25 both applied migrations before merging the frontend change).
+- **Claude may perform after authorization**: `supabase db push --linked --yes` for the confirmed, reviewed, pending migration(s) only — never a broader flag (the one exception so far, `0044`-`0054` on 2026-12-23, is explained in `supabase/migrations.md`); then the corresponding frontend deploy, migration-first, matching every release so far (PR #24/#25 both applied migrations before merging the frontend change).
 - **Never improvise**: never apply a migration that hasn't been rehearsed against local disposable Docker first (apply → verify → rollback → reapply); never skip the paired rollback file.
 
 ### 12.4 Migration failure and partial-application response
@@ -644,7 +643,7 @@ Each entry below follows the same shape: read-only checks first, when to abort/e
 
 ### 12.9 Account-deletion requests
 
-Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-only checks first (§10.3), abort/escalation criteria (§10.4), adult-owner-only steps (approval, the transaction, Auth admin deletion), UUID handling (§10.13), interrupted-run recovery (§10.14), and the explicit statement that self-service deletion doesn't exist are all defined there.
+Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-only checks first (§10.3), abort/escalation criteria (§10.4), adult-owner-only steps (approval, the transaction, Auth admin deletion), UUID handling (§10.13), interrupted-run recovery (§10.14), and stuck self-service deletions (§10.16) are all defined there. An owner who can sign in should use Settings → Delete Account.
 
 ### 12.10 Cloudflare deployment mismatch
 
@@ -684,9 +683,21 @@ Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-
 
 - Confirm the Supabase project's current plan tier and point-in-time-recovery retention window (Supabase dashboard → Project Settings → Database/Add-ons, or the Backups panel) — tracked as **L4** in the original launch audit, and already listed in §9's maintenance table.
 - Record only the confirmation date and retention window (e.g. "Confirmed 2026-MM-DD: PITR available, N-day retention") — never publish the project ref, billing details, or any other account-identifying detail in this repository.
+- **Checked 2026-12-23 (UTC):** no managed restore point could be confirmed. Do not rely on one: take a backup by hand (§13.2) before any risky change. Managed backups are an open adult-owner decision.
 - This confirmation is a prerequisite for §10's account-deletion procedure — do not run that procedure without a current confirmation on record.
 
-### 13.2 Restoration rehearsal
+### 13.2 Manual backup, and restoration rehearsal
+
+**Taking a backup.** Before a schema change or any irreversible work:
+
+1. Include all of: the roles, schema and data of the database (with `auth` and the Storage records), the migration ledger, and the Storage files themselves. A database dump does not contain the files.
+2. Encrypt it as it is written, with a passphrase the adult owner keeps in a password manager. Never write it to disk unencrypted, and never put the passphrase in a command, chat or log.
+3. Record checksums, and keep it outside this repository. It contains personal data: restrict who can read it, and delete it when it is no longer needed. A backup also still holds accounts deleted after it was taken.
+4. Restore it into an isolated local stack and compare row counts, file contents, grants and policies with production. **A backup that has not been restored is not yet a backup.** Remove the stack afterwards.
+
+A deleted account cannot be restored from inside the app, and restoring a whole backup over production would discard everything written since. Recover individual rows from an isolated restore instead, with adult-owner approval. After any restore, delete again the accounts whose deletion came after the backup; `account_deletion_jobs` in the newer database lists them.
+
+**Rehearsals.** 2026-12-23 (UTC): a full encrypted backup, taken just before the account-deletion rollout, was restored to an isolated local stack. Every comparison matched, and `0044`-`0054` then applied to the copy cleanly. Rebuilding production itself from a backup has not been rehearsed.
 
 - Periodically (recommended: once per major schema-changing milestone, not a fixed calendar) rehearse an actual PITR restore — **only ever against disposable infrastructure** (a throwaway Supabase project or local Docker), never over the live production project.
 - Document the rehearsal outcome (worked / didn't / lessons) without including any real user data recovered during the test.

@@ -1662,7 +1662,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0044_normalize_user_deletion_fks
 
-- **Status**: Proposed — not yet applied to production. **Not executed
+- **Status**: Applied to production 2026-12-23 (UTC). When written: **Not executed
   in the authoring session** — no `supabase` CLI, no reachable Docker
   daemon, and no `psql` were available in this environment (confirmed:
   `which supabase`/`which psql` found nothing, `docker ps` could not
@@ -1696,7 +1696,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0045_moderation_actions_preserve_audit
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0045_moderation_actions_preserve_audit.sql`
 - **Rollback**: `rollbacks/0045_moderation_actions_preserve_audit_rollback.sql`
@@ -1715,7 +1715,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0046_legal_holds
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0046_legal_holds.sql`
 - **Rollback**: `rollbacks/0046_legal_holds_rollback.sql` — drops
@@ -1736,7 +1736,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0047_account_deletion_jobs
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0047_account_deletion_jobs.sql`
 - **Rollback**: `rollbacks/0047_account_deletion_jobs_rollback.sql` —
@@ -1758,7 +1758,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0048_self_delete_account
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0048_self_delete_account.sql`
 - **Rollback**: `rollbacks/0048_self_delete_account_rollback.sql` —
@@ -1797,7 +1797,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0049_account_deletion_challenge
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`-`0048`).
 - **File**: `migrations/0049_account_deletion_challenge.sql`
 - **Rollback**: `rollbacks/0049_account_deletion_challenge_rollback.sql`
@@ -1866,7 +1866,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0050_account_deletion_recovery
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`-`0049`).
 - **File**: `migrations/0050_account_deletion_recovery.sql`
 - **Rollback**: `rollbacks/0050_account_deletion_recovery_rollback.sql`
@@ -1939,7 +1939,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0051_account_deletion_jobs_wall_clock_updated_at
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`-`0050`).
   Real local Supabase/Docker testing of `0044`-`0050` (finally performed,
   this pass) is what actually found the bug this migration fixes.
@@ -2007,7 +2007,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0052_fix_self_delete_account_column_ambiguity
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session. Real local Supabase/Docker execution of
   `migration_0049_account_deletion_challenge.test.sql` is what actually
   found this bug — the first REAL RUNTIME FAILURE this PR has hit
@@ -2076,7 +2076,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0053_capture_full_avatar_namespace
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session. Real local browser/HTTP end-to-end testing is
   what found this bug — the second REAL RUNTIME BUG this PR has hit
   (0052 was the first; every other fix before that was found by static
@@ -2168,8 +2168,8 @@ recorded as applied, not the original application date or actor.
 - **File**: `migrations/0054_account_deletion_security_hardening.sql`
 - **Rollback**: `rollbacks/0054_account_deletion_security_hardening_rollback.sql`
   (turns self-service deletion off; never restores the unsafe version)
-- **Status**: **PROPOSED — not yet applied.** Hard blocker for deploying
-  `delete-account` or `account-deletion-recovery`.
+- **Status**: Applied to production 2026-12-23 (UTC). Both account-deletion
+  functions depend on it.
 - **Purpose**: fixes the pre-rollout adversarial review: files are deleted
   only if Storage records the account as their sole owner; legal holds are
   enforced inside the deleting transaction and outlive the account; the
@@ -2190,35 +2190,26 @@ recorded as applied, not the original application date or actor.
 
 ---
 
-## Production ledger, and applying 0044-0054
+## Production ledger, and how 0044-0054 were applied
 
-**Production has `0000`-`0043`, `0055` and `0056`** (46 rows, last read
-2026-12-23). `0044`-`0054`, the account-deletion work, are **not applied**.
-`0055` and `0056` were an emergency fix that went out first with the next
-free numbers; they depend on `0000`-`0043` only. The next new migration is
-`0057`.
+**Production has `0000`-`0056`** (57 rows, last read 2026-12-23 UTC). The next
+new migration is `0057`.
+
+`0055` and `0056` were an emergency fix that went out first, on 2026-12-22
+(UTC), with the next free numbers; they depend on `0000`-`0043` only.
+`0044`-`0054`, the account-deletion work, followed on 2026-12-23. A plain push
+refused them because they come before the last applied version, so they needed
+`--include-all`, after a dry run that listed exactly those 11 files. They
+applied in 10 seconds with no retry. Row contents of the existing tables were
+the same before and after, and no existing grant was lost.
 
 **`--remote` is required.** Without it, Supabase CLI 3.8.0 pushes to the
 *local* database and still reports success. Check that the `Target:` line
 names the production project before going on.
 
-When the rollout of `0044`-`0054` has its own approval:
-
-1. `supabase db push --remote --dry-run --include-all` must list exactly
-   `0044` to `0054`, 11 files. Stop if it lists anything else. A plain push
-   refuses, because these come before the last applied version; that is
-   expected.
-2. Run the same command without `--dry-run`.
-3. A further dry run must report nothing to apply, and the ledger must have
-   57 rows.
-
-Each file commits on its own, so a push that stops partway leaves the
-earlier files applied. Files that lock live tables give up after 5 seconds
-if a table is busy, so run this at a quiet time and expect that a retry may
-be needed. Stopping partway is safe: `0048`-`0053` give no role permission
-to run `self_delete_account()`, and `0054`, the last file, is the first to
-grant it. Fix the cause, then repeat from step 1; the push resumes at the
-first file missing. Do not use `migration repair` to skip one.
+Each file commits on its own, so a push that stops partway leaves the earlier
+files applied. Fix the cause and push again; it resumes at the first file
+missing. Do not use `migration repair` to skip one.
 
 Either order gives the same schema as a fresh install. A local database
 already at `0056` needs the same flag:
