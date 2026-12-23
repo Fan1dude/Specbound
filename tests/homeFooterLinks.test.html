@@ -122,6 +122,7 @@
         test("Profiles remains an alias to Explore (no dedicated profile-discovery route exists)", linkMap["Profiles"] === "pages/explore.html", linkMap["Profiles"]);
         test("Privacy -> pages/legal/privacy.html", linkMap["Privacy"] === "pages/legal/privacy.html");
         test("Terms -> pages/legal/terms.html", linkMap["Terms"] === "pages/legal/terms.html");
+        test("Affiliate Disclosure -> pages/legal/affiliate-disclosure.html", linkMap["Affiliate Disclosure"] === "pages/legal/affiliate-disclosure.html");
         test("Community Guidelines -> pages/legal/community-guidelines.html", linkMap["Community Guidelines"] === "pages/legal/community-guidelines.html");
         test("no footer link is broken (empty/missing href)", linkEntries.every(([, href]) => !!href), JSON.stringify(linkEntries));
 

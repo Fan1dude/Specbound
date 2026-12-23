@@ -342,12 +342,12 @@ Every item below has an adult-owner decision behind it (see the companion decisi
 - **Public-visibility warning**: a clear, visible statement (signup and/or Settings) that profiles, follows, published builds, and comments can be public (packet item 8). Does not exist today.
 - **Moderation-audit anonymization schema change** (packet item 12). **Done 2026-12-23**, migration `0045`.
 - **Documented, private legal-hold mechanism** (packet item 11). **Done 2026-12-23**, migrations `0046` and `0054`.
-- **Affiliate-link wiring**: `js/pages/build/renderResources.js`/`renderSetupInventory.js` (or their eventual retailer-link renderer) need to route through `js/utils/affiliateLink.js`'s `renderExternalLink()`; a schema-level field is needed to mark a specific link as a real, enrolled affiliate link (packet item 23; §3's affiliate-implementation finding). Not done.
-- **Incident-response checklist**: who to notify, how fast, using what contact method, with the adult operator responsible for escalation (packet item 18). Not written.
+- **Affiliate-link wiring**: `js/pages/build/renderResources.js`/`renderSetupInventory.js` (or their eventual retailer-link renderer) need to route through `js/utils/affiliateLink.js`'s `renderExternalLink()`; a schema-level field is needed to mark a specific link as a real, enrolled affiliate link (packet item 23; §3's affiliate-implementation finding). **Partly done:** every link that builders enter goes through that function, never as an affiliate link. The field follows with the first link of Specbound's own; none is shown today.
+- **Incident-response checklist**: who to notify, how fast, using what contact method, with the adult operator responsible for escalation (packet item 18). **Written:** `docs/OPERATIONS.md` §12.14.
 - **Real legal-page content**: `pages/legal/privacy.html`, `pages/legal/terms.html`, and `pages/legal/affiliate-disclosure.html` all remain "Coming Soon" placeholders (§6). Drafting this content is explicitly **out of scope for this update** — see this document's Status line.
-- **Affiliate Disclosure footer link**: the page exists but is not linked from `js/core/layout.js`'s footer, unlike the other three legal pages (§6).
-- **Copyright-complaint intake**: no page or process exists yet routing to `support@specboundapp.com` for this purpose (packet item 15/20).
-- **Vendor DPA review**: reviewing Supabase's and Cloudflare's current terms (packet item 17) has not been performed/recorded as complete.
+- **Affiliate Disclosure footer link**: **Done.** The page is linked from the footer like the other three (§6).
+- **Copyright-complaint intake**: the process is in `docs/OPERATIONS.md` §12.15; the address goes public with the Terms (packet item 15/20).
+- **Vendor DPA review**: reviewing Supabase's and Cloudflare's current terms (packet item 17) is prepared in `docs/VENDOR_TERMS.md`; the adult owner has to confirm it.
 - **Version/re-acceptance pattern extended to Privacy Policy/Terms**: the pattern already works for Community Guidelines (`js/config/guidelines.js`, migration `0034`) but has not been extended to the other two documents (packet item 22).
 
 None of the above is implemented by this documentation update. See the decision packet's own per-item "Implementation status" lines for the identical information at the per-decision level.

@@ -99,8 +99,9 @@ Given that constraint, incident response for this app is necessarily more manual
 1. **If a user reports something broken**: reproduce it yourself against production first (not the dev server) — open the browser console, check `read_network_requests`-equivalent (or your browser's Network tab) for failed requests, check for CSP violations if the symptom looks resource-related.
 2. **If a deploy is the suspected cause**: roll back immediately (§2) before diagnosing — don't leave production broken while investigating.
 3. **If Supabase itself is down or degraded**: check [Supabase's status page](https://status.supabase.com) — this app has no fallback/offline mode, since every real feature (auth, data, storage) depends on Supabase being reachable. Nothing to do on the Specbound side except wait and communicate, unless the outage reveals a specific bug in this app's own error handling (e.g. an unhandled rejection instead of a graceful toast) — that would become a normal bug fix + release (§3).
-4. **If a security issue is discovered** (e.g. an RLS gap like the ones found and fixed in Migrations A/B/C): treat with the same rigor this project already established — audit live via the anon key first, design a scoped migration with a rollback file, verify anonymous/owner/cross-user behavior explicitly before and after, document in `supabase/migrations.md`. Do not patch RLS live in the Supabase dashboard without a corresponding tracked migration file — that's exactly the untracked-policy problem Migration A (`0017_storage_rls_hardening.sql`) had to clean up.
-5. **If credentials need emergency rotation**: see §5. A leaked publishable key is not urgent: it is public anyway, and RLS is the real boundary. A leaked service-role key is.
+4. **If somebody's personal data may have been seen**: go to §12.14 first.
+5. **If a security issue is discovered** (e.g. an RLS gap like the ones found and fixed in Migrations A/B/C): treat with the same rigor this project already established — audit live via the anon key first, design a scoped migration with a rollback file, verify anonymous/owner/cross-user behavior explicitly before and after, document in `supabase/migrations.md`. Do not patch RLS live in the Supabase dashboard without a corresponding tracked migration file — that's exactly the untracked-policy problem Migration A (`0017_storage_rls_hardening.sql`) had to clean up.
+6. **If credentials need emergency rotation**: see §5. A leaked publishable key is not urgent: it is public anyway, and RLS is the real boundary. A leaked service-role key is.
 
 ## 9. Production maintenance
 
@@ -706,7 +707,7 @@ Each entry below follows the same shape: read-only checks first, when to abort/e
 ### 12.7 Upload/Storage abuse
 
 - **Read-only first**: identify the abusive object(s)/account via the Storage dashboard or a read-only query against `storage.objects`/`project_media`/`revision_media`; confirm which bucket/policy is implicated.
-- **Abort/escalate**: if the abuse indicates a genuine RLS/policy gap (not just a bad actor using the app as intended), treat as a security issue (§8 item 4) — scoped migration + rollback, not a live dashboard patch.
+- **Abort/escalate**: if the abuse indicates a genuine RLS/policy gap (not just a bad actor using the app as intended), treat as a security issue (§8 item 5) — scoped migration + rollback, not a live dashboard patch.
 - **Adult-owner only**: deleting another user's uploaded content; any Storage bucket/policy configuration change (§14).
 - **Claude may perform after authorization**: read-only investigation; removing a specific, confirmed-abusive object via the Storage API once authorized; drafting a hardening migration if a policy gap is found.
 - **Never improvise**: never flip the `project-images` bucket's public/private flag or alter its MIME/size limits as an improvised response — that's §14's own pre-planned, adult-owner-gated change, not an incident-response shortcut.
@@ -754,6 +755,63 @@ Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-
 - **Database migration is the root cause but real data now depends on the new shape** (a new column has real values, a widened `CHECK` constraint has real rows using the new value) → check the migration's own rollback file first: this project's convention (see `0037`/`0039`/`0041`) is to make such rollbacks deliberately narrow or a no-op *specifically because* reversing them would destroy real data. The only safe path in that case is a **forward fix** — a new migration correcting the behavior — never forcing a destructive rollback for the appeal of "undo."
 - **Genuinely unsure which layer is at fault** → reproduce against production first, roll back the frontend immediately if a deploy is the plausible trigger (cheap, reversible, buys time), then investigate the database layer calmly with the site already stable — matches this project's existing "roll back first, diagnose second" posture (§2, §8 item 2).
 - In every case: never combine a frontend revert with an ad hoc database patch as one improvised action — pick a path above, execute it, verify (§12.1), then decide on next steps.
+
+### 12.14 Personal data may have reached the wrong people
+
+For anything that suggests it: a report, a strange log entry, a lost key or laptop, a page that showed somebody else's data. **The adult owner leads** (decision 18). Nobody has to know the code to start.
+
+**In the first hour**
+
+1. [ ] Tell the adult owner by phone or in person. Do not wait until it is certain.
+2. [ ] Start a private note, outside this repository: when, who noticed what, and from now on every step with its time. Never put names, addresses, keys or a way to repeat the problem into an issue, a pull request or a chat.
+3. [ ] Keep the evidence. Delete nothing and restore nothing yet. Save what the logs in the Supabase and Cloudflare dashboards show, because they expire.
+4. [ ] Stop it from going on, with the smallest step that works:
+   - a key or password got out: replace it (§5);
+   - a page shows too much since the last release: go back one release (§12.2);
+   - somebody's account is in the wrong hands: the adult owner blocks it in the Supabase dashboard;
+   - none of these helps: the adult owner can pause the Supabase project. The whole site stops, and nothing is lost.
+
+**On the same day**
+
+5. [ ] Find out: whose data, which kind (email address, private projects, pictures, reports), how many people, since when, and whether somebody really took it.
+6. [ ] Is Supabase or Cloudflare involved? Write to their support. Their duties are in [VENDOR_TERMS.md](VENDOR_TERMS.md).
+7. [ ] Repair it like any change: a tested migration or release, never by hand in the dashboard (§8, item 5).
+
+**Who has to be told: the adult owner decides, with a lawyer if there is any doubt**
+
+8. [ ] Laws differ by state, and what counts is where the affected people live. As an example, [Virginia § 18.2-186.6](https://law.lis.virginia.gov/vacode/title18.2/chapter6/section18.2-186.6/) (read 2026-12-23):
+   - it covers a name **together with** a Social Security number, a driver's license, state ID, passport or military ID number, or a financial account or card number with its code. Specbound asks for none of these, but people can type anything;
+   - the Attorney General and the affected residents are told "without unreasonable delay"; with more than 1,000 people at once, the consumer reporting agencies too;
+   - the notice says in general terms what happened, which kind of data, what was done, a phone number if there is one, and to watch one's accounts.
+9. [ ] Even where no law asks for it: consider telling the people concerned, plainly. What happened, what of theirs was involved, what we did, what they can do, and support@specboundapp.com for questions. Some of them can be as young as 13.
+10. [ ] Nothing is sent before the adult owner has approved the text and the list of people.
+
+**Afterwards**
+
+11. [ ] Add a test that would have noticed it. Write down what happened in `docs/SECURITY_AUDIT.md`, without personal data, once it is fixed and live.
+12. [ ] Keep the private note.
+
+### 12.15 A copyright complaint
+
+Complaints come to support@specboundapp.com (decision 15). **The adult owner decides.** Specbound has not registered an agent with the U.S. Copyright Office (deferred in the same decision), so it may not have the protection that [17 U.S.C. § 512](https://www.law.cornell.edu/uscode/text/17/512) gives to services that did. Ask a lawyer when a complaint is serious or unclear.
+
+1. [ ] Write down the day it arrived. Answer that it did.
+2. [ ] Is it complete? § 512(c)(3) asks for all of these:
+   - [ ] a signature, which can be electronic;
+   - [ ] which work it is about;
+   - [ ] what on Specbound copies it, and where: the address of the project;
+   - [ ] how to reach the person;
+   - [ ] a statement that they believe in good faith that the use is not allowed;
+   - [ ] a statement that the notice is accurate and, under penalty of perjury, that they may act for the owner.
+
+   If something is missing, ask for it.
+3. [ ] Look at the project. Save what it shows now, privately.
+4. [ ] If the adult owner decides that it has to go: ask the builder to unpublish it or replace the picture. If that takes too long, a staff member makes the project private with approved SQL, which deletes nothing. There is no button for it.
+5. [ ] Tell the builder what was hidden, why, and that they can object. Pass on the complaint without the sender's private address or phone number.
+6. [ ] If the builder objects, § 512(g)(3) asks for: a signature; what was removed and where it was; a statement, under penalty of perjury, that they believe it was a mistake or a mix-up; their name, address and phone number; and that they accept a U.S. federal court. Pass the objection on to the person who complained.
+7. [ ] Without a lawsuit, § 512(g)(2)(C) puts the material back 10 to 14 business days after the objection.
+8. [ ] Somebody who does this again and again: the adult owner decides about the account (Community Guidelines).
+9. [ ] Keep the complaint, the decision and the dates in a private place, not in this repository.
 
 ## 13. Backups and monitoring (adult-owner checklist)
 
