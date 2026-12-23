@@ -8,9 +8,9 @@ convention extended to their test coverage (see each file's own header
 for the specific migration that superseded it).
 
 **Not part of the active suite.** Deliberately named `*.superseded.sql`,
-not `*.test.sql`, so `docs/DEPLOYMENT.md` §8's documented test-run
-command — which iterates `supabase/tests/*.test.sql` and expects every
-file it runs to pass — never picks these up. Running one of these files
+not `*.test.sql`, so `tools/ci/run-database-tests.js` — which runs
+`supabase/tests/*.test.sql` and expects every file to pass — never
+picks these up. Running one of these files
 directly against the CURRENT migration chain is expected to fail (the
 function/table it tests no longer exists in that shape); that is not a
 regression.

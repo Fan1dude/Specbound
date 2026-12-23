@@ -368,11 +368,18 @@ const sections = {
         for (let round = 0; round < 8; round++) {
             const racer = await newUser("racer"), raceDraft = await newDraft(racer);
             const token = (await racer.rpc("request_account_deletion_challenge")).json;
-            await Promise.all([
-                publish(racer, raceDraft.id), publish(racer, raceDraft.id),
-                racer.rpc("self_delete_account", { p_challenge_token: token }),
-                publish(racer, raceDraft.id)
+            const remove = () => racer.rpc("self_delete_account", { p_challenge_token: token });
+            const [, , deletion] = await Promise.all([
+                publish(racer, raceDraft.id), publish(racer, raceDraft.id), remove(), publish(racer, raceDraft.id)
             ]);
+            // Publishing and deleting can block each other. Postgres then
+            // cancels one. If it is the deletion, nothing may be gone, and
+            // asking again must work.
+            if (deletion.json?.code === "40P01") {
+                check(`publish race ${round + 1}: a cancelled deletion removes nothing`, !job(racer)
+                    && sql(`select count(*) from public.project_drafts where id = '${raceDraft.id}'`) === "1");
+                await remove();
+            }
             leftovers += Number(sql(`select (select count(*) from public.builds where user_id = '${racer.id}')
                 + (select count(*) from public.build_revisions where user_id = '${racer.id}')`));
             check(`publish race ${round + 1}: prepared`, job(racer)?.state === "db_prepared");
