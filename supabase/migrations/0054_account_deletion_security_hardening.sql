@@ -71,6 +71,10 @@
 
 begin;
 
+-- Locks tables the live site uses. If one is busy, give up and change
+-- nothing, rather than hold up every request queued behind this.
+set local lock_timeout = '5s';
+
 alter table public.account_deletion_jobs
     add column next_attempt_at timestamptz not null default now() + interval '2 minutes',
     add column review_paths text[] not null default '{}',

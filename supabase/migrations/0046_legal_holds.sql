@@ -36,6 +36,10 @@
 
 begin;
 
+-- Locks tables the live site uses. If one is busy, give up and change
+-- nothing, rather than hold up every request queued behind this.
+set local lock_timeout = '5s';
+
 create table public.legal_holds (
     user_id uuid primary key references auth.users(id) on delete cascade,
     placed_by uuid references auth.users(id) on delete set null,

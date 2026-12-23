@@ -65,6 +65,10 @@
 
 begin;
 
+-- Locks tables the live site uses. If one is busy, give up and change
+-- nothing, rather than hold up every request queued behind this.
+set local lock_timeout = '5s';
+
 -- --- profiles.id: drop any FK to auth.users, if one exists -------------
 do $$
 declare

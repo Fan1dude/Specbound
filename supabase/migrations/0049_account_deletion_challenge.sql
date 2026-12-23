@@ -106,6 +106,10 @@
 
 begin;
 
+-- Locks tables the live site uses. If one is busy, give up and change
+-- nothing, rather than hold up every request queued behind this.
+set local lock_timeout = '5s';
+
 create table public.account_deletion_challenges (
     user_id uuid primary key references auth.users(id) on delete cascade,
     token uuid not null default gen_random_uuid(),

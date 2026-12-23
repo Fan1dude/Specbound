@@ -129,10 +129,12 @@ Metadata extraction is always best-effort — manual product entry (title, price
 
 **This is a genuine architectural first for this project: `delete-account` is the first Edge Function — and the first anything in this repository — that requires a service-role key.** `docs/OPERATIONS.md` §5 has stated since Milestone 27A "there is no service-role key... anywhere in this codebase to rotate... If that ever changes... this section will need real secret-management guidance that doesn't exist today." That change has now happened; §5's rotation guidance has been updated accordingly — read it before deploying this function.
 
+**Before merging this feature to `main`**: Cloudflare deploys `main` automatically, so merging shows the Delete Account section to real users. Finish the migrations and both function deployments below first. If the page goes live before them, deletion fails safely with a generic error, but only after asking for the user's password.
+
 **Deploy command** (from the repository root, once linked to the target project):
 
 ```
-supabase functions deploy delete-account --project-ref <project-ref>
+supabase functions deploy delete-account --remote=<project-ref>
 ```
 
 **Needs no secret to be set.** Supabase already gives every deployed function `SUPABASE_SERVICE_ROLE_KEY`, along with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and rejects custom secrets whose names start with `SUPABASE_`. Nobody should ever copy or handle that key. (An earlier version of this section said to set it by hand; that was wrong.) Supabase now lists it as a legacy key: before turning legacy keys off, move both functions to `SUPABASE_SECRET_KEYS`.
@@ -243,16 +245,14 @@ Closes a gap `§8.1`'s own original review disclosed: once `auth.admin.deleteUse
 **Deploy command** (from the repository root, once linked to the target project):
 
 ```
-supabase functions deploy account-deletion-recovery --project-ref <project-ref>
+supabase functions deploy account-deletion-recovery --remote=<project-ref>
 ```
 
 **Requires one new secret, set once before first deploy:**
 
-```
-supabase secrets set ACCOUNT_DELETION_RECOVERY_SECRET=<a long, random value generated for this purpose only> --project-ref <project-ref>
-```
+Add `ACCOUNT_DELETION_RECOVERY_SECRET` in the dashboard (Edge Functions → Secrets), with a fresh random value of at least 32 characters made for this purpose only, for example from a password manager.
 
-**Never**: reuse any other secret in this codebase for this value, paste it into this repository, a commit, a terminal transcript that gets saved anywhere, a screenshot, or this document. Generate it fresh (e.g. `openssl rand -hex 32`, run locally, output entered directly into `supabase secrets set` — never saved to an intermediate file).
+**Never**: put the value on a command line, where shell history keeps it; reuse another secret for it; or paste it into this repository, a commit, a saved transcript, a screenshot or this document.
 
 **Requires migrations through `0054`** (see the list in `§8.1` above). Every RPC this function calls is defined there.
 
@@ -267,9 +267,11 @@ supabase secrets set ACCOUNT_DELETION_RECOVERY_SECRET=<a long, random value gene
    - Never add the `net`, `cron`, `vault` or `private` schemas to the project's exposed API schemas. `net` in particular is open to every database role, and briefly holds the secret while a request is queued.
 2. **Manual, operator-run invocation** — for a one-off check or before Cron is set up:
 
-```
-curl -X POST "https://<project-ref>.supabase.co/functions/v1/account-deletion-recovery" \
-  -H "x-recovery-secret: <the secret, entered directly, never from a file>"
+```bash
+read -rs SECRET   # paste the secret and press Enter; it is not shown or saved
+printf 'x-recovery-secret: %s' "$SECRET" | curl -X POST -H @- \
+  "https://<project-ref>.supabase.co/functions/v1/account-deletion-recovery"
+unset SECRET
 ```
 
 **Which secret protects it**: `ACCOUNT_DELETION_RECOVERY_SECRET` alone — this function's own `supabase/config.toml` entry sets `verify_jwt = false` deliberately (see that entry's own comment for why a Supabase Auth JWT check would be actively misleading here, not merely redundant). A request missing the header, or presenting the wrong value, is rejected `401` before any database call — see `isAuthorizedRecoveryRequest()`/`timingSafeEqual()` in the function's own `lib.ts`.
@@ -277,7 +279,7 @@ curl -X POST "https://<project-ref>.supabase.co/functions/v1/account-deletion-re
 **Production verification checklist, once deployed** (none of this has been performed yet):
 
 - Confirm a request with no `x-recovery-secret` header, and a request with a wrong one, both return `401 {"error":"unauthorized"}` with zero database activity (check no new rows/updates in `account_deletion_jobs`, and nothing in Postgres logs for this request).
-- Confirm the correct secret, POSTed with no claimable jobs queued, returns `200 {"claimed":0,"results":[]}`.
+- Confirm the correct secret, POSTed with no claimable jobs queued, returns `200` with `"claimed":0`, `"results":[]` and a `health` summary.
 - Using a genuinely disposable test account only: drive it through `delete-account` far enough to land in `'db_prepared'` or `'auth_deleted'` deliberately (e.g. by having Storage cleanup fail — a bucket policy or path that will not remove cleanly on a disposable test project only), then invoke this function manually and confirm the job reaches `'auth_deleted'`/`'storage_cleaned'` as appropriate, with `storage_paths` reduced correctly, not reset to the original list.
 - Confirm `anon`/`authenticated` PostgREST calls to the `0054` functions this worker uses are rejected, directly against the REST API with real keys (the integration tests' `access` section does this locally).
 

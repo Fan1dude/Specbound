@@ -1672,9 +1672,8 @@ recorded as applied, not the original application date or actor.
   migration is considered verified.
 - **File**: `migrations/0044_normalize_user_deletion_fks.sql`
 - **Rollback**: `rollbacks/0044_normalize_user_deletion_fks_rollback.sql`
-  — restores the reconstructed-baseline shape (CASCADE on all three FKs),
-  explicitly flagged in the rollback's own header as not a claim that
-  shape is correct for production.
+  — changes nothing: production already had this shape. It only checks
+  that the foreign keys are as `0044` leaves them.
 - **Converges a documented schema-drift discrepancy** between
   `0000_baseline_pre_tracked_tables.sql` (reconstructed; claims
   `profiles.id`/`builds.user_id`/`build_revisions.user_id` are all `ON
@@ -1767,8 +1766,8 @@ recorded as applied, not the original application date or actor.
   deleted through this function — permanent, real data loss by design.
 - **Adds**: `self_delete_account() returns table(job_id uuid,
   storage_paths text[])` — `SECURITY DEFINER`, `search_path = public,
-  pg_temp`, `EXECUTE` revoked from `public`/`anon`, granted only to
-  `authenticated`. Takes **no parameters** — the caller is derived
+  pg_temp`. No role may execute it: `0054` is the first migration to grant
+  access, and by then `0049` has replaced it. Takes **no parameters** — the caller is derived
   exclusively from `auth.uid()`, structurally preventing any caller from
   naming a different account. Checks for an active legal hold first
   (generic failure, `0046`); captures Storage paths (avatar, revision-
@@ -1802,8 +1801,8 @@ recorded as applied, not the original application date or actor.
   the authoring session (same environmental limitation as `0044`-`0048`).
 - **File**: `migrations/0049_account_deletion_challenge.sql`
 - **Rollback**: `rollbacks/0049_account_deletion_challenge_rollback.sql`
-  — WARNING: restores `0048`'s original zero-argument
-  `self_delete_account()`, reintroducing the gap this migration fixes.
+  — removes self-service deletion. Does not restore `0048`'s zero-argument
+  `self_delete_account()`, which had the gap this migration fixes.
   Drops `account_deletion_challenges` and
   `request_account_deletion_challenge()`, destroying any outstanding
   unconsumed challenge (harmless — a caller simply requests a new one).
@@ -1872,7 +1871,7 @@ recorded as applied, not the original application date or actor.
 - **File**: `migrations/0050_account_deletion_recovery.sql`
 - **Rollback**: `rollbacks/0050_account_deletion_recovery_rollback.sql`
   — refuses to proceed if any `account_deletion_jobs` row is currently
-  claimed (`claimed_at is not null`); otherwise drops the three new
+  claimed (`claimed_at` within the last 10 minutes); otherwise drops the three new
   functions and the three new columns. After rollback,
   `supabase/functions/account-deletion-recovery` can no longer do
   anything (its own RPCs are gone).
@@ -2214,7 +2213,9 @@ When the rollout of `0044`-`0054` has its own approval:
    57 rows.
 
 Each file commits on its own, so a push that stops partway leaves the
-earlier files applied. That is safe: `0048`-`0053` give no role permission
+earlier files applied. Files that lock live tables give up after 5 seconds
+if a table is busy, so run this at a quiet time and expect that a retry may
+be needed. Stopping partway is safe: `0048`-`0053` give no role permission
 to run `self_delete_account()`, and `0054`, the last file, is the first to
 grant it. Fix the cause, then repeat from step 1; the push resumes at the
 first file missing. Do not use `migration repair` to skip one.
