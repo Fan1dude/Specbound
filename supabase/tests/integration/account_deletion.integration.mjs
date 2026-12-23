@@ -218,6 +218,25 @@ const sections = {
             await noneExist(orphan.paths) && job(orphaned).state === "storage_cleaned");
     },
 
+    // Two places the account used to be left in (0057).
+    async leftovers() {
+        const user = await newUser("moderator"), other = await newUser("other"), draft = await newDraft(other);
+        await publish(other, draft.id);
+        const build = sql(`select id from public.builds where user_id = '${other.id}'`);
+        await user.rpc("record_build_view", { p_build_id: build });
+        sql(`insert into public.catalog_moderators (user_id) values ('${user.id}')`);
+        await http("POST", "/rest/v1/component_submissions", other.headers,
+            { technology_id: "synthetic", field_key: "synthetic", submitted_name: "Synthetic part", submitted_by: other.id });
+        const submission = sql(`select id from public.component_submissions where submitted_by = '${other.id}'`);
+        await user.rpc("reject_component_submission", { p_submission_id: submission });
+        const traces = () => sql(`select (select count(*) from public.build_view_cooldowns where viewer_key = 'user:${user.id}')
+            || ' ' || (select status || ' ' || (moderator_id is not null) from public.component_submissions where id = '${submission}')`);
+        check("leftovers: the account has viewed a build and reviewed a submission", traces() === "1 rejected true", traces());
+        const result = await deleteAccount(user);
+        check("leftovers: a moderator's account can be deleted", result.json?.success === true && !authExists(user), result.text);
+        check("leftovers: its view history is gone, and the review no longer names it", traces() === "0 rejected false", traces());
+    },
+
     // What a stranger can do through the API must not hold up a deletion.
     async interference() {
         const user = await newUser("target"), stranger = await newUser("stranger");

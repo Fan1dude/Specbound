@@ -169,6 +169,7 @@ begin
     returning id into v_submission_id;
 
     create temporary table if not exists m19_test_scratch (key text primary key, value uuid);
+    grant select on m19_test_scratch to authenticated;
     insert into m19_test_scratch (key, value) values ('test_2c_submission', v_submission_id)
         on conflict (key) do update set value = excluded.value;
 end $$;
@@ -214,6 +215,7 @@ begin
     -- Stash the id somewhere the next block (running as a different
     -- role) can still see it within this same transaction.
     create temporary table if not exists m19_test_scratch (key text primary key, value uuid);
+    grant select on m19_test_scratch to authenticated;
     insert into m19_test_scratch (key, value) values ('test_3_submission', v_submission_id)
         on conflict (key) do update set value = excluded.value;
 end $$;
@@ -258,6 +260,7 @@ begin
     returning id into v_submission_id;
 
     create temporary table if not exists m19_test_scratch (key text primary key, value uuid);
+    grant select on m19_test_scratch to authenticated;
     insert into m19_test_scratch (key, value) values ('test_4_submission', v_submission_id)
         on conflict (key) do update set value = excluded.value;
 end $$;
@@ -325,6 +328,7 @@ begin
     returning id into v_pending_id;
 
     create temporary table if not exists m19_test_scratch (key text primary key, value uuid);
+    grant select on m19_test_scratch to authenticated;
     insert into m19_test_scratch (key, value) values ('test_5a_submission', v_pending_id)
         on conflict (key) do update set value = excluded.value;
 end $$;
@@ -450,6 +454,7 @@ begin
     returning id into v_submission_id;
 
     create temporary table if not exists m19_test_scratch (key text primary key, value uuid);
+    grant select on m19_test_scratch to authenticated;
     insert into m19_test_scratch (key, value) values ('test_6_submission', v_submission_id)
         on conflict (key) do update set value = excluded.value;
 end $$;

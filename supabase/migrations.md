@@ -2283,3 +2283,30 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Testing**: `migration_0056_draft_build_ownership.test.sql` and
   `migration_0056_legacy_upgrade.test.sql` (separate from the main loop; its
   header has the steps).
+
+## 0057_account_deletion_gaps
+
+- **Status**: **PROPOSED — not applied.**
+- **File**: `migrations/0057_account_deletion_gaps.sql`
+- **Rollback**: `rollbacks/0057_account_deletion_gaps_rollback.sql`
+- Deleting an account now also removes its view history (when it last viewed
+  each build, kept under its id). And an account that had approved or rejected
+  a component submission can now be deleted: until now its content was
+  cleared, but removing the account itself was refused every time.
+- **Check before applying** (read-only). `unfinished` should be 0; otherwise
+  wait until those deletions are done. `rows_to_delete` is the view history of
+  accounts that are already gone, which the migration removes. Both were 0 on
+  2026-12-23:
+
+  ```sql
+  select
+    (select count(*) from public.account_deletion_jobs where state = 'db_prepared') as unfinished,
+    (select count(*) from public.build_view_cooldowns v
+      where v.viewer_key like 'user:%'
+        and not exists (select 1 from auth.users u where v.viewer_key = 'user:' || u.id)
+        and not exists (select 1 from public.legal_holds h
+          where h.released_at is null and v.viewer_key = 'user:' || h.user_id)) as rows_to_delete;
+  ```
+- **Testing**: `migration_0057_account_deletion_gaps.test.sql`, which deletes
+  an account and searches every column for its id, and the `leftovers` section
+  of `integration/account_deletion.integration.mjs`.
