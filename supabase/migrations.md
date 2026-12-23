@@ -2070,9 +2070,9 @@ recorded as applied, not the original application date or actor.
 - **Context**: Launch Readiness self-service account deletion, fourth PR
   review pass — real local SQL execution, not static review, is what
   found this one. Found and fixed before this feature was deployed
-  anywhere; no production account was ever affected (the retry path has
-  never been reachable from production, since this feature has never
-  been deployed).
+  anywhere; no production account was ever affected (the retry path was
+  not reachable from production, since this feature had not been
+  deployed then).
 
 ## 0053_capture_full_avatar_namespace
 
@@ -2159,7 +2159,7 @@ recorded as applied, not the original application date or actor.
   review pass — the second bug found by real local browser/HTTP
   end-to-end execution, not static review or SQL-only tests. Found and
   fixed before this feature was deployed anywhere; no production
-  account was ever affected (this feature has never been deployed).
+  account was ever affected (this feature had not been deployed then).
 
 ---
 
