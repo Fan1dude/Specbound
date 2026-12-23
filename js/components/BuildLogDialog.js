@@ -70,8 +70,19 @@ export function showBuildLogDialog({ heading, message, submitLabel, log = {}, ti
 
     return new Promise(resolve => {
         let isSaving = false;
+        let isFinished = false;
+
+        // While it is saved or closes, nothing in it can be typed or pressed.
+        function setSaving(saving) {
+            isSaving = saving;
+            form.inert = saving;
+        }
 
         function finish(result) {
+            if (isFinished) return;
+
+            isFinished = true;
+            form.inert = true;
             dialog.classList.remove("is-open");
 
             setTimeout(() => {
@@ -100,7 +111,7 @@ export function showBuildLogDialog({ heading, message, submitLabel, log = {}, ti
         form.addEventListener("submit", async event => {
             event.preventDefault();
 
-            if (isSaving) return;
+            if (isSaving || isFinished) return;
 
             const written = readLog();
 
@@ -110,9 +121,8 @@ export function showBuildLogDialog({ heading, message, submitLabel, log = {}, ti
                 return;
             }
 
-            isSaving = true;
+            setSaving(true);
             submitButton.disabled = true;
-            cancelButton.disabled = true;
             errorElement.textContent = "";
 
             try {
@@ -123,9 +133,8 @@ export function showBuildLogDialog({ heading, message, submitLabel, log = {}, ti
             } catch (error) {
                 console.error("Build Log error:", error);
                 errorElement.textContent = `${error?.message || "That did not work."} Your text is still here. Try again.`;
-                isSaving = false;
+                setSaving(false);
                 submitButton.disabled = false;
-                cancelButton.disabled = false;
                 if (!dialog.open) dialog.showModal();
                 submitButton.focus();
             }
@@ -142,7 +151,7 @@ export function showBuildLogDialog({ heading, message, submitLabel, log = {}, ti
 
         // Browsers close a dialog on the second Escape whatever "cancel" says.
         dialog.addEventListener("close", () => {
-            if (!isSaving && dialog.classList.contains("is-open")) finish(null);
+            if (!isSaving && !dialog.open) finish(null);
         });
 
         dialog.showModal();
