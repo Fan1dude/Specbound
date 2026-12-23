@@ -3,7 +3,9 @@ import { formatCategory } from "../../utils/formatCategory.js";
 import { avatarInitial } from "../../utils/avatarInitial.js";
 import { hydrateProgressBars } from "../../utils/progressBar.js";
 
-export async function renderBuild(build, latestRevision = null, { editDraftId = null } = {}) {
+// Throws if the page can't be drawn. Returns when the picture is there: its
+// address takes a request, and nothing else should wait for it.
+export function renderBuild(build, latestRevision = null, { editDraftId = null } = {}) {
     const username =
         build.profiles?.username || "Specbound Member";
 
@@ -33,9 +35,10 @@ export async function renderBuild(build, latestRevision = null, { editDraftId = 
 
     renderHero(build, username, updatedDate);
     renderCreator(build, username);
-    await renderCoverImage(build);
     renderOverview(build, formatStatus(build.status), version, progress, updatedDate);
     renderActions(editDraftId);
+
+    return renderCoverImage(build);
 }
 
 // Renders build.html from a specific historical build_revisions row
@@ -87,7 +90,7 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
     renderCreator(build, username);
 
     const cover = revisionMedia.find(media => media.is_cover) || revisionMedia[0] || null;
-    await renderCoverImageFromPath(cover?.storage_path, revision.snapshot_title || build.title);
+    const coverShown = renderCoverImageFromPath(cover?.storage_path, revision.snapshot_title || build.title);
 
     renderOverview(
         build,
@@ -151,7 +154,9 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
         // recorded" for this one field rather than a misleading empty
         // inventory.
         setupInventory: hasSnapshot && revision.setup_inventory ? revision.setup_inventory : null,
-        hasSnapshot
+        hasSnapshot,
+        // A promise: nothing else should wait for the address of the picture.
+        coverShown
     };
 }
 

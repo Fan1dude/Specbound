@@ -9,7 +9,7 @@ import { resolveBuildImageUrls } from "../../repositories/mediaRepository.js";
 import { getCurrentUser } from "../../core/auth.js";
 import { renderProfile, renderProfileError } from "./renderProfile.js";
 import { buildBuilderJourney } from "./buildBuilderJourney.js";
-import { cardGridSkeleton, listSkeleton } from "../../utils/skeletons.js";
+import { cardGridSkeleton } from "../../utils/skeletons.js";
 
 export async function loadProfile() {
     const params = new URLSearchParams(window.location.search);
@@ -20,7 +20,8 @@ export async function loadProfile() {
         return;
     }
 
-    showLoadingSkeletons();
+    const loading = document.getElementById("profileLoading");
+    if (loading) loading.innerHTML = cardGridSkeleton(3);
 
     // Every read below only ever needs userId — none of them actually
     // depend on each other's result, so firing them one at a time (the
@@ -57,40 +58,16 @@ export async function loadProfile() {
     // the page. A failure in either means there's nothing real to show.
     if (profileResult.status === "rejected" || rawBuildsResult.status === "rejected") {
         console.error("Profile load error:", profileResult.reason || rawBuildsResult.reason);
-        renderProfileError();
+        showPage(renderProfileError);
         return;
     }
 
     const profile = profileResult.value;
-    let builds;
-
-    try {
-        // Every card on this page is this same profile's own project —
-        // attach it once here rather than a per-build lookup. Genuinely
-        // sequential: needs the raw builds' storage paths resolved first.
-        builds = (await resolveBuildImageUrls(rawBuildsResult.value)).map(build => ({
-            ...build,
-            profiles: profile
-        }));
-    } catch (error) {
-        console.error("Profile load error:", error);
-        renderProfileError();
-        return;
-    }
 
     // Secondary: pure cosmetic/supplementary data. A failure in any of
     // these shouldn't take down an otherwise-successfully-loaded profile
     // — each falls back to an empty/default value, same as the
-    // trigger-maintained counters elsewhere in this app. commentCount
-    // stays genuinely sequential (needs the resolved builds' ids).
-    let commentCount = 0;
-
-    try {
-        commentCount = await getCommentCountForBuilds(builds.map(build => build.id));
-    } catch (error) {
-        console.error("Comment count load error:", error);
-    }
-
+    // trigger-maintained counters elsewhere in this app.
     let currentUser = null;
 
     if (currentUserResult.status === "fulfilled") {
@@ -111,6 +88,39 @@ export async function loadProfile() {
         console.error("Discord connection load error:", discordConnectionResult.reason);
     }
 
+    // The viewer's own roles — only ever used to decide whether to show
+    // the moderator/staff role-management control (§13 phase 5), never
+    // the actual security boundary (grant_profile_role()/
+    // revoke_profile_role() re-check this server-side regardless). Only
+    // fetched for a signed-in viewer who isn't looking at their own
+    // profile — a moderator managing their own roles isn't a real flow.
+    // These three need an answer from above, but not each other's.
+    const [resolvedBuilds, commentCount, viewerRoles] = await Promise.all([
+        resolveBuildImageUrls(rawBuildsResult.value).catch(error => {
+            console.error("Profile load error:", error);
+            return null;
+        }),
+        getCommentCountForBuilds(rawBuildsResult.value.map(build => build.id)).catch(error => {
+            console.error("Comment count load error:", error);
+            return 0;
+        }),
+        currentUser && currentUser.id !== userId
+            ? getProfileRoles(currentUser.id).catch(error => {
+                console.error("Viewer roles load error:", error);
+                return [];
+            })
+            : []
+    ]);
+
+    if (!resolvedBuilds) {
+        showPage(renderProfileError);
+        return;
+    }
+
+    // Every card on this page is this same profile's own project — attach
+    // it once here rather than a per-build lookup.
+    const builds = resolvedBuilds.map(build => ({ ...build, profiles: profile }));
+
     // Milestone 22 §5 — the automatic role is always computable (pure
     // function over data already in hand, no fetch); manually-granted
     // roles need their own small, non-blocking read. A failure here just
@@ -122,24 +132,6 @@ export async function loadProfile() {
         roles.push(...manualRolesResult.value);
     } else {
         console.error("Profile roles load error:", manualRolesResult.reason);
-    }
-
-    // The viewer's own roles — only ever used to decide whether to show
-    // the moderator/staff role-management control (§13 phase 5), never
-    // the actual security boundary (grant_profile_role()/
-    // revoke_profile_role() re-check this server-side regardless). Only
-    // fetched for a signed-in viewer who isn't looking at their own
-    // profile — a moderator managing their own roles isn't a real flow.
-    // Genuinely sequential: the query target (currentUser.id) isn't
-    // known until currentUser itself resolves.
-    let viewerRoles = [];
-
-    if (currentUser && currentUser.id !== userId) {
-        try {
-            viewerRoles = await getProfileRoles(currentUser.id);
-        } catch (error) {
-            console.error("Viewer roles load error:", error);
-        }
     }
 
     // Builder Journey (spec §17.3/§17.4) — a capped recent-revisions
@@ -161,26 +153,17 @@ export async function loadProfile() {
         }
     }
 
-    await renderProfile({ profile, builds, commentCount, currentUser, journeyEvents, discordConnection, roles, viewerRoles });
+    await showPage(() => renderProfile({ profile, builds, commentCount, currentUser, journeyEvents, discordConnection, roles, viewerRoles }));
 }
 
-// Both sections start `hidden` in the static HTML (spec §7 — a
-// conditional section is omitted, not shown empty, until we know
-// whether it has content) and the real render functions later decide
-// their true final visibility. Unhiding them here just for the loading
-// state is safe: if there turns out to be nothing to show, renderProjectGallery()/
-// renderBuilderJourney() re-hide them once the real data resolves.
-function showLoadingSkeletons() {
-    const galleryEl = document.getElementById("profileGallery");
-    const gridEl = document.getElementById("profileBuilds");
-    if (galleryEl && gridEl) {
-        galleryEl.hidden = false;
-        gridEl.innerHTML = cardGridSkeleton(6);
-    }
+// Shows the sections once they are filled, also if that fails half-way. The grey
+// cards go first: the part above them grows step by step, and would push them.
+async function showPage(render) {
+    document.getElementById("profileLoading")?.replaceChildren();
 
-    const journeyEl = document.getElementById("profileJourney");
-    if (journeyEl) {
-        journeyEl.hidden = false;
-        journeyEl.innerHTML = listSkeleton(4);
+    try {
+        await render();
+    } finally {
+        document.getElementById("main")?.classList.remove("is-loading");
     }
 }

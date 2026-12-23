@@ -84,12 +84,13 @@ function askToAccept({ title, messageHtml, label, accept }) {
     return new Promise(resolve => {
         const dialog = document.createElement("dialog");
         dialog.className = "modal modal-guidelines";
+        dialog.setAttribute("aria-labelledby", "guidelinesTitle");
 
         const previouslyFocused = document.activeElement;
 
         dialog.innerHTML = `
             <div class="modal-body">
-                <h2 class="modal-title">${title}</h2>
+                <h2 class="modal-title" id="guidelinesTitle">${title}</h2>
                 <p class="modal-message">${messageHtml.trim().replace(/\s+/g, " ")}</p>
                 <label class="guidelines-accept-row">
                     <input type="checkbox" id="guidelinesAcceptCheckbox">

@@ -37,6 +37,13 @@ export async function loadBuild() {
     // Primary: the build itself. Nothing below this point should be able
     // to clobber it once it's rendered — a secondary section failing
     // (revisions, comments, likes, saves) degrades that one section only.
+    // Who is looking is asked at the same time. If that fails, they are
+    // treated as signed out (no edit action, no like/save/comment compose,
+    // anonymous view tracking), not shown a broken page.
+    const viewer = getCurrentUser().catch(error => {
+        console.error("Current user load error:", error);
+        return null;
+    });
     let build;
 
     try {
@@ -56,20 +63,6 @@ export async function loadBuild() {
         return;
     }
 
-    // Secondary: creator profile — only affects the "Built by {name}"
-    // byline, not whether the build itself can render.
-    let profile = null;
-
-    try {
-        if (build.user_id) {
-            profile = await getPublicProfile(build.user_id);
-        }
-    } catch (error) {
-        console.error("Creator profile load error:", error);
-    }
-
-    build.profiles = profile;
-
     // Secondary: revision history. A real failure here is now
     // distinguishable from "this build genuinely has no revisions yet"
     // (see revisionRepository.js) — revisionsFailed tracks that
@@ -79,40 +72,42 @@ export async function loadBuild() {
     // sensible defaults for (0% progress, "v0.1", the build's own
     // updated_at as the date) — a revisions failure degrades the overview
     // stats, it doesn't block the rest of the primary build content.
-    let revisions = [];
     let revisionsFailed = false;
 
-    try {
-        revisions = await getBuildRevisions(build.id);
-    } catch (error) {
-        console.error("Revision history load error:", error);
-        revisionsFailed = true;
-    }
+    const [profile, revisions, currentUser] = await Promise.all([
+        // Secondary: creator profile — only affects the "Built by {name}"
+        // byline, not whether the build itself can render.
+        build.user_id
+            ? getPublicProfile(build.user_id).catch(error => {
+                console.error("Creator profile load error:", error);
+                return null;
+            })
+            : null,
+        getBuildRevisions(build.id).catch(error => {
+            console.error("Revision history load error:", error);
+            revisionsFailed = true;
+            return [];
+        }),
+        viewer
+    ]);
+
+    build.profiles = profile;
 
     const latestRevision =
         revisions.length > 0
             ? revisions[revisions.length - 1]
             : null;
 
-    // Secondary: current viewer identity — a failure here degrades to
-    // "treated as signed out" (no edit action, no like/save/comment
-    // compose, anonymous view tracking), not a broken page.
-    let currentUser = null;
-
-    try {
-        currentUser = await getCurrentUser();
-    } catch (error) {
-        console.error("Current user load error:", error);
-    }
-
     // Primary render. Everything above this point that failed already
     // degraded to a safe fallback value rather than throwing, so reaching
     // here means the build itself is known-good — a failure inside this
     // block is a real rendering problem with the primary content, and
     // still gets the page-level error state.
+    let coverShown;
+
     try {
         if (revisionId) {
-            await loadRevisionView(build, revisionId, currentUser);
+            ({ coverShown } = await loadRevisionView(build, revisionId, currentUser));
         } else {
             // The edit action only ever makes sense for the build's own
             // owner, and only once a draft is actually linked to it — so
@@ -129,7 +124,7 @@ export async function loadBuild() {
                 }
             }
 
-            await renderBuild(build, latestRevision, { editDraftId });
+            coverShown = renderBuild(build, latestRevision, { editDraftId });
             renderTags(build.tags);
             renderSpecifications(build.specifications || {});
             // resources only exist on build_revisions (see Milestone 5C) —
@@ -141,6 +136,7 @@ export async function loadBuild() {
             // every publish, so the "current" view reads it straight off
             // the build like specifications, not off the latest revision.
             renderSetupInventory(build.setup_inventory ?? null);
+            showPage();
         }
     } catch (error) {
         console.error("Build page error:", error);
@@ -148,23 +144,24 @@ export async function loadBuild() {
         return;
     }
 
+    const coverSettled = Promise.resolve(coverShown).catch(error => console.error("Cover error:", error));
+
     // Secondary: the revision timeline. Shown as a distinct, honest error
     // (with its own scoped retry — re-fetching only the revisions, never
     // the build/comments/likes/saves that already rendered successfully)
     // rather than silently falling back to renderTimeline([]), which
     // would render "Start Your Project Log" and misleadingly imply this
     // build has no history at all.
+    let timelineShown = null;
+
     if (revisionsFailed) {
         renderErrorState(document.getElementById("revisionTimeline"), {
             message: "Could not load this project's Build Timeline. Try again.",
             onRetry: () => retryTimeline(build, currentUser)
         });
     } else {
-        try {
-            await showTimeline(revisions, build, currentUser);
-        } catch (error) {
-            console.error("Timeline render error:", error);
-        }
+        timelineShown = showTimeline(revisions, build, currentUser)
+            .catch(error => console.error("Timeline render error:", error));
     }
 
     // Comments, likes, and saves all belong to the build, not a
@@ -175,23 +172,14 @@ export async function loadBuild() {
     // internally for its own primary concern, but this guards against an
     // unexpected error escaping anyway) must not take down the others or
     // the already-rendered primary build content above.
-    try {
-        await renderComments(build, currentUser);
-    } catch (error) {
-        console.error("Comments render error:", error);
-    }
+    await Promise.all([
+        timelineShown,
+        renderComments(build, currentUser).catch(error => console.error("Comments render error:", error)),
+        renderLike(build, currentUser).catch(error => console.error("Like render error:", error)),
+        renderSave(build, currentUser).catch(error => console.error("Save render error:", error))
+    ]);
 
-    try {
-        await renderLike(build, currentUser);
-    } catch (error) {
-        console.error("Like render error:", error);
-    }
-
-    try {
-        await renderSave(build, currentUser);
-    } catch (error) {
-        console.error("Save render error:", error);
-    }
+    scrollToLinkedPart();
 
     try {
         renderReportAction(build, currentUser);
@@ -227,6 +215,8 @@ export async function loadBuild() {
             message: error.message,
             error
         }));
+
+    await coverSettled;
 }
 
 // Milestone 22 §8.3 — omitted entirely for a signed-out visitor or the
@@ -282,6 +272,18 @@ async function retryTimeline(build, currentUser) {
     }
 }
 
+// Notifications link to the comments. The browser looked for them when the page
+// was still empty. Whoever scrolled in the meantime stays where they are.
+function scrollToLinkedPart() {
+    if (window.location.hash && window.scrollY === 0) {
+        document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    }
+}
+
+function showPage() {
+    document.getElementById("main")?.classList.remove("is-loading");
+}
+
 function showBuildLoadError() {
     renderUnavailablePage({
         title: "Project unavailable",
@@ -296,7 +298,7 @@ async function loadRevisionView(build, revisionId, currentUser) {
         showToast("That version could not be found for this project.", "error");
 
         window.location.href = `build.html?slug=${encodeURIComponent(build.slug)}`;
-        return;
+        return {};
     }
 
     const revisionMedia = await getRevisionMedia(revision.id);
@@ -312,6 +314,11 @@ async function loadRevisionView(build, revisionId, currentUser) {
     if (canRestore) {
         setupRestoreButton(build, revision);
     }
+
+    showPage();
+
+    // Not the promise itself: whoever waits for this function would wait for it.
+    return { coverShown: snapshot.coverShown };
 }
 
 export function setupRestoreButton(build, revision) {

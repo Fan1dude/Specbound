@@ -1,0 +1,30 @@
+/* Links that stand on their own, not inside a sentence. At least 24 px high, so
+   that a finger finds them (WCAG 2.2, 2.5.8). */
+.blueprint-card-link,
+.build-builder,
+.comment-author,
+.editor-view-live-link,
+.featured-creator,
+.follow-list-back,
+.journal-version,
+.profile-checklist-item a,
+.profile-follow-count,
+.setup-item-public-link,
+.view-all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+}
+
+.editor-view-live-link[hidden] {
+    display: none;
+}
+
+.profile-follow-count {
+    gap: .3em;
+}
+
+.auth-agreements input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+}

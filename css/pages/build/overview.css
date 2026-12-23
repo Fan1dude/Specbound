@@ -30,6 +30,7 @@
 .progress-field input[type="range"] {
     flex: 1;
     width: auto;
+    height: 24px;
     padding: 0;
     border: none;
     background: transparent;

@@ -141,6 +141,7 @@
     margin: var(--space-2) 0 var(--space-1);
     font-size: var(--font-size-xl);
     line-height: var(--line-height-heading);
+    overflow-wrap: anywhere;
 }
 
 .blueprint-card-body h3 a {

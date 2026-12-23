@@ -57,6 +57,11 @@ export async function requireAuth(redirectPath = "login.html") {
     }
 
     if (!user) {
+        // With the Back button the browser can bring this page back as it was
+        // left: still loading, for good.
+        window.addEventListener("pageshow", event => {
+            if (event.persisted) window.location.reload();
+        });
         window.location.href = redirectPath;
         return null;
     }
