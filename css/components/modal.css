@@ -408,3 +408,50 @@
 .import-assign-field {
     width: auto;
 }
+
+/* BuildLogDialog.js. On a phone it fills the screen, like .modal itself. */
+.modal-build-log {
+    width: 560px;
+    max-width: 92vw;
+    background: var(--surface-card);
+}
+
+.build-log-field {
+    margin-top: var(--space-2);
+}
+
+.build-log-field label,
+.build-log-more summary {
+    display: block;
+    margin-bottom: var(--space-0-5);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.build-log-more {
+    margin-top: var(--space-2);
+}
+
+.build-log-more summary {
+    display: list-item;
+    width: fit-content;
+    padding: var(--space-0-5) 0;
+    cursor: pointer;
+}
+
+.build-log-error {
+    margin-top: var(--space-2);
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+}
+
+.build-log-error:empty {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .modal.modal-build-log {
+        width: 100%;
+        max-width: 100%;
+    }
+}

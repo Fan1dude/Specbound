@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Build Logs: writing, correcting and showing them</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <h1>Build Logs: writing, correcting and showing them</h1>
+    <button id="before">Edit</button>
+    <div id="revisionTimeline"></div>
+    <p id="summary"></p>
+    <pre id="results"></pre>
+
+    <script type="module">
+        import { showBuildLogDialog } from "../js/components/BuildLogDialog.js";
+        import { renderTimeline } from "../js/pages/build/renderTimeline.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail });
+        const $ = selector => document.querySelector(selector);
+        const blobUrl = source => URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+
+        // --- What the database is asked ---------------------------------------
+        const source = await (await fetch("../js/repositories/publishRepository.js")).text();
+        const { publishDraft, editBuildLog } = await import(blobUrl(source.replace('"../core/supabase.js"', `"${blobUrl(`
+            export const supabase = { rpc: async (name, values) => {
+                globalThis.asked = [name, values];
+                return globalThis.refusal ? { data: null, error: globalThis.refusal } : { data: { id: "1" }, error: null };
+            } };
+        `)}"`)));
+        const empty = { title: "", description: "", reason: "", learned: "", next_step: "" };
+
+        await publishDraft("d");
+        test("the first version is published without a log", JSON.stringify(asked) === '["publish_draft",{"p_draft_id":"d"}]', JSON.stringify(asked));
+        await publishDraft("d", { log: empty });
+        test("so is one whose log was left empty", asked[0] === "publish_draft", JSON.stringify(asked));
+        await publishDraft("d", { log: { ...empty, next_step: "Paint it" } });
+        test("one answer is enough for a log", asked[0] === "publish_draft_with_log" && asked[1].p_next_step === "Paint it" && asked[1].p_title === null, JSON.stringify(asked));
+        await editBuildLog("r", { title: "T", description: "D", reason: "R", learned: "L", next_step: "N" });
+        test("every answer goes where it belongs", JSON.stringify(asked) === JSON.stringify(["edit_build_log", {
+            p_revision_id: "r", p_title: "T", p_description: "D", p_reason: "R", p_learned: "L", p_next_step: "N"
+        }]), JSON.stringify(asked));
+        globalThis.refusal = new Error("no");
+        test("a refusal is passed on", await editBuildLog("r", empty).then(() => false, error => error === refusal));
+
+        // --- The dialog -------------------------------------------------------
+        const saved = [];
+        const open = options => showBuildLogDialog({
+            heading: "Edit Build Log", message: "m", submitLabel: "Save", save: async log => { saved.push(log); return "done"; }, ...options
+        });
+        const submit = () => $("dialog [type=submit]").click();
+
+        $("#before").focus();
+        let answer = open({});
+        test("the first question has the focus", document.activeElement.id === "buildLogTitle");
+        test("only that one is in sight", !$("dialog details").open);
+        test("every field has a label", [...document.querySelectorAll("dialog input, dialog textarea")].every(field => field.labels.length === 1));
+        $("dialog").click();
+        await new Promise(resolve => setTimeout(resolve, 200));
+        test("a click next to the dialog does not close it", $("dialog")?.open);
+        $("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+        test("Escape closes it without saving", await answer === null && !$("dialog") && !saved.length);
+        test("the focus goes back to where it was", document.activeElement.id === "before");
+
+        const log = { title: "<b>Fan</b>", description: "", reason: "Too loud", learned: null, next_step: "" };
+        answer = open({ log, titleRequired: true });
+        test("a log that says more opens with all questions", $("dialog details").open);
+        test("the old text is there, as text", $("#buildLogTitle").value === log.title && $("#buildLog_reason").value === "Too loud");
+        $("#buildLogTitle").value = "   ";
+        submit();
+        test("a published log needs a title", !saved.length && $("dialog [role=alert]").textContent === "Say in a few words what changed.");
+        $("#buildLogTitle").value = "  Fan ";
+        submit();
+        submit();
+        test("saving answers with what was saved", await answer === "done");
+        test("once, without the spaces around it", saved.length === 1 && saved[0].title === "Fan" && saved[0].learned === "", JSON.stringify(saved));
+
+        // --- The timeline -----------------------------------------------------
+        const revision = (id, more) => ({ id: String(id), version: `v1.${id}`, created_at: `2026-01-0${id}T00:00:00Z`, title: "Update", ...more });
+        const revisions = [1, 2, 3, 4].map(id => revision(id));
+        Object.assign(revisions[3], { reason: "<i>Loud</i>", learned: null, next_step: "Paint" });
+        let edited = null;
+
+        await renderTimeline(revisions, "slug");
+        test("visitors cannot edit", !$("[data-edit-log]"));
+        test("only answered questions are shown", [...document.querySelectorAll("dt")].map(dt => dt.textContent).join() === "Why,What is next");
+        test("an answer is shown as text", $("dd").textContent === "<i>Loud</i>" && !$("dd i"));
+
+        await renderTimeline(revisions, "slug", { onEdit: chosen => { edited = chosen; } });
+        const button = $('[data-edit-log="2"]');
+        test("the builder can edit every log", document.querySelectorAll("[data-edit-log]").length === 4);
+        test("the button says which one", button.getAttribute("aria-label") === "Edit Build Log v1.2", button.getAttribute("aria-label"));
+        const size = $('[data-edit-log="4"]').getBoundingClientRect();
+        test("it is large enough to touch", size.height >= 24 && size.width >= 24, `${size.width}x${size.height}`);
+        button.click();
+        test("and it opens that one", edited === revisions[1]);
+
+        $("#toggleRevisionsBtn").click();
+        await renderTimeline(revisions, "slug", { onEdit() {} });
+        test("after an edit, the whole list stays open", $("#toggleRevisionsBtn").getAttribute("aria-expanded") === "true"
+            && !$("#revisionList").classList.contains("journal-list-collapsed"));
+
+        const passCount = results.filter(result => result.pass).length;
+        $("#results").textContent = results.map(({ name, pass, detail }) => `${pass ? "PASS" : "FAIL"} ${name}${pass ? "" : ` (${detail})`}`).join("\n");
+        $("#summary").textContent = `${passCount}/${results.length} passed`;
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>
