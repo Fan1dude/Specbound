@@ -3,7 +3,9 @@ import { formatCategory } from "../../utils/formatCategory.js";
 import { avatarInitial } from "../../utils/avatarInitial.js";
 import { hydrateProgressBars } from "../../utils/progressBar.js";
 
-export async function renderBuild(build, latestRevision = null, { editDraftId = null } = {}) {
+// Throws if the page can't be drawn. Returns when the picture is there: its
+// address takes a request, and nothing else should wait for it.
+export function renderBuild(build, latestRevision = null, { editDraftId = null } = {}) {
     const username =
         build.profiles?.username || "Specbound Member";
 
@@ -35,9 +37,8 @@ export async function renderBuild(build, latestRevision = null, { editDraftId = 
     renderCreator(build, username);
     renderOverview(build, formatStatus(build.status), version, progress, updatedDate);
     renderActions(editDraftId);
-    // Last: the address of the picture takes a request, and nothing else should
-    // wait for it.
-    await renderCoverImage(build);
+
+    return renderCoverImage(build);
 }
 
 // Renders build.html from a specific historical build_revisions row
