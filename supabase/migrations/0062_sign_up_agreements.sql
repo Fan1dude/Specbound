@@ -71,6 +71,7 @@ as $$
     left join public.required_agreements as r on r.document = a.key
     where a.key in ('age_13', 'us_resident', 'terms', 'privacy')
         and a.value ~ '^\d{4}-\d{2}-\d{2}$'
+        and pg_input_is_valid(a.value, 'date')
         and a.value collate "C" >= coalesce(r.version, '')
         -- One day of room: the date of the website can be ahead of this clock.
         and a.value collate "C" <= to_char(now() + interval '1 day', 'YYYY-MM-DD');
