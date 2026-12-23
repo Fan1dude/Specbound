@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Requests that never get an answer</title>
+</head>
+<body>
+    <h1>Requests that never get an answer</h1>
+
+    <script type="module">
+        import { fetchWithTimeLimit } from "../js/core/requestTimeLimit.js";
+        import { createClient } from "../js/vendor/supabase-js.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+
+        // Answers never, and gives up only when it is told to.
+        const real = window.fetch;
+        const fetchAuth = () => real("../js/core/auth.js");
+        window.fetch = (input, init) => new Promise((_, reject) =>
+            init.signal?.addEventListener("abort", () => reject(init.signal.reason)));
+
+        const outcome = (init, address = "/x") => Promise.race([
+            fetchWithTimeLimit(address, init, 50).then(() => "answer", error => error.name),
+            new Promise(done => setTimeout(done, 300, "waiting"))
+        ]);
+
+        test("reading is given up", await outcome() === "AbortError");
+        test("also when only the number is asked for", await outcome({ method: "HEAD" }) === "AbortError");
+        test("a change is not: it may have worked", await outcome({ method: "POST" }) === "waiting");
+
+        test("a function that only reads is given up too",
+            await outcome({ method: "POST" }, "https://x.test/rest/v1/rpc/get_activity_feed") === "AbortError");
+        test("one that changes something is not",
+            await outcome({ method: "POST" }, "https://x.test/rest/v1/rpc/set_build_like") === "waiting");
+
+        test("so is asking for the addresses of pictures",
+            await outcome({ method: "POST" }, "https://x.test/storage/v1/object/sign/project-images") === "AbortError");
+        test("uploading a picture is not",
+            await outcome({ method: "POST" }, "https://x.test/storage/v1/object/project-images/sign/a.png") === "waiting");
+        test("so is renewing the sign-in",
+            await outcome({ method: "POST" }, "https://x.test/auth/v1/token?grant_type=refresh_token") === "AbortError");
+        test("signing in is not",
+            await outcome({ method: "POST" }, "https://x.test/auth/v1/token?grant_type=password") === "waiting");
+
+        // With the real library, which asks again after some errors.
+        let asked = 0;
+        const client = createClient("https://x.test", "key", {
+            auth: { persistSession: false },
+            global: { fetch: (input, init) => { asked++; return fetchWithTimeLimit(input, init, 50); } }
+        });
+        const start = performance.now();
+        const { data, error } = await client.from("builds").select("id");
+        test("the library passes it on at once, and does not ask again",
+            asked === 1 && data === null && error && performance.now() - start < 900, `asked ${asked} times, ${JSON.stringify(error)}`);
+
+        // The real js/core/auth.js, for somebody who is signed in.
+        const authSource = await (await fetchAuth()).text();
+        const loadAuth = (answer, session, error = null) => {
+            window.__auth = { getUser: async () => answer, getSession: async () => ({ data: { session }, error }) };
+            const url = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+            return import(url(authSource
+                .replace('"./supabase.js"', `"${url("export const supabase = { auth: window.__auth };")}"`)
+                .replace('"../utils/unavailablePage.js"', `"${new URL("../js/utils/unavailablePage.js", location.href)}"`)));
+        };
+        const askForUser = async (...given) => (await loadAuth(...given)).getCurrentUser();
+        const session = { user: { id: "ann" } };
+        test("no answer about who is signed in does not sign them out",
+            (await askForUser({ data: { user: null }, error: { name: "AuthRetryableFetchError" } }, session))?.id === "ann");
+        test("but an answer that they are not does",
+            await askForUser({ data: { user: null }, error: { name: "AuthApiError" } }, session) === null);
+        test("and nobody is nobody",
+            await askForUser({ data: { user: null }, error: { name: "AuthRetryableFetchError" } }, null) === null);
+
+        // An old session that could not be renewed: the login page would be wrong.
+        const main = document.body.appendChild(Object.assign(document.createElement("main"), { id: "main" }));
+        const noAnswer = { data: { user: null }, error: { name: "AuthRetryableFetchError" } };
+        const { requireAuth } = await loadAuth(noAnswer, null, { name: "AuthRetryableFetchError" });
+        test("nobody is sent to the login page when it is unknown whether they are signed in",
+            await requireAuth("#login") === null && location.hash === "" && main.querySelector("button")?.textContent === "Try Again", main.innerHTML);
+        main.innerHTML = "";
+        await (await loadAuth(noAnswer, null)).requireAuth("#login");
+        test("who is signed out is", location.hash === "#login" && !main.innerHTML);
+        main.remove();
+
+        const again = await loadAuth(noAnswer, null, { name: "AuthRetryableFetchError" });
+        await again.getCurrentUser();
+        again.clearCurrentUserCache();
+        window.__auth.getUser = async () => { throw new Error("broken"); };
+        await again.getCurrentUser().catch(() => {});
+        window.__auth.getUser = async () => ({ data: { user: session.user }, error: null });
+        test("a failure is not remembered: trying again asks again", (await again.getCurrentUser().catch(() => null))?.id === "ann");
+
+        const own = new AbortController();
+        const stopped = outcome({ signal: own.signal });
+        own.abort();
+        test("whoever has a limit of their own keeps it", await stopped === "AbortError");
+
+        window.fetch = async (input, init) => ({ input, init });
+        const { input, init } = await fetchWithTimeLimit("/x", { headers: { a: "b" } });
+        test("everything else stays as it was", input === "/x" && init.headers.a === "b");
+        window.fetch = real;
+
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`requestTimeLimit.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

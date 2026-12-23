@@ -114,12 +114,36 @@ Recurring things worth checking periodically, not because anything is currently 
 | `client_errors` table (§7) | Weekly, or after any deploy touching a high-traffic page | New rows since the last check — anything recurring or new since the last deploy? |
 | Supabase JS client (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
 | Account deletions (§10.16) | Weekly, until alerts are connected | `select * from public.account_deletion_health();` — does anything need a person? |
+| Room and traffic (§9.1) | Monthly | How far are the database, the files and the traffic from what the plan includes? |
 | Backups (§13) | Monthly | How old is the newest backup, is there a copy on another device, and has one been restored as a test? Also whether the project's plan still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
 | SMTP/email provider | Once, before real signup volume | Supabase's default email service has strict rate limits — confirm custom SMTP is configured before relying on password-reset/signup emails at any scale (tracked as **L9**) |
 | Domain/SSL | Rarely (Cloudflare auto-renews) | Spot-check the site is still serving over valid HTTPS |
 | `robots.txt`/`sitemap.xml` accuracy | When new public pages are added | New static pages (e.g. a new category) should be added to `sitemap.xml`; new private/account pages should be added to `robots.txt`'s disallow list, matching the pattern in `docs/DEPLOYMENT.md` §11 |
 | Dead code / duplication | Periodically | Phase 9C found real recurrence of "imported but fully dead" CSS and duplicated utilities even after an earlier (8D) cleanup pass — worth an occasional fresh audit rather than assuming one cleanup pass is permanent |
 | CSP footprint | Whenever a new external resource is added | Any new external script/font/API host must be added to `_headers`' CSP *before* the code that uses it ships, or it will be silently blocked in production (verify via the same meta-tag/temporary-header technique used during Phase 9D implementation — see `docs/DEPLOYMENT.md` §10) |
+
+### 9.1 Room and traffic
+
+The Free plan [includes](https://supabase.com/pricing) 500 MB of database, 1 GB of files and 5 GB of traffic a month (seen on 2026-12-23). In the SQL Editor:
+
+```sql
+select pg_size_pretty(pg_database_size(current_database())) as database,
+    (select pg_size_pretty(coalesce(sum((metadata ->> 'size')::bigint), 0)) from storage.objects) as files;
+```
+
+The traffic is only in the dashboard, under Usage. `supabase/schedules/size-alerts` can send an email at 80 % of the first two; it is not installed.
+
+If it gets tight: find out what takes the room, before deleting anything.
+
+```sql
+select relname, pg_size_pretty(pg_total_relation_size(oid)) as size from pg_class
+where relkind = 'r' order by pg_total_relation_size(oid) desc limit 10;
+
+select owner_id, count(*) as files, pg_size_pretty(sum((metadata ->> 'size')::bigint)) as size
+from storage.objects group by owner_id order by sum((metadata ->> 'size')::bigint) desc limit 10;
+```
+
+One account far above the others: look at what it does (§8). Otherwise the site has grown, and the adult owner decides about a paid plan.
 
 ## 10. Account deletion (manual, staff-run)
 

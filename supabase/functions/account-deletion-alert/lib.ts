@@ -28,18 +28,32 @@ export function readAlertConfig(env: AlertDeps["env"]): AlertConfig | null {
     return valid ? config : null;
 }
 
-// The request is either {"test": true} or three counts; null if it is neither.
-// Other fields are ignored, so only fixed text and those numbers can ever
-// reach the email.
+// The request is {"test": true}, three counts, or two sizes
+// (supabase/schedules/size-alerts); null if it is none of them. Other fields are
+// ignored, so only fixed text and those numbers can ever reach the email.
 export function buildMessage(request: unknown): Message | null {
-    const { test, failed, review_required, overdue } = (request ?? {}) as Record<string, unknown>;
+    const { test, failed, review_required, overdue, database_mb, storage_mb } = (request ?? {}) as Record<string, unknown>;
     if (test === true) {
         return {
             subject: "Specbound: test of the account deletion alert",
             text: "This is a test. Nothing is wrong and nothing needs doing."
         };
     }
-    if (![failed, review_required, overdue].every(n => Number.isSafeInteger(n) && (n as number) >= 0)) return null;
+    const areCounts = (...numbers: unknown[]) => numbers.every(n => Number.isSafeInteger(n) && (n as number) >= 0);
+    if (areCounts(database_mb, storage_mb)) {
+        return {
+            subject: "Specbound: storage is filling up",
+            text: [
+                "The database or the stored files take up most of what the plan includes.",
+                "",
+                `Database: ${database_mb} MB of 500`,
+                `Files: ${storage_mb} MB of 1000`,
+                "",
+                "What to do: docs/OPERATIONS.md, section 9.1. This repeats daily until there is room again."
+            ].join("\n")
+        };
+    }
+    if (!areCounts(failed, review_required, overdue)) return null;
     return {
         subject: "Specbound: an account deletion needs attention",
         text: [

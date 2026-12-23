@@ -49,7 +49,7 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 ### `edge-function-tests` (installs Deno)
 
-Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site.
+Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site; Deno lets them reach this machine only.
 
 ### `database-tests` (installs the Supabase CLI, uses Docker)
 
@@ -100,7 +100,7 @@ The Edge Function tests need Deno:
 
 ```bash
 cd supabase/functions
-deno test --no-lock .
+deno test --no-lock --allow-net=127.0.0.1 .
 ```
 
 The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares, with everything in it**, so they run only if you say so:

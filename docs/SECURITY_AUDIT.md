@@ -48,7 +48,7 @@ What protects Specbound, how each protection is tested, what is still to do, and
 | Supabase's API, called directly | Row Level Security, rights per function, limits (`0060`). **Cloudflare never sees these requests**, so nothing that is set up there can protect them |
 | Uploads | Storage policies (`0017`, `0055`), size and number per person (`0060`) |
 | Edge Functions (`supabase/functions/`) | Sign-in is checked first; the recovery function needs its own secret, compared in constant time |
-| Links that people paste, which `product-metadata` opens | Refuses private addresses, checks every redirect again, reads 2 MB at most |
+| Links that people paste, which `product-metadata` opens | Refuses private addresses, checks every redirect again, reads 2 MB at most and for 10 seconds, and 100 links an hour for each person (`0066`) |
 | Pull requests and CI | Read-only rights, no secrets, fixed versions (`docs/CI.md`) |
 | The owner's accounts: GitHub, Supabase, Cloudflare, mail | Their own two-step sign-in. **Whoever gets in there is past everything else in this document** |
 
@@ -161,7 +161,7 @@ Most important first. The second column says what holds once the pull request is
 | Go through the settings in Supabase's dashboard once: at least 8 characters on the server too; the old password or a recent sign-in to change it; email links that expire within an hour; the size and type limits of the picture bucket (`docs/OPERATIONS.md` §14). What the site does not use stays off, such as sign-in without an account and S3 access to Storage | They are not in this repository, so nothing here can check them. Supabase recommends the first three | Owner |
 | Compare the live database with the migrations once, with `supabase db diff --remote --schema public,storage`, and look at Supabase's Security Advisor | §4 is proven for local copies. The oldest migration was written afterwards (`docs/DATABASE.md`) | Owner approves, then code |
 | Protect `main` on GitHub: only through pull requests, and only when the checks pass | What reaches `main` goes live at once | Owner |
-| An alarm for the size of the database and Storage, and for the traffic | Somebody should hear about it before a quota of the plan is reached | Code, then owner |
+| Turn on the alarm for the size of the database and Storage (`supabase/schedules/size-alerts`), after the alerts of #47. Look at the traffic by hand (`docs/OPERATIONS.md` §9.1) | Somebody should hear about it before a quota of the plan is reached | Owner |
 | Make it easier to report a weakness in private: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | Until then, write to support@specboundapp.com, not in a public issue | Owner |
 
 ### Next
@@ -173,7 +173,6 @@ Most important first. The second column says what holds once the pull request is
 | Know about trouble before people write in: an uptime check, failed background jobs, errors in the browser (`docs/OPERATIONS.md` §7) | The Free plan also pauses a project after a quiet week | Code, then owner |
 | Next step of HTTPS-only (HSTS): one week, then a month, then a year. With it, `base-uri 'none'` | Five minutes was meant as a first try | Owner, then code |
 | Update the Supabase library after #57, through the monthly pull requests | It is several versions behind | Code |
-| Count requests to `product-metadata` in the database, as in `0060`. Give up on slow requests there and in the website | One place for all limits | Code |
 
 ### Later
 

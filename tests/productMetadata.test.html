@@ -121,7 +121,7 @@
             { reason: "timeout", expected: GENERIC_FALLBACK },
             { reason: "blocked", expected: GENERIC_FALLBACK },
             { reason: "invalid", expected: "Enter a valid http:// or https:// URL." },
-            { reason: "rate_limited", expected: "You've tried this a few times — wait a minute and try again, or enter the details manually." },
+            { reason: "rate_limited", expected: "You've looked up a lot of links. Try again in an hour, or enter the details manually below." },
             { reason: "auth_required", expected: GENERIC_FALLBACK },
             { reason: "some_future_reason_code_this_client_has_never_seen", expected: GENERIC_FALLBACK }
         ];
@@ -138,7 +138,7 @@
 
         test(
             "no reason-code message leaks implementation detail",
-            [GENERIC_FALLBACK, "We don't support pulling details from this link yet. You can enter them manually below.", "Enter a valid http:// or https:// URL.", "You've tried this a few times — wait a minute and try again, or enter the details manually."]
+            [GENERIC_FALLBACK, "We don't support pulling details from this link yet. You can enter them manually below.", "Enter a valid http:// or https:// URL.", "You've looked up a lot of links. Try again in an hour, or enter the details manually below."]
                 .every(msg => !/supabase|sql|dns|private|reserved|ssrf|localhost|edge function/i.test(msg))
         );
 
@@ -153,6 +153,8 @@
             full.title === "Desk" && full.retailerName === "IKEA" && full.priceCents === 4999 && full.currency === "USD",
             JSON.stringify(full)
         );
+
+        test("a lookup without an end is given up", globalThis.__metadataMock.lastArgs[1].timeout === 20000);
 
         // --- Success: partial data — missing fields are null, never 0/false --
         globalThis.__metadataMock.invokeImpl = async () => ({ data: { title: "Desk" }, error: null });

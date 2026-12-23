@@ -2529,3 +2529,19 @@ not reapply it. Roll back `0056` and `0055` in either order.
   `Error` made in the console is not reported: it is not from one of our files.
 - **Testing**: `migration_0065_client_errors.test.sql`,
   `access_matrix.test.sql`, `tests/errorMonitoring.test.html`.
+
+## 0066_product_lookup_limit
+
+- **Status**: **PROPOSED — not applied.** Needs `0060`, and none of `0061` to
+  `0065`.
+- **File**: `migrations/0066_product_lookup_limit.sql`
+- **Rollback**: `rollbacks/0066_product_lookup_limit_rollback.sql`, after the
+  Edge Function from before is deployed again.
+- `count_product_lookup()` lets each person look up 100 product links in an
+  hour. The Edge Function `product-metadata` asks it first.
+- **Order**: this first, then `supabase functions deploy product-metadata`. The
+  other way round no link is looked up, and people type the details themselves.
+- **After applying**: signed in, add a product to a draft by its link.
+- **Testing**: `migration_0066_product_lookup_limit.test.sql`,
+  `integration/product_lookup.integration.mjs`, `access_matrix.test.sql`,
+  `supabase/functions/product-metadata/index.test.ts`.
