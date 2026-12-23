@@ -9,23 +9,57 @@
 
     <script type="module">
         import { fetchWithTimeLimit } from "../js/core/requestTimeLimit.js";
+        import { createClient } from "../js/vendor/supabase-js.js";
 
         const results = [];
         const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
 
         // Answers never, and gives up only when it is told to.
         const real = window.fetch;
+        const fetchAuth = () => real("../js/core/auth.js");
         window.fetch = (input, init) => new Promise((_, reject) =>
             init.signal?.addEventListener("abort", () => reject(init.signal.reason)));
 
-        const outcome = init => Promise.race([
-            fetchWithTimeLimit("/x", init, 50).then(() => "answer", error => error.name),
+        const outcome = (init, address = "/x") => Promise.race([
+            fetchWithTimeLimit(address, init, 50).then(() => "answer", error => error.name),
             new Promise(done => setTimeout(done, 300, "waiting"))
         ]);
 
-        test("reading is given up", await outcome() === "TimeoutError");
-        test("also when only the number is asked for", await outcome({ method: "HEAD" }) === "TimeoutError");
+        test("reading is given up", await outcome() === "AbortError");
+        test("also when only the number is asked for", await outcome({ method: "HEAD" }) === "AbortError");
         test("a change is not: it may have worked", await outcome({ method: "POST" }) === "waiting");
+
+        test("a function that only reads is given up too",
+            await outcome({ method: "POST" }, "https://x.test/rest/v1/rpc/get_activity_feed") === "AbortError");
+        test("one that changes something is not",
+            await outcome({ method: "POST" }, "https://x.test/rest/v1/rpc/set_build_like") === "waiting");
+
+        // With the real library, which asks again after some errors.
+        let asked = 0;
+        const client = createClient("https://x.test", "key", {
+            auth: { persistSession: false },
+            global: { fetch: (input, init) => { asked++; return fetchWithTimeLimit(input, init, 50); } }
+        });
+        const start = performance.now();
+        const { data, error } = await client.from("builds").select("id");
+        test("the library passes it on at once, and does not ask again",
+            asked === 1 && data === null && error && performance.now() - start < 900, `asked ${asked} times, ${JSON.stringify(error)}`);
+
+        // The real js/core/auth.js, for somebody who is signed in.
+        const authSource = await (await fetchAuth()).text();
+        const askForUser = async (answer, session) => {
+            window.__auth = { getUser: async () => answer, getSession: async () => ({ data: { session } }) };
+            const url = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+            const { getCurrentUser } = await import(url(authSource.replace('"./supabase.js"', `"${url("export const supabase = { auth: window.__auth };")}"`)));
+            return getCurrentUser();
+        };
+        const session = { user: { id: "ann" } };
+        test("no answer about who is signed in does not sign them out",
+            (await askForUser({ data: { user: null }, error: { name: "AuthRetryableFetchError" } }, session))?.id === "ann");
+        test("but an answer that they are not does",
+            await askForUser({ data: { user: null }, error: { name: "AuthApiError" } }, session) === null);
+        test("and nobody is nobody",
+            await askForUser({ data: { user: null }, error: { name: "AuthRetryableFetchError" } }, null) === null);
 
         const own = new AbortController();
         const stopped = outcome({ signal: own.signal });

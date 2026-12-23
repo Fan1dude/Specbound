@@ -74,13 +74,13 @@ Google Fonts and the Supabase project's own API/Storage/Auth endpoints are the o
 
 ## 7. Error monitoring
 
-An error that nothing on the page caught is reported to the database (`0065_client_errors.sql`, `js/core/errorMonitoring.js`). There is no other service and no other key.
+An error that nothing on the page caught is reported to the database (`0065_client_errors.sql`, `js/core/errorMonitoring.js`). There is no other service and no other key. Not reported: a page whose scripts do not start at all, because one of them is missing or broken after a deploy. The reporter is one of them, so open the site after every deploy (§9).
 
 **What is kept:** one row for each error and page: how often and when it happened, the message, up to ten places in our own files, the page without anything after the `?`, the browser, and whether anybody signed in was among them. Who it was is not kept.
 
-**What never gets there** (§13.4): everything in quotes in a message, addresses, email addresses and long codes are taken out in the browser. Errors of browser extensions are not reported.
+**What never gets there** (§13.4): a message can quote what somebody wrote. Only messages that browsers themselves write about code, such as "build is not defined", are sent as they are (the list is in `errorMonitoring.js`). Of any other, only the kind of error and its place in our files are sent, with `[text]` for the rest. Errors of browser extensions are not reported.
 
-**Limits:** five reports for each page somebody opens, 200 new errors in a day for everybody together, 30 days. Whoever wants to can send made-up errors, up to those limits. Take them as hints, not as proof.
+**Limits:** five reports for each page somebody opens, and 200 new errors in a day for everybody together. An error is deleted 30 days after it was first seen, when the next report comes in; one that still happens starts again. Whoever wants to can send made-up errors, and with enough of them keep the real ones out. Take them as hints, and an empty table not as proof that all is well.
 
 **Looking at them:** nobody can read the table through the site. In the SQL editor of the Supabase dashboard, weekly and after a deploy (§9):
 
