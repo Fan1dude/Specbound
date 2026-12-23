@@ -25,7 +25,7 @@ set local lock_timeout = '5s';
 -- and the Privacy Policy get their rows when they are published.
 create table public.required_agreements (
     document text primary key check (document in ('age_13', 'us_resident', 'terms', 'privacy')),
-    version text not null check (version ~ '^\d{4}-\d{2}-\d{2}$')
+    version text not null check (version ~ '^\d{4}-\d{2}-\d{2}$' and pg_input_is_valid(version, 'date'))
 );
 
 insert into public.required_agreements (document, version) values

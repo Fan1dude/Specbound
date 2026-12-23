@@ -34,6 +34,15 @@
         test("one that changes something is not",
             await outcome({ method: "POST" }, "https://x.test/rest/v1/rpc/set_build_like") === "waiting");
 
+        test("so is asking for the addresses of pictures",
+            await outcome({ method: "POST" }, "https://x.test/storage/v1/object/sign/project-images") === "AbortError");
+        test("uploading a picture is not",
+            await outcome({ method: "POST" }, "https://x.test/storage/v1/object/project-images/sign/a.png") === "waiting");
+        test("so is renewing the sign-in",
+            await outcome({ method: "POST" }, "https://x.test/auth/v1/token?grant_type=refresh_token") === "AbortError");
+        test("signing in is not",
+            await outcome({ method: "POST" }, "https://x.test/auth/v1/token?grant_type=password") === "waiting");
+
         // With the real library, which asks again after some errors.
         let asked = 0;
         const client = createClient("https://x.test", "key", {
@@ -47,12 +56,14 @@
 
         // The real js/core/auth.js, for somebody who is signed in.
         const authSource = await (await fetchAuth()).text();
-        const askForUser = async (answer, session) => {
-            window.__auth = { getUser: async () => answer, getSession: async () => ({ data: { session } }) };
+        const loadAuth = (answer, session, error = null) => {
+            window.__auth = { getUser: async () => answer, getSession: async () => ({ data: { session }, error }) };
             const url = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
-            const { getCurrentUser } = await import(url(authSource.replace('"./supabase.js"', `"${url("export const supabase = { auth: window.__auth };")}"`)));
-            return getCurrentUser();
+            return import(url(authSource
+                .replace('"./supabase.js"', `"${url("export const supabase = { auth: window.__auth };")}"`)
+                .replace('"../utils/unavailablePage.js"', `"${new URL("../js/utils/unavailablePage.js", location.href)}"`)));
         };
+        const askForUser = async (...given) => (await loadAuth(...given)).getCurrentUser();
         const session = { user: { id: "ann" } };
         test("no answer about who is signed in does not sign them out",
             (await askForUser({ data: { user: null }, error: { name: "AuthRetryableFetchError" } }, session))?.id === "ann");
@@ -60,6 +71,17 @@
             await askForUser({ data: { user: null }, error: { name: "AuthApiError" } }, session) === null);
         test("and nobody is nobody",
             await askForUser({ data: { user: null }, error: { name: "AuthRetryableFetchError" } }, null) === null);
+
+        // An old session that could not be renewed: the login page would be wrong.
+        const main = document.body.appendChild(Object.assign(document.createElement("main"), { id: "main" }));
+        const noAnswer = { data: { user: null }, error: { name: "AuthRetryableFetchError" } };
+        const { requireAuth } = await loadAuth(noAnswer, null, { name: "AuthRetryableFetchError" });
+        test("nobody is sent to the login page when it is unknown whether they are signed in",
+            await requireAuth("#login") === null && location.hash === "" && main.querySelector("button")?.textContent === "Try Again", main.innerHTML);
+        main.innerHTML = "";
+        await (await loadAuth(noAnswer, null)).requireAuth("#login");
+        test("who is signed out is", location.hash === "#login" && !main.innerHTML);
+        main.remove();
 
         const own = new AbortController();
         const stopped = outcome({ signal: own.signal });

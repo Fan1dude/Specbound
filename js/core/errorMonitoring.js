@@ -9,7 +9,11 @@ const MOST_REPORTS_PER_PAGE = 5;
 const MOST_FRAMES = 10;
 const HIDDEN = "[text]";
 
-const NAME = String.raw`[\w$.]{1,80}`;
+// Names as they are in code: no numbers, no long keys.
+const NAME = String.raw`[A-Za-z_$][\w$]{0,39}(?:\.[A-Za-z_$][\w$]{0,39}){0,3}`;
+const KNOWN_KINDS = ["Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "URIError", "AggregateError",
+    "AbortError", "TimeoutError", "NetworkError", "NotFoundError", "NotAllowedError", "NotSupportedError",
+    "InvalidStateError", "SecurityError", "QuotaExceededError", "DataCloneError"];
 const KNOWN_MESSAGES = [
     String.raw`Cannot (?:read|set) properties of (?:null|undefined)(?: \((?:reading|setting) '${NAME}'\))?`,
     String.raw`Cannot access '${NAME}' before initialization`,
@@ -37,7 +41,7 @@ function report(error) {
     if (error instanceof Error && !frames.length) return;
     if (typeof text !== "string" || !text || text === "Script error.") return;
 
-    const kind = error instanceof Error && /^\w{1,40}$/.test(error.name) ? `${error.name}: ` : "";
+    const kind = error instanceof Error && KNOWN_KINDS.includes(error.name) ? `${error.name}: ` : "";
     const known = redact(text);
     // Its place in the code tells apart what the text no longer can.
     const place = known === HIDDEN && frames.length ? ` ${frames[0]}` : "";
