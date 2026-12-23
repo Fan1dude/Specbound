@@ -48,8 +48,8 @@
 // documented in full in docs/DEPLOYMENT.md §8.2:
 //
 //   1. Supabase's own scheduled Cron (Postgres `pg_cron` + `pg_net`,
-//      configured once in the Supabase dashboard's Database > Cron
-//      Jobs, or via a migration using `cron.schedule()`), calling this
+//      installed by hand from supabase/schedules/account-deletion-recovery,
+//      never by a migration), calling this
 //      function's deployed URL via `net.http_post()` with the
 //      `x-recovery-secret` header sourced from Supabase Vault — never
 //      hardcoded into the scheduled job definition itself.

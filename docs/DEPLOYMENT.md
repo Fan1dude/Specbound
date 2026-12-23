@@ -150,30 +150,26 @@ supabase functions deploy delete-account --project-ref <project-ref>
 9. `0053_capture_full_avatar_namespace.sql` — **hard blocker, do not deploy without it.** Real local browser/HTTP end-to-end testing found a genuine account deletion leaves 3 of a real account's 4 avatar Storage objects permanently orphaned, while `account_deletion_jobs` still reports `storage_cleaned` — `self_delete_account()`'s avatar-path capture read only `profiles.avatar_path` (one canonical path) even though `uploadAvatar()` writes four real size variants. This migration captures the caller's entire real `avatars/<user id>/` namespace directly from `storage.objects` instead. See that migration's own header for the full root cause and its review of `revision_media`/`project_media` for the same bug class (not affected).
 10. `0054_account_deletion_security_hardening.sql` — **hard blocker, do not deploy without it.** The pre-rollout review found that everything before it let any user have another user's files deleted, ignored a legal hold placed mid-deletion, and could record a deletion that never happened. See that migration's own header.
 
-Apply `0044`-`0054` in one push, then confirm it finished before deploying anything. If it stops partway, `0048` leaves a deletion function callable with no password check, and `0049`-`0053` leave the unsafe one. Until the push can be completed, close both:
+**Applying them.** Production already has `0055` and `0056` but not `0044`-`0054`, so a plain push refuses. Follow "Production ledger, and applying 0044-0054" in `supabase/migrations.md`: `supabase db push --remote --dry-run --include-all` must list exactly `0044`-`0054`, then the same command without `--dry-run`.
 
-```sql
-drop function if exists public.self_delete_account();
-drop function if exists public.self_delete_account(uuid);
-```
+If the push stops partway, nothing unsafe is left callable: `0048`-`0053` give no role permission to run `self_delete_account()`, and `0054`, the last file, is the first to grant it. Deploy nothing until the push has finished. To confirm it has, this must return `11`: `select count(*) from supabase_migrations.schema_migrations where version between '0044' and '0054';`. (`max(version)` is not enough, because `0056` is already there.)
 
-(`0054` recreates the second; `0052` and `0053` do too.) To confirm, this must return `11`: `select count(*) from supabase_migrations.schema_migrations where version between '0044' and '0054';`. (`max(version)` is not enough: a separate fix with a higher number may have gone out first. In that case the push also needs `--include-all`; check its dry run lists exactly `0044`-`0054`.)
+The fixes for private files (`0055`, `enforce_media_file_ownership`) and build ownership (`0056`, `enforce_draft_build_ownership`) must also be live before `delete-account` is deployed: without the first, someone who knows a file's path can reference it and send its owner's deletion to manual review. Both were applied to production on 2026-12-22. Also check that `supabase/tests/migration_0054_account_deletion_security_hardening.test.sql` passes locally at the same commit.
 
-Two separate fixes, for private files (`enforce_media_file_ownership`) and build ownership (`enforce_draft_build_ownership`), must be live before `delete-account` is deployed: without the first, someone who knows a file's path can reference it and send its owner's deletion to manual review. Also check that and `supabase/tests/migration_0054_account_deletion_security_hardening.test.sql` passes locally at the same commit.
-
-**Running the SQL test suite — corrected.** A previous version of this section documented a single loop over `supabase/tests/*.test.sql` as if every file in that glob could run independently against one full `db reset --local`. **That was wrong**, caught by real local testing: four files are NOT independently runnable that way — each requires its own destructive, version-pinned reset plus a specific legacy fixture loaded BEFORE the remaining migrations run, or every assertion in it fails immediately with errors like `relation public._legacy_upgrade_pre_components does not exist`:
+**Running the SQL test suite — corrected.** A previous version of this section documented a single loop over `supabase/tests/*.test.sql` as if every file in that glob could run independently against one full `db reset --local`. **That was wrong**, caught by real local testing: five files are NOT independently runnable that way — each requires its own destructive, version-pinned reset plus a specific legacy fixture loaded BEFORE the remaining migrations run, or every assertion in it fails immediately with errors like `relation public._legacy_upgrade_pre_components does not exist`:
 
 - `migration_0020_0033_legacy_upgrade.test.sql` — reset to version `0019`, then `fixtures/legacy_catalog_fixture.sql`.
 - `migration_0042_legacy_upgrade.test.sql` — reset to version `0041`, then `fixtures/legacy_build_status_fixture.sql`.
 - `migration_0044_legacy_upgrade.test.sql` — reset to version `0043`, then `fixtures/production_shaped_user_deletion_fks_fixture.sql`.
 - `migration_0054_legacy_upgrade.test.sql` — reset to version `0053`, then `fixtures/pre_0054_account_deletion_fixture.sql`.
+- `migration_0056_legacy_upgrade.test.sql` — reset to version `0055`, then `fixtures/pre_0056_draft_links_fixture.sql`.
 
-Each of those four files' own header already documents its exact required sequence (reset → inject fixture → `migration up` → run the test) — this section does not repeat it, only makes explicit that these four must be run **separately from, and never interleaved with,** the main loop below, and that the main loop must **exclude** them. `migration_0020_0033_fresh_install.test.sql` and `migration_0044_fresh_install.test.sql` are NOT in this category — despite the similar naming, both use a normal full `db reset --local` and belong in the main loop.
+Each of those five files' own header already documents its exact required sequence (reset → inject fixture → `migration up` → run the test) — this section does not repeat it, only makes explicit that these five must be run **separately from, and never interleaved with,** the main loop below, and that the main loop must **exclude** them. `migration_0020_0033_fresh_install.test.sql` and `migration_0044_fresh_install.test.sql` are NOT in this category — despite the similar naming, both use a normal full `db reset --local` and belong in the main loop.
 
 **PowerShell (Windows — the primary shell for this repository):**
 
 ```powershell
-# 1. Main loop — every test EXCEPT the four legacy-upgrade files above,
+# 1. Main loop — every test EXCEPT the five legacy-upgrade files above,
 #    against one full db reset (0000-latest).
 npx supabase db reset --local
 $dbUrl = (npx supabase status -o env --local | Where-Object { $_ -match '^DB_URL=' }) -replace '^DB_URL=', '' -replace '"', ''
@@ -190,7 +186,7 @@ foreach ($f in $mainTests) {
 ```
 
 ```powershell
-# 2. The four legacy-upgrade files — run separately, each in its own
+# 2. The five legacy-upgrade files — run separately, each in its own
 #    version-pinned reset + fixture-injection cycle. Requires the local
 #    Supabase Postgres container's name (find it once with
 #    `docker ps --format "{{.Names}}"` -- the one whose image is
@@ -203,7 +199,8 @@ $legacyTests = @(
     @{ Version = "0019"; Fixture = "supabase/tests/fixtures/legacy_catalog_fixture.sql"; Test = "supabase/tests/migration_0020_0033_legacy_upgrade.test.sql" },
     @{ Version = "0041"; Fixture = "supabase/tests/fixtures/legacy_build_status_fixture.sql"; Test = "supabase/tests/migration_0042_legacy_upgrade.test.sql" },
     @{ Version = "0043"; Fixture = "supabase/tests/fixtures/production_shaped_user_deletion_fks_fixture.sql"; Test = "supabase/tests/migration_0044_legacy_upgrade.test.sql" },
-    @{ Version = "0053"; Fixture = "supabase/tests/fixtures/pre_0054_account_deletion_fixture.sql"; Test = "supabase/tests/migration_0054_legacy_upgrade.test.sql" }
+    @{ Version = "0053"; Fixture = "supabase/tests/fixtures/pre_0054_account_deletion_fixture.sql"; Test = "supabase/tests/migration_0054_legacy_upgrade.test.sql" },
+    @{ Version = "0055"; Fixture = "supabase/tests/fixtures/pre_0056_draft_links_fixture.sql"; Test = "supabase/tests/migration_0056_legacy_upgrade.test.sql" }
 )
 
 foreach ($t in $legacyTests) {
@@ -224,7 +221,7 @@ npx supabase db reset --local
 
 **A fresh `db reset --local` is required**, not optional — several separate times in the sequence above (once before the main loop; implicitly once per legacy-upgrade file, since each pins to a different historical version; once more at the end to restore full-chain state) — and once again right now regardless, before running any of this, since this PR's own `0051` migration (and everything in this PR) did not exist in whatever local database state was used for the previous test run reported.
 
-**Accuracy correction**: the previous version of this section implied every file under `supabase/tests/*.test.sql` could be executed independently by the same simple loop. That is not true for the four legacy-upgrade files above, and is not claimed here. `supabase/tests/superseded/*.superseded.sql` remains excluded by the glob itself (see that directory's own `README.md`) — those files test an earlier, now-replaced design and are expected to fail if run directly against the current migration chain; that is not a regression.
+**Accuracy correction**: the previous version of this section implied every file under `supabase/tests/*.test.sql` could be executed independently by the same simple loop. That is not true for the five legacy-upgrade files above, and is not claimed here. `supabase/tests/superseded/*.superseded.sql` remains excluded by the glob itself (see that directory's own `README.md`) — those files test an earlier, now-replaced design and are expected to fail if run directly against the current migration chain; that is not a regression.
 
 **Integration tests.** `supabase/tests/integration/account_deletion.integration.mjs` drives the same rules through real local Auth, Storage and Edge Functions, including two-user isolation and races. SQL alone cannot show that Storage kept a file. Its header explains how to run it; use a disposable stack.
 
@@ -261,7 +258,7 @@ supabase secrets set ACCOUNT_DELETION_RECOVERY_SECRET=<a long, random value gene
 
 **How it is invoked/scheduled** — two supported options, neither of which is set up yet (this function has not been deployed anywhere beyond implementation review):
 
-1. **Supabase's own scheduled Cron** (`pg_cron` + `pg_net`), every 15 minutes — the option for ongoing production use. The job reads the secret from Vault at run time and sends it only to this project's exact function address, which is fixed in the job's own code rather than configurable. It sends nothing when no job is due. A second job, hourly, fails visibly while any deletion needs a person (`docs/OPERATIONS.md` §10.16).
+1. **Supabase's own scheduled Cron** (`pg_cron` + `pg_net`), every 15 minutes — the option for ongoing production use. The job reads the secret from Vault at run time and sends it only to this project's exact function address, which is fixed in the job's own code rather than configurable. It sends nothing when no job is due. A second job, hourly, fails visibly while any deletion needs a person (`docs/OPERATIONS.md` §10.16). The scripts are in `supabase/schedules/account-deletion-recovery/`: `1_install.sql`, `2_verify.sql` (read-only) and `3_rollback.sql`. They are not migrations, so a push never runs them; installing the schedule is a separate, approved step. `supabase/tests/integration/account_deletion_schedule.integration.mjs` tests them on a disposable local stack.
 
    Creating the Vault secret safely (a *failed* `vault.create_secret` call writes the value to the Postgres log):
    - Check first that the name is free: `select count(*) from vault.secrets where name = 'account_deletion_recovery_secret';`

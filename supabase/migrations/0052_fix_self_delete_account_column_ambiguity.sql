@@ -300,7 +300,8 @@ begin
 end;
 $$;
 
-revoke all on function public.self_delete_account(uuid) from public;
-grant execute on function public.self_delete_account(uuid) to authenticated;
+-- Nobody may call this version; 0054 replaces it and is the first to grant
+-- access. So a push that stops before 0054 leaves nothing unsafe callable.
+revoke all on function public.self_delete_account(uuid) from public, anon, authenticated, service_role;
 
 commit;

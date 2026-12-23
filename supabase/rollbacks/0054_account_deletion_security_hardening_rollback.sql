@@ -3,7 +3,8 @@
 -- Turns self-service deletion OFF. It does not restore 0053's behaviour:
 -- that version let a user have another user's files deleted.
 --
--- First: unschedule the recovery job (scheduler rollback script), then
+-- First: unschedule the recovery job
+-- (supabase/schedules/account-deletion-recovery/3_rollback.sql), then
 -- delete both Edge Functions. After this runs, no role can start a deletion
 -- and there is no recovery RPC, so anything still deployed fails safely.
 --
