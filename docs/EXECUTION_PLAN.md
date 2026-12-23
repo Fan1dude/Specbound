@@ -27,7 +27,7 @@ Work goes on around these; none of them happens without a clear yes.
 
 **Status:** open, building, in review (pull request open), done (merged and live), waiting (for an approval above), dropped.
 
-**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58. `supabase/migrations.md` says for each migration whether it or its website comes first.
+**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58. `supabase/migrations.md` says for each migration whether it or its website comes first.
 
 ### A. Before sign-up can open to everybody
 
@@ -70,8 +70,8 @@ Create Project → Add Build Logs → Track Progress → Finish or Archive → R
 | | What | From | Done when | Status |
 |---|---|---|---|---|
 | D1 | ~~The homepage logo lights up tile by tile~~ | Odane, 2026-08-22 | Not built. Hours after that request, a repeating animation was removed on purpose (`e4b62d0`, "Keep homepage logo static after entrance"). The later decision stands | dropped |
-| D2 | Every page on a phone, with a keyboard and with a screen reader | `ENGINEERING_STANDARDS.md` | No page wider than 360 px; axe finds nothing serious; whole journeys work with the keyboard | open |
-| D3 | Speed | Master prompt, §13 | No page waits for requests one after another that could run together; pictures have sizes; no layout shift | open |
+| D2 | Every page on a phone, with a keyboard and with a screen reader | `ENGINEERING_STANDARDS.md` | No page wider than 360 px; axe finds nothing serious; whole journeys work with the keyboard | in review (#70). Checked in Chrome only: Safari, Firefox and a real screen reader are still to be tried by a person |
+| D3 | Speed | Master prompt, §13 | No page waits for requests one after another that could run together; pictures have sizes; no layout shift | in review (#70) for the project page, Workshop and profile |
 | D4 | Documents say what is true | | README, `ARCHITECTURE.md`, `LEGAL.md`, 27B status lines | open |
 
 ---
