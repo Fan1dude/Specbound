@@ -47,7 +47,13 @@ If something stops working, activate the legacy keys again, find what used them,
 
 ## Replacing the secret key
 
-The functions use the secret key named `default`. To replace it, delete it, create a new one with the same name, deploy the three functions again so that they read it, and test as above. Until then account deletion is refused before anything is removed, and unfinished deletions wait and are retried. A deleted secret key cannot be brought back. Not tried yet: whether Supabase accepts the name `default` again. If it does not, use another name and change it in `apiKeys.ts`.
+The functions use the secret key named `default`. Create the new key before deleting the old one, and nothing stops in between:
+
+1. In the dashboard, create a second secret key under another name, for example `default_2`.
+2. In `supabase/functions/_shared/apiKeys.ts`, make `secretKey` read that name. `publishableKey` must go on reading `default`. Deploy the three functions and test them as above.
+3. Only then delete the old key. It cannot be brought back.
+
+**If the key may have leaked, delete it first.** Whoever has it can read and change everything. Until the functions read the new key, account deletion is refused before anything is removed, and unfinished deletions wait and are retried.
 
 ## Testing locally
 
