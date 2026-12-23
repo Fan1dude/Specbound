@@ -275,7 +275,8 @@ select net.http_post(
     timeout_milliseconds := 60000
 );
 
--- Up to a minute later, with the number that returned. 200: it ran. 401: the two secrets differ.
+-- Up to a minute later, with the number that returned. 401: the two secrets differ. 200: it ran;
+-- "claimed" says how many deletions it worked on, and 0 means that none was due.
 select status_code, content from net._http_response where id = <number>;
 ```
 

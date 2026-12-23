@@ -124,7 +124,7 @@ Recurring things worth checking periodically, not because anything is currently 
 
 **Self-service deletion has been live since 2026-12-23** (Settings → Delete Account; `docs/DEPLOYMENT.md` §8.1/§8.2 has the design, rollout and verification results). Use it wherever the owner can still sign in. This manual procedure is the fallback for an owner who has lost access and cannot confirm their password. It remains staff-run and gated on adult-operator approval. **Nothing is deleted by hand:** the operator records an approved deletion, and the same worker that finishes self-service deletions carries it out, with the same checks for legal holds (§10.15) and file ownership. It reflects the approved decision to hard-delete a departing user's published builds along with their account — not a soft-delete or anonymization.
 
-**Resuming after Auth deletion, once the former user's own JWT no longer works** — a gap an earlier review of this same flow explicitly disclosed as unaddressed: once `auth.admin.deleteUser()` succeeds, `delete-account` cannot be invoked again for that account (there is no longer any valid session to invoke it with), so a Storage-cleanup failure, or an Auth-deletion failure itself, previously had no path to resolution beyond a support operator manually inspecting `account_deletion_jobs`. `0050_account_deletion_recovery.sql` + `supabase/functions/account-deletion-recovery` close this: a restricted, secret-gated worker (never reachable with a normal user session, at any role — see that function's own header for the full security-boundary reasoning) claims unfinished jobs via `FOR UPDATE SKIP LOCKED`, retries Auth deletion idempotently (an already-gone user counts as success, not failure), retries Storage removal one path at a time (preserving whatever genuinely still fails, never re-marking the whole job complete), and moves a job to `'failed'` — the existing, documented "requires manual attention" terminal state — only once its own bounded retry count is exhausted. It has run every 15 minutes in production since 2026-12-23 (`docs/DEPLOYMENT.md` §8.2); §10.16 covers a job it gives up on.
+**Resuming after Auth deletion, once the former user's own JWT no longer works** — a gap an earlier review of this same flow explicitly disclosed as unaddressed: once `auth.admin.deleteUser()` succeeds, `delete-account` cannot be invoked again for that account (there is no longer any valid session to invoke it with), so a Storage-cleanup failure, or an Auth-deletion failure itself, previously had no path to resolution beyond a support operator manually inspecting `account_deletion_jobs`. `0050_account_deletion_recovery.sql` + `supabase/functions/account-deletion-recovery` close this: a restricted, secret-gated worker (never reachable with a normal user session, at any role — see that function's own header for the full security-boundary reasoning) claims unfinished jobs via `FOR UPDATE SKIP LOCKED`, clears any content that is left, retries Auth deletion idempotently (an already-gone user counts as success, not failure), removes files in batches (never marking the job complete while one is left), and moves a job to `'failed'` — the existing, documented "requires manual attention" state — once its bounded retry count is exhausted, or if some files need a person. It has run every 15 minutes in production since 2026-12-23 (`docs/DEPLOYMENT.md` §8.2); §10.16 covers a job it gives up on.
 
 Every schema fact cited below (column nullability, constraint definitions, `ON DELETE` behavior) was confirmed by direct, read-only queries (`information_schema.columns`, `pg_constraint`) against the linked production project on 2026-08-15, not assumed from memory. The foreign keys were checked again on 2026-12-23.
 
@@ -146,8 +146,10 @@ Run every query below before touching anything. `<TARGET_USER_ID>` is a placehol
 **Identity and role holdings:**
 
 ```sql
--- 1. Confirm the account exists (operator's own verification only — see §10.13)
-select id, created_at from auth.users where id = '<TARGET_USER_ID>';
+-- 1. Confirm that this is the account the request is about (operator's own verification only — see §10.13)
+select u.id, u.email, p.username, u.created_at
+from auth.users as u left join public.profiles as p on p.id = u.id
+where u.id = '<TARGET_USER_ID>';
 
 -- 2. Role holdings
 select role, granted_at, granted_by from public.profile_roles where user_id = '<TARGET_USER_ID>';
@@ -284,7 +286,7 @@ A few old files have no recorded owner and no link to any account, so neither th
 | `account_deletion_challenges.user_id` | Cascade | " |
 | `notifications.recipient_id` / `.actor_id` | Cascade | Both directions; actor-direction rows removed from OTHER users' history too |
 | `content_reports.reviewed_by` | `SET NULL` (anonymized) | Reports they reviewed survive, attribution removed |
-| `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design |
+| `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design. The message and `page_url` stay as they were, and can name the person |
 | `beta_invites.created_by` / `.used_by` | `SET NULL` | |
 | `components.created_by` | `SET NULL` | |
 | `catalog_moderators.granted_by` | `SET NULL` | |
@@ -294,6 +296,7 @@ A few old files have no recorded owner and no link to any account, so neither th
 | `legal_holds.placed_by` / `.released_by` | `SET NULL` | |
 | `legal_holds.user_id`, `account_deletion_jobs.former_user_id`, `moderation_actions.target_id`, `content_reports.target_id` | Kept | No FK, on purpose: these records outlive the account and still hold its id |
 | `build_view_cooldowns.viewer_key` | Kept, **not on purpose** | When this account last viewed each public build, stored under its id. Self-service deletion leaves it too. Needs a migration |
+| `auth.audit_log_entries` | Kept, if it is switched on | Supabase Auth's own log, which holds the email address. Empty in production (checked 2026-12-23) |
 | `storage.objects` | Removed by the worker, or left for a person | See §10.8 |
 
 ### 10.4 Abort / escalation criteria
@@ -306,7 +309,7 @@ Stop and do not proceed past this point if any of the following are true:
 - Any open `content_reports` or unresolved moderation/legal retention need touches this account (query 17) — resolve or explicitly document the retention decision first.
 - Identity was not independently verified (§10.1), or approval did not come from an adult operator (§10.2).
 
-**Audit-record durability**: the `account_deleted` row §10.6 inserts is attributed to the verified adult operator (`actor_id`), never the departing target — this holds by construction, since §10.6 always uses `<OPERATOR_USER_ID>`, never `<TARGET_USER_ID>`, for `actor_id`. If that operator's own account is ever deleted, this row survives without their id (`ON DELETE SET NULL` since `0045`).
+**Audit-record durability**: the `account_deleted` row §10.6 inserts is attributed to the verified adult operator (`actor_id`), never the departing target — §10.6 always uses the operator's id for `actor_id`, and refuses if the two are the same. If that operator's own account is ever deleted, this row survives without their id (`ON DELETE SET NULL` since `0045`).
 
 ### 10.5 Same-day backup
 
@@ -314,40 +317,54 @@ Take a backup by hand the same day (§13.2) and check it before proceeding; do n
 
 ### 10.6 Starting the deletion
 
-One transaction, run as `postgres`. It records the approved deletion and queues it; the worker does the rest (§10.7). It refuses if the account does not exist, is under a legal hold, or already has a deletion. **Check the id once more against §10.1 before running it.**
+Run this as `postgres`. It records the approved deletion and queues it; the worker does the rest (§10.7). Either all of it happens or none of it. **Check both ids once more against §10.1 before running it.**
 
 ```sql
-begin;
-
--- Waits for a legal hold being placed, or a deletion step already running, for this account.
-select pg_advisory_xact_lock(public.account_deletion_lock_key('<TARGET_USER_ID>'));
-
 do $$
+declare
+  v_target uuid := '<TARGET_USER_ID>';
+  v_operator uuid := '<OPERATOR_USER_ID>';
 begin
-  if not exists (select 1 from auth.users where id = '<TARGET_USER_ID>') then
+  -- Waits for a legal hold being placed, or a deletion step already running, for this account.
+  perform pg_advisory_xact_lock(public.account_deletion_lock_key(v_target));
+
+  if v_target = v_operator then
+    raise exception 'The operator cannot be the account being deleted: stop.';
+  elsif not exists (select 1 from auth.users where id = v_target) then
     raise exception 'No such account: stop.';
-  elsif public.has_active_legal_hold('<TARGET_USER_ID>') then
+  elsif public.has_active_legal_hold(v_target) then
     raise exception 'Active legal hold: stop.';
-  elsif exists (select 1 from public.account_deletion_jobs where former_user_id = '<TARGET_USER_ID>') then
+  elsif exists (select 1 from public.account_deletion_jobs where former_user_id = v_target) then
     raise exception 'A deletion has already started: stop.';
+  elsif exists (select 1 from public.profile_roles where role = 'staff' and user_id = v_target)
+     and not exists (select 1 from public.profile_roles where role = 'staff' and user_id <> v_target) then
+    raise exception 'This is the only staff account: stop (§10.4).';
   end if;
+
+  insert into public.moderation_actions (actor_id, action_type, target_type, target_id, note)
+  values (
+    v_operator,
+    'account_deleted',
+    'profile',
+    v_target,
+    'Manual account deletion per docs/OPERATIONS.md §10. Requested via <27B intake channel — placeholder>. Approved by <adult operator, placeholder>.'
+  );
+
+  insert into public.account_deletion_jobs (former_user_id) values (v_target);
 end $$;
 
-insert into public.moderation_actions (actor_id, action_type, target_type, target_id, note)
-values (
-  '<OPERATOR_USER_ID>',
-  'account_deleted',
-  'profile',
-  '<TARGET_USER_ID>',
-  'Manual account deletion per docs/OPERATIONS.md §10. Requested via <27B intake channel — placeholder>. Approved by <adult operator, placeholder>.'
-);
-
-insert into public.account_deletion_jobs (former_user_id) values ('<TARGET_USER_ID>');
-
-commit;
+-- Whose deletion was just queued.
+select j.former_user_id, u.email, p.username, j.state, j.created_at
+from public.account_deletion_jobs as j
+left join auth.users as u on u.id = j.former_user_id
+left join public.profiles as p on p.id = j.former_user_id
+order by j.created_at desc
+limit 1;
 ```
 
-From then on the owner can no longer add or edit anything, only delete their own content. The worker starts at its first run after two minutes; it runs every 15. **If this was a mistake, place a legal hold at once (§10.15)**, then see §10.11.
+**Check that it shows the right person.** If it does not, or if this was a mistake for any other reason, cancel it at once (§10.11) with the `former_user_id` it shows, not with the id you meant to use.
+
+From then on the owner can no longer add or edit anything. The worker runs every 15 minutes, and starts at its first run that is at least about two minutes after this.
 
 ### 10.7 The Auth account and the files (done by the worker)
 
@@ -379,7 +396,8 @@ select id from auth.users where id = '<TARGET_USER_ID>';
 
 select name from storage.objects
 where bucket_id = 'project-images'
-  and (owner_id = '<TARGET_USER_ID>' or starts_with(name, 'avatars/<TARGET_USER_ID>/'));
+  and (owner_id = '<TARGET_USER_ID>' or starts_with(name, 'avatars/<TARGET_USER_ID>/')
+       or starts_with(name, '<TARGET_USER_ID>/'));  -- the oldest layout
 ```
 
 ### 10.10 Requester notification
@@ -388,8 +406,8 @@ Notify the requester through whichever channel their request arrived on (§10.1)
 
 - [ ] Your account and all published builds have been removed.
 - [ ] Uploaded images and other Storage objects: removed — or, if any still need a person, name what remains and give an expected completion window (§10.8).
-- [ ] Feedback you submitted remains on record with your identity removed (anonymized), not deleted — this is an existing Milestone 26 design, not specific to your request.
-- [ ] Reports you filed were deleted along with your account. If you ever reviewed reports or took other action as a moderator, those records remain on file with your identity removed.
+- [ ] Feedback you submitted remains on record with your identity removed (anonymized), not deleted. Its text and the address of the page it was sent from are kept as they were — this is an existing Milestone 26 design, not specific to your request.
+- [ ] Reports you filed were deleted along with your account. Reports about you or your content are kept, under your former account's internal id. If you ever reviewed reports or took other action as a moderator, those records remain on file with your identity removed.
 - [ ] An internal record of this deletion and an audit entry are kept for accountability under platform policy. They hold your former account's internal id but no other personal data.
 - [ ] When your account last viewed each public project is still recorded under that internal id (§10.3's table; leave this out once it is fixed).
 - [ ] Encrypted backups made before the deletion still contain your data until they are deleted (§13.2).
@@ -399,19 +417,25 @@ Never promise total erasure — several items above are retained by design, eith
 
 ### 10.11 What's reversible, what's irreversible
 
-- **Reversible until the worker starts**, which is at least two minutes after §10.6 commits. Place a legal hold first (§10.15); it stops the worker. Then run this. If it returns a row, the worker had deleted nothing: the deletion is cancelled, and the hold can be released. If it returns nothing, deletion had begun: leave the hold in place and ask for help.
+- **Reversible until the worker starts**, which can be as soon as two minutes after §10.6. To cancel, run this at once, with the id that §10.6 showed:
 
 ```sql
 with cancelled as (
-  delete from public.account_deletion_jobs
-  where former_user_id = '<TARGET_USER_ID>' and state = 'db_prepared' and recovery_attempts = 0
-  returning former_user_id
+  delete from public.account_deletion_jobs as j
+  using public.moderation_actions as m
+  where j.former_user_id = '<TARGET_USER_ID>'
+    and j.updated_at = j.created_at        -- nothing has touched it since §10.6
+    and m.target_id = j.former_user_id
+    and m.created_at = j.created_at        -- the entry §10.6 wrote with it
+    and m.note like 'Manual account deletion%'
+  returning m.id
 )
-update public.moderation_actions as ma set note = ma.note || ' CANCELLED: nothing was deleted.'
-from cancelled
-where ma.target_id = cancelled.former_user_id and ma.action_type = 'account_deleted'
-returning ma.target_id;
+update public.moderation_actions as m set note = m.note || ' CANCELLED before anything was deleted.'
+from cancelled where m.id = cancelled.id
+returning m.target_id;
 ```
+
+  **If it returns a row,** the worker had not started: nothing was deleted, and the deletion is cancelled. **If it returns nothing,** look at the job (§10.7). No job means that it was already cancelled, or that this is not the id that was queued. Any job means that deletion may have begun, or that the owner started it themselves: tell the adult owner at once. What is gone can come only from that day's backup, and only a legal hold (§10.15), which needs their approval, stops the rest.
 
 - **Irreversible once the worker starts**: the content, the Auth account and the files. Supabase has no "undelete" for any of them. Recovery means restoring that day's backup to an isolated local stack (§13.2) and recovering rows by hand — not something to attempt against the live project.
 
@@ -439,7 +463,7 @@ Never rerun this procedure blindly after an interruption. The job row says what 
 
 | State | What it means | What to do |
 |---|---|---|
-| No row | §10.6 never committed. It is one transaction, so nothing was changed | Start again from §10.3 |
+| No row | §10.6 never finished, or was cancelled (§10.11). Either way nothing was deleted | Start again from §10.3 |
 | `db_prepared` | Waiting, or deleting the content and the Auth account | Wait |
 | `auth_deleted` | The account is gone; its files are being removed | Wait |
 | `storage_cleaned` | Finished | §10.9 |
@@ -453,9 +477,9 @@ If the target's id was lost with the operator's session, see §10.13 before anyt
 
 An active row in `legal_holds` blocks deletion of the account's Auth user and, once an account deletion has started, of its files. The database enforces this inside the deleting transaction, so it also applies to the dashboard and the Admin API. The error says only "This account cannot be deleted." Release the hold first; never drop the triggers to get past it.
 
-**It pauses account deletion, nothing else.** A held user can still delete their own projects, drafts and comments at any time, and edit them until an account deletion has started. If those must be preserved as well, get legal advice at once: nothing in the app does that. A hold does not stop rows or files removed by hand either, so never delete them that way. The record outlives the account.
+**It pauses account deletion, nothing else.** A held user can still edit and delete their own projects, drafts and comments. Once an account deletion has started they can no longer edit anything, but can still delete some of it, such as drafts. If those must be preserved as well, get legal advice at once: nothing in the app does that. A hold does not stop rows or files removed by hand either, so never delete them that way. The record outlives the account.
 
-Staff place and release holds with `place_legal_hold()` and `release_legal_hold()`. **No staff account exists yet (§11), so for now nobody can use them.** Until one does, and only with adult-owner approval, run this as `postgres` to place one:
+Staff place and release holds with `place_legal_hold()` and `release_legal_hold()`. **Both need a staff account (§11).** Without one, and only with adult-owner approval, run this as `postgres` to place a hold:
 
 ```sql
 begin;
@@ -471,15 +495,21 @@ begin
   end if;
 end $$;
 
+-- A hold that is already active is left as it is.
 insert into public.legal_holds (user_id, reason) values ('<TARGET_USER_ID>', '<reason>')
 on conflict (user_id) do update
-  set placed_by = null, placed_at = now(), reason = excluded.reason, released_at = null, released_by = null;
+  set placed_by = null, placed_at = now(), reason = excluded.reason, released_at = null, released_by = null
+  where public.legal_holds.released_at is not null;
 
 commit;
 
--- Must show one row, with released_at empty.
-select placed_at, released_at from public.legal_holds where user_id = '<TARGET_USER_ID>';
+select h.placed_at, h.released_at,
+  exists (select 1 from auth.users where id = h.user_id) as account_exists,
+  (select state from public.account_deletion_jobs where former_user_id = h.user_id) as deletion_state
+from public.legal_holds as h where h.user_id = '<TARGET_USER_ID>';
 ```
+
+The hold is in place if this shows one row with `released_at` empty. It protects everything only if `account_exists` is true and `deletion_state` is empty. Otherwise a deletion has started, and some or all of the account may already be gone: tell the adult owner. An older `placed_at` means that a hold was already there and was left as it was; make sure that nobody releases it by mistake.
 
 Releasing a hold needs its own approval. **A deletion that the hold had paused then continues within about 15 minutes, permanently.** To release it:
 
@@ -488,17 +518,32 @@ update public.legal_holds set released_at = now()
 where user_id = '<TARGET_USER_ID>' and released_at is null;
 ```
 
-### 10.16 Self-service deletions that need a person
+### 10.16 Deletions that need a person
 
-**How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed or is more than a day old. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until an alert is connected, check weekly. As of 2026-12-23 none is.
+**How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed, or is more than a day old and not paused by a legal hold. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until an alert is connected, check weekly.
 
 **What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count from public.account_deletion_jobs where state = 'failed';`
 
-- `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference.
+- `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference. If a file with no recorded owner turns out not to be theirs, leave it alone and take it off the list, as shown below.
 - `auth_admin_failed`, `auth_user_still_present`, `storage_cleanup_partial`, `attempts_exhausted`: read the function and Auth logs for the cause and fix that.
 - `foreign_path_count` above zero: the account had listed files belonging to someone else. They were left alone. Many of these suggests someone was trying to have them deleted.
 
-Then resume it: `select public.requeue_account_deletion_job('<job id>');`. Every ownership and hold check still applies, so this cannot force a deletion through.
+**Taking a file off the list.** A user chose its name, so never paste a name into SQL; use its number. First list the files:
+
+```sql
+select n, path from public.account_deletion_jobs, unnest(review_paths) with ordinality as f(path, n)
+where id = '<job id>';
+```
+
+Then remove one. This returns the files still on the list; their numbers may have changed, so list them again before removing another.
+
+```sql
+update public.account_deletion_jobs set review_paths = array_remove(review_paths, review_paths[<number>])
+where id = '<job id>' and state = 'failed'
+returning review_paths;
+```
+
+**Resuming the job:** `select public.requeue_account_deletion_job('<job id>');`. Every ownership and hold check still applies, so this cannot force a deletion through.
 
 ## 11. Moderator/staff bootstrap (first-staff account, one-time — not yet authorized)
 
@@ -694,7 +739,7 @@ Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-
 
 - Confirm the Supabase project's current plan tier and point-in-time-recovery retention window (Supabase dashboard → Project Settings → Database/Add-ons, or the Backups panel) — tracked as **L4** in the original launch audit, and already listed in §9's maintenance table.
 - Record only the confirmation date and retention window (e.g. "Confirmed 2026-MM-DD: PITR available, N-day retention") — never publish the project ref, billing details, or any other account-identifying detail in this repository.
-- **Checked 2026-12-23 (UTC):** no managed restore point could be confirmed. Do not rely on one: take a backup by hand (§13.2) before any risky change. Managed backups are an open adult-owner decision.
+- Until such a record exists, do not rely on a managed restore point: take a backup by hand (§13.2) before any risky change. Managed backups are an open adult-owner decision.
 - Whatever this shows, §10's manual deletion needs a backup taken the same day (§10.5).
 
 ### 13.2 Manual backup, and restoration rehearsal
