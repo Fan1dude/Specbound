@@ -65,8 +65,8 @@ create function pg_temp.later(p_time interval) returns void language sql as $$
 $$;
 
 insert into auth.users (id, email, raw_user_meta_data)
-select pg_temp.uid(n), 'm0060-' || n || '@example.test', jsonb_build_object('username', 'm0060_' || n) from generate_series(1, 5) as n;
-insert into public.project_drafts (id, user_id, title, category) values (pg_temp.uid(20), pg_temp.uid(1), 'Mine', 'workstation');
+select pg_temp.uid(n), 'm0060-' || n || '@example.test', jsonb_build_object('username', 'm0060_' || n) from generate_series(1, 6) as n;
+insert into public.project_drafts (id, user_id, title, category) select pg_temp.uid(n), pg_temp.uid(1), 'Mine', 'workstation' from generate_series(20, 21) as n;
 insert into public.builds (id, user_id, title, slug, description, category, visibility)
 select pg_temp.uid(n), pg_temp.uid(1), 'Build', 'm0060-' || n, '', 'workstation', case n when 32 then 'private' else 'public' end from generate_series(30, 33) as n;
 
@@ -99,17 +99,14 @@ select pg_temp.ok('feedback: 10 in an hour', r = '10 PT429', r)
     from pg_temp.until_refused(4, 'select public.submit_feedback(''bug'', ''Text #'', null)') as r;
 select pg_temp.ok('and doing and undoing does not get around it', r = '300 PT429', r)
     from pg_temp.until_refused(4, format('select public.set_build_like(%L, false), public.set_build_like(%1$L, true)', pg_temp.uid(30))) as r;
-select pg_temp.ok('every table that people add rows to has a limit',
-    array_agg(c.relname::text order by c.relname) = '{build_revisions,comments,component_submissions,content_reports,feedback_submissions,follows,likes,project_drafts,project_media,saved_builds,saved_setup_categories}',
-    array_agg(c.relname::text order by c.relname)::text)
-    from pg_trigger as t join pg_class as c on c.oid = t.tgrelid where t.tgfoid = 'public.limit_writes()'::regprocedure;
-select pg_temp.ok('and there is no other table that they can add rows to directly',
-    count(*) filter (where not exists (select 1 from pg_trigger as t where t.tgrelid = p.polrelid and t.tgfoid = 'public.limit_writes()'::regprocedure)) = 0,
-    string_agg(distinct p.polrelid::regclass::text, ', '))
-    from pg_policy as p join pg_class as c on c.oid = p.polrelid
-    where c.relnamespace = 'public'::regnamespace and p.polcmd in ('a', '*')
-        -- Moderators only.
-        and pg_get_expr(p.polwithcheck, p.polrelid) not like '%is_catalog_moderator%';
+-- A new table fails this on purpose. Give it a limit, or add it to the list if
+-- people cannot fill it: because only moderators or the server add rows, or
+-- because there is one row for an account, a version or another limited action.
+select pg_temp.ok('every table that people could fill has a limit', count(*) = 0, string_agg(c.relname, ', '))
+    from pg_class as c
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+        and not exists (select 1 from pg_trigger as t where t.tgrelid = c.oid and t.tgfoid = 'public.limit_writes()'::regprocedure)
+        and c.relname <> all ('{account_deletion_challenges,account_deletion_jobs,beta_invites,build_view_cooldowns,builds,catalog_moderators,component_aliases,component_retail_variants,component_retailer_links,components,legal_holds,moderation_actions,notifications,profile_roles,profiles,retailers,social_connections,write_counts}');
 
 insert into public.project_drafts (user_id, title, category) select pg_temp.uid(4), 'Server', 'workstation' from generate_series(1, 60);
 select pg_temp.ok('the server itself is not limited', true);
@@ -118,22 +115,48 @@ create function pg_temp.describe(p_length integer) returns text language sql as 
     select pg_temp.api(1, format('update public.project_drafts set description = repeat(''é'', %s) where id = %L', p_length, pg_temp.uid(20)));
 $$;
 select pg_temp.ok('a long project can be saved', pg_temp.describe(90000) = 'done 1');
-select pg_temp.ok('one over 200 kB cannot', pg_temp.describe(100000) = '23514', current_setting('m0060.said'));
+select pg_temp.ok('one over 200 kB cannot', pg_temp.describe(100000) = 'PT413', current_setting('m0060.said'));
 select pg_temp.ok('and the person is told so', current_setting('m0060.said') = 'This is too long to save. Please shorten it.');
 select pg_temp.ok('nor can a new one',
-    pg_temp.api(1, 'insert into public.project_drafts (user_id, title, category, specifications) values (auth.uid(), ''Long'', ''workstation'', jsonb_build_object(''a'', repeat(''x'', 200000)))') = '23514');
+    pg_temp.api(1, 'insert into public.project_drafts (user_id, title, category, specifications) values (auth.uid(), ''Long'', ''workstation'', jsonb_build_object(''a'', repeat(''x'', 200000)))') = 'PT413');
 update public.project_drafts set description = repeat('x', 300000) where id = pg_temp.uid(20);
 select pg_temp.ok('one that is too long already can still be saved',
     pg_temp.api(1, format('update public.project_drafts set title = ''Mean'' where id = %L', pg_temp.uid(20))) = 'done 1');
 select pg_temp.ok('and be shortened', pg_temp.describe(110000) = 'done 1');
-select pg_temp.ok('but not made longer', pg_temp.describe(110001) = '23514');
+select pg_temp.ok('but not made longer', pg_temp.describe(110010) = 'PT413');
+
+create function pg_temp.number(p_number text) returns text language sql as $$
+    select pg_temp.api(1, format('update public.project_drafts set specifications = ''{"a": [{"b": %s}]}'' where id = %L', p_number, pg_temp.uid(21)));
+$$;
+select pg_temp.ok('a draft can hold ordinary numbers: ' || n, pg_temp.number(n) = 'done 1', current_setting('m0060.said'))
+    from unnest(array['0', '-1.5', '0.30000000000000004', '5.551115123125783e-17', '1e100']) as n;
+select pg_temp.ok('but not one with more than 100 digits: ' || n, pg_temp.number(n) = 'PT413')
+    from unnest(array['1e101', '-1e1000', '1e-101', '0e-1000']) as n;
+
+-- Moderators add to these, and must be able to when hardly anything more fits.
+insert into public.profile_roles (user_id, role) values (pg_temp.uid(6), 'moderator');
+insert into public.catalog_moderators (user_id) values (pg_temp.uid(6));
+select pg_temp.api(3, format('select public.report_content(''build'', %L, repeat(''x'', 4670))', pg_temp.uid(30)));
+select pg_temp.api(3, 'select public.submit_feedback(''bug'', ''Text'', repeat(''x'', 19700))');
+select pg_temp.api(3, 'insert into public.component_submissions (technology_id, field_key, submitted_name, submitted_by) values (''pc'', ''cpu'', repeat(''x'', 4600), auth.uid())');
+select pg_temp.ok('a report, some feedback and a component just fit', count(*) = 3 and bool_and(room between 0 and 50), string_agg(room::text, ', '))
+    from (select 5000 - public.json_size(to_jsonb(r)) as room from public.content_reports as r where reporter_id = pg_temp.uid(3)
+        union all select 20000 - public.json_size(to_jsonb(f)) from public.feedback_submissions as f where user_id = pg_temp.uid(3)
+        union all select 5000 - public.json_size(to_jsonb(c) - 'normalized_name') from public.component_submissions as c where submitted_by = pg_temp.uid(3)) as fits;
+select pg_temp.ok('a moderator can close the report',
+    pg_temp.api(6, format('select public.resolve_report(id, ''reviewed'') from public.content_reports where reporter_id = %L', pg_temp.uid(3))) = 'done 1', current_setting('m0060.said'));
+select pg_temp.ok('and the feedback',
+    pg_temp.api(6, format('select public.update_feedback_status(id, ''open'', ''closed'') from public.feedback_submissions where user_id = %L', pg_temp.uid(3))) = 'done 1', current_setting('m0060.said'));
+select pg_temp.ok('and the component, with a note',
+    pg_temp.api(6, format('select public.reject_component_submission(%L, repeat(''x'', 1000))', id)) = 'done 1', current_setting('m0060.said'))
+    from public.component_submissions where submitted_by = pg_temp.uid(3);
 
 select pg_temp.ok('nobody can read or change the counts', pg_temp.api(2, s) = '42501', s)
     from unnest(array['select 1 from public.write_counts', 'delete from public.write_counts', 'update public.write_counts set writes = 0',
         'insert into public.write_counts values (auth.uid(), ''x'', now(), -1000)']) as s;
-select pg_temp.ok('and nobody can call the two functions',
+select pg_temp.ok('and nobody can call the functions',
     not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'), f)
-    from unnest(array['public.limit_writes()', 'public.limit_uploads()']) as f;
+    from unnest(array['public.json_size(jsonb)', 'public.limit_writes()', 'public.limit_uploads()', 'public.limit_account_details()']) as f;
 
 -- ---------------------------------------------------------------------
 -- 2. Files, the way Storage records them. integration/abuse_limits.integration.mjs
@@ -157,7 +180,7 @@ insert into storage.buckets (id, name) values ('project-images', 'project-images
 select pg_temp.ok('a person can keep up to 200 MB', pg_temp.file(pg_temp.uid(1)::text, 'a', 150000000) = 'done');
 select pg_temp.ok('and to the last byte', pg_temp.file(pg_temp.uid(1)::text, 'b', 50000000) = 'done');
 select pg_temp.ok('but no more', pg_temp.file(pg_temp.uid(1)::text, 'c', 1) = '42501', current_setting('m0060.said'));
-select pg_temp.ok('and is told so', current_setting('m0060.said') = 'You have no room for more files. Please delete some first.', current_setting('m0060.said'));
+select pg_temp.ok('and is told so', current_setting('m0060.said') = 'You have no room for more pictures. Those in published versions count too; deleting a whole build makes room.', current_setting('m0060.said'));
 select pg_temp.ok('nor by replacing a file with a larger one', pg_temp.file(pg_temp.uid(1)::text, 'b', 50000001) = '42501');
 select pg_temp.ok('one of the same size is fine', pg_temp.file(pg_temp.uid(1)::text, 'b', 50000000) = 'done');
 select pg_temp.ok('and so is a smaller one', pg_temp.file(pg_temp.uid(1)::text, 'a', 1000) = 'done');
@@ -173,6 +196,39 @@ insert into storage.objects (bucket_id, name, owner_id, metadata) select 'projec
 set local session_replication_role = origin;
 select pg_temp.ok('who has more already can still replace one', pg_temp.file(pg_temp.uid(4)::text, 'before/7', 100000) = 'done');
 select pg_temp.ok('but not by a larger one', pg_temp.file(pg_temp.uid(4)::text, 'before/7', 100001) = '42501');
+
+-- What whoever uploads can add to a file: its name, its labels, and details of their own.
+create function pg_temp.details(p_sql text) returns text language plpgsql as $$
+begin
+    execute p_sql;
+    return 'done';
+exception when others then
+    return sqlstate || ' ' || sqlerrm;
+end;
+$$;
+select pg_temp.ok('a file can have ordinary details',
+    pg_temp.details(format('insert into storage.objects (bucket_id, name, owner_id, metadata, user_metadata) values (''project-images'', ''m0060/details'', %L, ''{"size": 1, "cacheControl": "max-age=3600"}'', ''{"a": "b"}'')', pg_temp.uid(6))) = 'done');
+select pg_temp.ok('but not long ones: ' || part, pg_temp.details(format(p_sql, repeat('x', 3000))) = '42501 The details of this file are too long.', pg_temp.details(format(p_sql, repeat('x', 3000))))
+    from (values
+        ('its name', format('insert into storage.objects (bucket_id, name, owner_id) values (''project-images'', %%L, %L)', pg_temp.uid(6))),
+        ('its labels', format('insert into storage.objects (bucket_id, name, owner_id, metadata) values (''project-images'', ''m0060/x'', %L, jsonb_build_object(''cacheControl'', %%L))', pg_temp.uid(6))),
+        ('those of its owner', format('insert into storage.objects (bucket_id, name, owner_id, user_metadata) values (''project-images'', ''m0060/x'', %L, jsonb_build_object(''a'', %%L))', pg_temp.uid(6))),
+        ('those of its owner, later', 'update storage.objects set user_metadata = jsonb_build_object(''a'', %L) where name = ''m0060/details'''),
+        ('its name, later', 'update storage.objects set name = %L where name = ''m0060/details''')
+    ) as t (part, p_sql);
+
+create function pg_temp.account(p_length integer) returns text language sql as $$
+    select pg_temp.details(format('update auth.users set raw_user_meta_data = raw_user_meta_data || jsonb_build_object(''a'', repeat(''x'', %s)) where id = %L', p_length, pg_temp.uid(4)));
+$$;
+select pg_temp.ok('an account can have details', pg_temp.account(9900) = 'done');
+select pg_temp.ok('but not long ones', pg_temp.account(10000) = '23514 These account details are too long.', pg_temp.account(10000));
+select pg_temp.ok('a new one neither',
+    pg_temp.details(format('insert into auth.users (id, email, raw_user_meta_data) values (%L, ''m0060-long@example.test'', jsonb_build_object(''a'', repeat(''x'', 10000)))', pg_temp.uid(9))) like '23514 %');
+set local session_replication_role = replica;
+select pg_temp.account(20000);
+set local session_replication_role = origin;
+select pg_temp.ok('who has longer ones already can change them', pg_temp.account(19000) = 'done');
+select pg_temp.ok('but not make them longer', pg_temp.account(19010) like '23514 %');
 
 -- ---------------------------------------------------------------------
 -- 3. Notifications

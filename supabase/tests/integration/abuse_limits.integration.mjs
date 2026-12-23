@@ -29,9 +29,9 @@ function sql(query) {
     if (run.status !== 0) throw new Error(run.stderr.toString());
     return run.stdout.toString().trim();
 }
-async function http(path, token, body, headers = {}) {
+async function http(path, token, body, headers = {}, method = "POST") {
     const response = await fetch(API + path, {
-        method: "POST",
+        method,
         headers: { apikey: ANON_KEY, authorization: `Bearer ${token}`, "content-type": Buffer.isBuffer(body) ? "image/jpeg" : "application/json", ...headers },
         body: Buffer.isBuffer(body) ? body : JSON.stringify(body)
     });
@@ -44,8 +44,10 @@ async function newUser() {
     const draft = (await http("/rest/v1/project_drafts", token, { user_id: id, title: "Synthetic", category: "workstation" }, { prefer: "return=representation" })).json[0].id;
     return {
         id,
+        draft: changes => http(`/rest/v1/project_drafts?id=eq.${draft}`, token, changes, { prefer: "return=representation" }, "PATCH"),
+        details: data => http("/auth/v1/user", token, { data }, {}, "PUT"),
         rpc: (name, args) => http(`/rest/v1/rpc/${name}`, token, args),
-        add: size => http(`/storage/v1/object/project-images/projects/${draft}/${crypto.randomUUID()}.jpg`, token, Buffer.alloc(size, 1)),
+        add: (size, headers) => http(`/storage/v1/object/project-images/projects/${draft}/${crypto.randomUUID()}.jpg`, token, Buffer.alloc(size, 1), headers),
         avatar: size => http(`/storage/v1/object/project-images/avatars/${id}/500.jpg`, token, Buffer.alloc(size, 1), { "x-upsert": "true" })
     };
 }
@@ -54,7 +56,7 @@ const plant = (user, count, size) => sql(`set session_replication_role = replica
     insert into storage.objects (bucket_id, name, owner_id, version, metadata)
     select 'project-images', 'projects/${crypto.randomUUID()}/' || n, '${user.id}', gen_random_uuid()::text, '{"size": ${size}}' from generate_series(1, ${count}) as n`);
 const files = user => sql(`select count(*) from storage.objects where owner_id = '${user.id}'`);
-const NO_ROOM = "You have no room for more files. Please delete some first.";
+const NO_ROOM = "You have no room for more pictures. Those in published versions count too; deleting a whole build makes room.";
 const refused = answers => answers.filter(answer => !answer.ok);
 
 // --- Number of files
@@ -73,7 +75,17 @@ const first = await large.add(800), second = await large.add(800);
 check("200 MB are the most", first.ok && !second.ok && second.json.message === NO_ROOM, `${first.text} ${second.text}`);
 check("and somebody else has their own room", (await (await newUser()).add(800)).ok);
 
+// --- The details of a file and of an account
+const labelled = await newUser(), details = size => ({ "x-metadata": btoa(JSON.stringify({ note: "x".repeat(size) })) });
+check("a file can have a note", (await labelled.add(10, details(100))).ok);
+const long = await labelled.add(10, details(3000));
+check("but not a long one, and is then not kept", long.status < 500 && long.json.message === "The details of this file are too long." && files(labelled) === "1", long.text);
+check("nor can an account", (await labelled.details({ note: "x".repeat(100) })).ok && !(await labelled.details({ note: "x".repeat(10_000) })).ok);
+
 // --- Rows
+const tooLong = await labelled.draft({ description: "x".repeat(200_000) });
+check("a draft that is too long gets \"too large\" and the reason", tooLong.status === 413 && tooLong.json.message === "This is too long to save. Please shorten it.", tooLong.text);
+check("and can still be saved when it is shorter", (await labelled.draft({ description: "x".repeat(190_000) })).ok);
 const build = crypto.randomUUID(), writer = await newUser();
 sql(`insert into public.builds (id, user_id, title, slug, description, category, visibility) values ('${build}', '${many.id}', 'Synthetic', '${build}', 'd', 'workstation', 'public');
     insert into public.write_counts (user_id, kind, since, writes) values ('${writer.id}', 'comments', now(), 55)`);

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Editor — what it says when saving fails</title>
+</head>
+<body>
+    <h1>Editor — what it says when saving fails</h1>
+    <p>
+        The real js/services/draftAutosave.js and
+        js/pages/editor/editorStatus.js, connected the way
+        js/pages/editor/app.js does it, with a save that fails.
+    </p>
+    <p id="status"></p>
+    <pre id="results"></pre>
+
+    <script type="module">
+        import { createAutosaveController } from "../js/services/draftAutosave.js";
+        import { setEditorStatus } from "../js/pages/editor/editorStatus.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass, detail });
+        const statusEl = document.getElementById("status");
+        const TOO_LONG = "This is too long to save. Please shorten it.";
+        let answer;
+
+        const autosave = createAutosaveController({
+            draftId: "editorSaveError-test",
+            save: async () => {
+                if (answer) throw answer;
+            },
+            onStatusChange: (status, savedAt, error) => setEditorStatus(statusEl, status, savedAt, error)
+        });
+        async function saveWith(error) {
+            answer = error;
+            autosave.scheduleSave({ title: "Draft" });
+            const thrown = await autosave.flushNow().then(() => null, error => error);
+            return { thrown, said: statusEl.textContent };
+        }
+
+        const tooLong = await saveWith({ code: "PT413", message: TOO_LONG });
+        test("a draft that is too long: the person reads why", tooLong.said === TOO_LONG, tooLong.said);
+        test("whoever asked for the save gets the error too", tooLong.thrown === answer);
+        test("and nothing that was typed is lost", autosave.hasPendingChanges());
+
+        for (const error of [
+            new TypeError("Failed to fetch"),
+            { code: "23514", message: 'new row for relation "project_drafts" violates check constraint' },
+            { code: "", message: "" }
+        ]) {
+            const { said } = await saveWith(error);
+            test(`no technical text for "${error.message}"`, said === "Couldn't save — retrying", said);
+        }
+
+        const fine = await saveWith(null);
+        test("the next save that works says so", fine.said.startsWith("Last saved") && !autosave.hasPendingChanges(), fine.said);
+
+        const editor = await (await fetch("../js/pages/editor/app.js")).text();
+        test("the editor passes the error on", /onStatusChange: \(status, savedAt, error\) => \{\s+setEditorStatus\(statusEl, status, savedAt, error\);/.test(editor));
+
+        const passCount = results.filter(result => result.pass).length;
+        document.getElementById("results").textContent = results
+            .map(({ name, pass, detail }) => `${pass ? "PASS" : "FAIL"} ${name}${pass ? "" : ` (${detail})`}`)
+            .join("\n");
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>

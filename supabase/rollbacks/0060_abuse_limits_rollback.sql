@@ -8,9 +8,11 @@ begin;
 -- Give up rather than queue behind a long transaction and block the site.
 set local lock_timeout = '5s';
 
+drop trigger limit_account_details on auth.users;
 drop trigger limit_uploads on storage.objects;
-drop function public.limit_uploads();
+drop function public.limit_account_details(), public.limit_uploads();
 drop function public.limit_writes() cascade; -- with its triggers
+drop function public.json_size(jsonb);
 drop table public.write_counts;
 
 -- As 0031 left it.

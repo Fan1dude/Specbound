@@ -4,7 +4,8 @@
 -- Limits far above what anybody does by hand:
 --
 -- 1. How many new rows one person can add in a time, and how long one may be.
--- 2. How many files one person can keep, and how much they may hold in all.
+-- 2. How many files one person can keep, how much they may hold in all, and how
+--    long the details of a file and of an account may be.
 -- 3. Whoever does and undoes a like, save or follow tells the other person
 --    once a day.
 -- 4. A visit is remembered for the 30 minutes in which it does not count
@@ -19,6 +20,24 @@ begin;
 
 -- Give up rather than queue behind a long transaction and block the site.
 set local lock_timeout = '5s';
+
+-- How many bytes a value has, for the limits below. A number of more than 100
+-- digits counts as endless; nothing on the site has one.
+create function public.json_size(p_value jsonb)
+returns integer
+language sql
+stable
+set search_path = ''
+as $$
+    select case
+        when exists (
+            select 1 from jsonb_path_query(p_value, 'strict $.** ? (@.type() == "number")') as n
+            where abs(n::numeric) > 1e100 or scale(n::numeric) > 100
+        ) then 2147483647
+        -- Of a copy: what is stored already can be compressed.
+        else pg_column_size(jsonb_build_array(p_value))
+    end;
+$$;
 
 -- 1.
 create table public.write_counts (
@@ -50,7 +69,7 @@ declare
     v_most integer := tg_argv[0];
     v_span interval := tg_argv[1];
     v_longest integer := tg_argv[2];
-    v_size integer := octet_length(to_jsonb(new)::text);
+    v_size integer := public.json_size(to_jsonb(new));
     v_writes integer;
 begin
     -- The server's own work.
@@ -58,9 +77,12 @@ begin
         return new;
     end if;
 
+    -- The site shows both texts. The API answers with 413 and 429, "too large"
+    -- and "too many requests".
+
     -- What is too long already can still be saved, only not longer than it is.
-    if v_size > v_longest and (tg_op = 'INSERT' or v_size > octet_length(to_jsonb(old)::text)) then
-        raise exception 'This is too long to save. Please shorten it.' using errcode = 'check_violation';
+    if v_size > v_longest and (tg_op = 'INSERT' or v_size > public.json_size(to_jsonb(old))) then
+        raise exception 'This is too long to save. Please shorten it.' using errcode = 'PT413';
     end if;
 
     if tg_op = 'INSERT' then
@@ -71,7 +93,6 @@ begin
             since = case when w.since > now() - v_span then w.since else now() end
         returning w.writes into v_writes;
 
-        -- The site shows this text. The API answers with 429, "too many requests".
         if v_writes > v_most then
             raise exception 'That was a lot in a short time. Please try again later.' using errcode = 'PT429';
         end if;
@@ -87,23 +108,27 @@ declare
 begin
     for v in
         select * from (values
-            ('comments', 60, '1 hour', 20000),
-            ('likes', 300, '1 hour', 1000),
-            ('saved_builds', 300, '1 hour', 1000),
-            ('follows', 200, '1 hour', 1000),
-            ('content_reports', 20, '1 hour', 5000),
-            ('feedback_submissions', 10, '1 hour', 20000),
-            ('component_submissions', 60, '1 day', 5000),
-            ('saved_setup_categories', 100, '1 day', 2000),
-            ('project_drafts', 50, '1 day', 200000),
-            ('project_media', 500, '1 day', 5000),
-            ('build_revisions', 100, '1 day', 300000)
-        ) as t (name, most, span, longest)
+            ('comments', 'insert', 60, '1 hour', 20000),
+            ('likes', 'insert', 300, '1 hour', 1000),
+            ('saved_builds', 'insert', 300, '1 hour', 1000),
+            ('follows', 'insert', 200, '1 hour', 1000),
+            -- Moderators add something to these later, which must always fit.
+            ('content_reports', 'insert', 20, '1 hour', 5000),
+            ('feedback_submissions', 'insert', 10, '1 hour', 20000),
+            ('component_submissions', 'insert', 60, '1 day', 5000),
+            -- Whoever made these can also change them.
+            ('saved_setup_categories', 'insert or update', 100, '1 day', 2000),
+            ('project_drafts', 'insert or update', 50, '1 day', 200000),
+            ('project_media', 'insert or update', 2000, '1 day', 5000),
+            -- One for each picture of a published version.
+            ('build_revisions', 'insert', 100, '1 day', 300000),
+            ('revision_media', 'insert', 5000, '1 day', 5000)
+        ) as t (name, events, most, span, longest)
     loop
         execute format(
-            'create trigger limit_writes before insert or update on public.%I
+            'create trigger limit_writes before %s on public.%I
                 for each row execute function public.limit_writes(%L, %L, %L)',
-            v.name, v.most, v.span, v.longest);
+            v.events, v.name, v.most, v.span, v.longest);
     end loop;
 end;
 $$;
@@ -127,6 +152,13 @@ begin
         return new;
     end if;
 
+    -- Storage passes on the text of an error with this code, and the site shows it.
+
+    -- These details come from whoever uploads. The site's own have about 400 bytes.
+    if public.json_size(jsonb_build_array(new.name, new.metadata, new.user_metadata)) > 3000 then
+        raise exception 'The details of this file are too long.' using errcode = 'insufficient_privilege';
+    end if;
+
     -- One upload of a person after the other, so that each sees the one before.
     perform pg_advisory_xact_lock(hashtextextended('limit_uploads:' || new.owner_id, 0));
 
@@ -144,9 +176,9 @@ begin
         return new;
     end if;
 
-    -- Storage passes on the text of an error with this code, and the site shows it.
     if v_bytes + v_size > 200000000 or (v_replaced is null and v_files >= 2000) then
-        raise exception 'You have no room for more files. Please delete some first.' using errcode = 'insufficient_privilege';
+        raise exception 'You have no room for more pictures. Those in published versions count too; deleting a whole build makes room.'
+            using errcode = 'insufficient_privilege';
     end if;
 
     return new;
@@ -154,10 +186,33 @@ end;
 $$;
 
 create trigger limit_uploads
-    before insert or update of metadata on storage.objects
+    before insert or update of name, metadata, user_metadata on storage.objects
     for each row execute function public.limit_uploads();
 
-revoke all on function public.limit_writes(), public.limit_uploads() from public, anon, authenticated;
+-- Whoever has an account can save details with it. The site's own have about 100 bytes.
+create function public.limit_account_details()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_size integer := public.json_size(new.raw_user_meta_data);
+begin
+    if v_size > 10000 and (tg_op = 'INSERT' or v_size > public.json_size(old.raw_user_meta_data)) then
+        raise exception 'These account details are too long.' using errcode = 'check_violation';
+    end if;
+
+    return new;
+end;
+$$;
+
+create trigger limit_account_details
+    before insert or update of raw_user_meta_data on auth.users
+    for each row execute function public.limit_account_details();
+
+revoke all on function public.json_size(jsonb), public.limit_writes(), public.limit_uploads(), public.limit_account_details()
+    from public, anon, authenticated;
 
 -- 3. As in 0031, plus the check for one from the same day.
 create or replace function public.create_notification(

@@ -1,4 +1,4 @@
-export function setEditorStatus(statusEl, status, savedAt) {
+export function setEditorStatus(statusEl, status, savedAt, error) {
     switch (status) {
         case "unsaved":
             statusEl.textContent = "Unsaved changes";
@@ -9,7 +9,11 @@ export function setEditorStatus(statusEl, status, savedAt) {
             return;
 
         case "error":
-            statusEl.textContent = "Couldn't save — retrying";
+            // With a code like PT413, the database's text is meant for
+            // people: trying again does not help until they change something.
+            statusEl.textContent = error?.code?.startsWith("PT")
+                ? error.message
+                : "Couldn't save — retrying";
             return;
 
         default:
