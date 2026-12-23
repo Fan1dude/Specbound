@@ -9,7 +9,7 @@
 -- 1. builds.updated_at had no time zone. Browsers read such a date as local
 --    time, so west of Greenwich a project seemed to change hours after it did,
 --    and the Workshop overlooked changes made soon after publishing.
--- 2. views and likes_count ended at 32,767. The next one would have failed.
+-- 2. views, likes_count, featured_order and progress had a smaller type.
 -- 3. Columns that are always filled in could be empty.
 --
 -- On a database made from these migrations it changes nothing.
