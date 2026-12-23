@@ -1,6 +1,6 @@
 # Specbound Architecture
 
-Status: Authoritative. Approved 2026-07-28. Supersedes `archive/architecture-v0.7.md`.
+Status: Authoritative. Approved 2026-07-28, facts brought up to date 2026-12-23. Supersedes `archive/architecture-v0.7.md`.
 
 This is a short current map of how the system is actually built, not a restatement of the detailed docs it points to. For the two areas with real depth — auth/RLS and storage — read `AUTH_ARCHITECTURE.md` and `STORAGE_ARCHITECTURE.md` directly; this document won't duplicate them.
 
@@ -18,12 +18,13 @@ This is a deliberate choice, not a gap — see `ENGINEERING_STANDARDS.md` and th
 
 ```
 assets/        static assets only
-css/           base/, components/, layout/, pages/, themes/
-js/            components/, config/, core/, features/, pages/, repositories/, services/, utils/
+css/           base/, components/, layout/, pages/
+js/            components/, config/, core/, features/, pages/, repositories/, services/, utils/, vendor/ (the Supabase library)
 pages/         HTML pages only
-supabase/      migrations/ (each with a paired rollback), functions/ (Edge Functions, since Milestone 23), policies.sql, schema.sql, triggers.sql
+supabase/      migrations/ and rollbacks/, functions/ (Edge Functions), schedules/ (database jobs, installed by hand), tests/, migrations.md
 docs/          this folder
-tests/         manual browser test harnesses (*.test.html)
+tests/         browser tests (*.test.html), run by CI
+tools/         ci/ (checks and test runners), backup/ (encrypted backups)
 ```
 
 See `ENGINEERING_STANDARDS.md` for the full naming and layering conventions. The short version, enforced in practice: Pages assemble. Components render. Services perform business logic. Repositories are the only thing allowed to talk to Supabase. Utilities are pure and never touch the DOM.
@@ -34,13 +35,16 @@ See `ENGINEERING_STANDARDS.md` for the full naming and layering conventions. The
 
 Using the terminology from `TERMINOLOGY.md` (see that document's Deprecated Terms table for how these map onto current table/file names, which have not been renamed):
 
-- **Builder** → `profiles` table. Created via an untracked `auth.users` trigger, not a migration — see `AUTH_ARCHITECTURE.md` for the full story and `DATABASE.md` for the plan to formalize it.
+- **Builder** → `profiles` table. Created by a trigger on `auth.users` (`0000_baseline_pre_tracked_tables.sql`).
 - **Project** → `builds` (published) and `project_drafts` (private editing state), linked via `project_media` and `revision_media` for images.
-- **Build Log** → `build_revisions`.
+- **Build Log** → `build_revisions`: the state of the project at that moment, which never changes, and the words of the log, which its owner can correct.
 - **Comments, Follows, Notifications** → `comments`, `follows`, `notifications` tables. Approved community features per `SCOPE.md`.
-- **Likes, Activity Feed** → `likes` table, `activity_feed` view. Exist today, not approved for Version 1 per `SCOPE.md` — see that document's Known Gap section.
+- **Likes, Saves, Activity Feed** → `likes` and `saved_builds` tables, `get_activity_feed()`. Approved, see `SCOPE.md`.
+- **Parts** → `components` and the tables around it, see Milestone 19 below.
+- **Trust and safety** → `content_reports`, `moderation_actions`, `legal_holds`, `feedback_submissions`, `profile_roles`, `agreements`.
+- **Running the site** → `account_deletion_jobs` and `account_deletion_challenges`, `write_counts` (limits), `client_errors` (`OPERATIONS.md` §7).
 
-Every user-owned table has Row Level Security enabled. See `DATABASE.md` for the conventions this is built on.
+Every table has Row Level Security enabled. `supabase/tests/access_matrix.test.sql` says for each one who may do what, and fails for a table that it does not know. See `DATABASE.md` for the conventions this is built on.
 
 ---
 

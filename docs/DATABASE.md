@@ -2,7 +2,7 @@
 
 Status: Authoritative. Approved 2026-07-28.
 
-These conventions are already followed consistently across all 18 migrations — this document writes them down for the first time so a future migration can be checked against something.
+These conventions are already followed consistently across all migrations — this document writes them down for the first time so a future migration can be checked against something.
 
 ---
 
@@ -22,7 +22,7 @@ UUID primary keys, generated via `gen_random_uuid()` (the `pgcrypto` extension),
 
 # Row Level Security
 
-Every user-owned table has RLS enabled. No exceptions, no "temporarily disabled for testing." This has held across all 18 migrations to date — keep it that way.
+Every user-owned table has RLS enabled. No exceptions, no "temporarily disabled for testing." This has held across all migrations to date — keep it that way.
 
 Public data (e.g. builder profiles, published projects) gets an explicit, deliberate public SELECT policy — never exposed by leaving RLS off.
 

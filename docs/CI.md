@@ -2,7 +2,7 @@
 
 Status: Authoritative. Added Milestone 17, 2026-07-29.
 
-This document describes what runs automatically on every push/PR (`.github/workflows/ci.yml`), what the CI tooling under `tools/ci/` does, and — just as importantly — what still requires manual browser verification. It does not change local development: opening HTML files directly, or serving the repo with `.claude/nocache_server.py`, still works exactly as before. CI tooling is only needed to run the automated checks described below; it is not a build step for the site itself (see `docs/DEPLOYMENT.md`).
+This document describes what runs automatically on every push/PR (`.github/workflows/ci.yml`), what the CI tooling under `tools/ci/` does, and — just as importantly — what still requires manual browser verification. It does not change local development: serve the repo with `.claude/nocache_server.py`. CI tooling is only needed to run the automated checks described below; it is not a build step for the site itself (see `docs/DEPLOYMENT.md`).
 
 ---
 
