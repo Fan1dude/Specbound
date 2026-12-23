@@ -1,0 +1,47 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+// A problem whose message is safe to show and to log.
+export class Problem extends Error {}
+
+export const sha256 = data => createHash("sha256").update(data).digest("hex");
+
+// A checkout on Windows can have CRLF line ends, which the shell inside a container cannot read.
+export const script = name => readFileSync(new URL(`../sql/${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+
+const secrets = new Set();
+export function hide(value) {
+    if (value) secrets.add(String(value));
+    return value;
+}
+
+export function mask(text) {
+    let shown = String(text);
+    for (const secret of secrets) shown = shown.replaceAll(secret, "***");
+    return shown.replace(/(sbp_|sb_secret_|sb_publishable_|eyJ)[\w.-]+/g, "$1***");
+}
+
+// Runs a program and returns what it prints. An error says which step failed, and quotes the program's own message
+// only where that cannot hold personal data (`explain`).
+export function run(step, command, args, { input, env, cwd, explain = false, timeout = 120_000 } = {}) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, windowsHide: true });
+        const out = [], err = [];
+        let late = false;
+        const timer = setTimeout(() => { late = true; child.kill(); }, timeout);
+        child.stdout.on("data", chunk => out.push(chunk));
+        child.stderr.on("data", chunk => err.push(chunk));
+        child.stdin.on("error", () => {}); // It may stop reading early; the exit code tells.
+        child.on("error", error => { clearTimeout(timer); reject(new Problem(`${step}: could not start (${error.code})`)); });
+        child.on("close", code => {
+            clearTimeout(timer);
+            if (code === 0) return resolve(Buffer.concat(out));
+            // The Supabase CLI puts the message on its normal output when that is JSON.
+            const words = Buffer.concat(err).toString().trim() || /"message":"([^"]+)/.exec(Buffer.concat(out).toString())?.[1] || "";
+            const said = explain ? words.split(/\r?\n/).slice(-3).join(" | ").slice(-400) : "";
+            reject(new Problem(mask(`${step}: ${late ? "took too long" : `failed (exit ${code})`}${said && `: ${said}`}`)));
+        });
+        child.stdin.end(input);
+    });
+}

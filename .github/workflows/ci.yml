@@ -23,6 +23,7 @@ jobs:
       - run: node tools/ci/check-security-headers.js
       - run: node tools/ci/check-crawl-policy.js
       - run: node tools/ci/check-deploy-artifact.js
+      - run: node --test tools/backup/test/unit.test.js
 
   browser-tests:
     name: Browser test suite (tests/*.test.html)
