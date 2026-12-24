@@ -36,8 +36,9 @@ password, is in it too. It stops working when it expires, as it would have anywa
 ## Setting it up
 
 **Each step needs the adult owner's approval**, because the result can read
-everything in production. Migration `0060` has to be applied first: it limits how
-much one person can add in a day, and with it how fast the backups can grow.
+everything in production. Before backups become regular (step 8), migration `0060` has
+to be applied: it limits how much one person can add in a day, and with it how fast the
+backups can grow. A single backup before a risky change does not have to wait for it.
 
 1. **Decide two things.** How long backups are kept ([below](#how-long-they-are-kept));
    the privacy policy has to say so too. And where the second copy goes: storage

@@ -62,6 +62,7 @@ function Find-Download($place, $since) {
 }
 
 # Waits for the upload, has a person download the folder in the browser, and compares what comes back.
+# The zip file is deleted only if it is that folder and nothing else.
 function Confirm-Upload($toolHome, $folder) {
     Write-Host "`nUploading to Google Drive. Leave this computer on and online." -ForegroundColor Cyan
     $until = (Get-Date).AddSeconds($Wait)
@@ -74,20 +75,29 @@ function Confirm-Upload($toolHome, $folder) {
     Open-DriveFolder $folder
     Write-Host "`nIn the browser: click the folder's name at the top, then Download. Google makes one zip file of it." -ForegroundColor Cyan
     Write-Host "Use Chrome or Edge, in a normal window. Do not open the zip file. This window waits for it in $place"
-    $until = (Get-Date).AddSeconds($Wait)
-    while (-not ($zip = Find-Download $place $since) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 1 }
-    if (-not $zip) { Stop-Guide "No zip file from Google has come, so nothing shows that the copy has arrived. The backup is not finished. Start this again." }
+    while ($true) {
+        $until = (Get-Date).AddSeconds($Wait)
+        while (-not ($zip = Find-Download $place $since) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 1 }
+        if ($zip) { break }
+        Write-Host "`nNo zip file from Google has come to $place, so nothing shows that the copy has arrived." -ForegroundColor Yellow
+        Confirm-Word "If the browser saved it elsewhere, move it there. Wait once more?" "AGAIN"
+    }
 
+    $same = $false
     $unpacked = Join-Path $base "download-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
         $kit = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter "private-key.asc")
-        if ($kit.Count -ne 1) { Stop-Guide "That zip file holds something else. Download the whole folder '$(Split-Path $folder -Leaf)'." }
+        $inside = if ($kit.Count -eq 1) { $kit[0].DirectoryName + "\" }
+        $others = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Force | Where-Object { -not $inside -or -not $_.FullName.StartsWith($inside) })
+        if ($others.Count) { Stop-Guide "That zip file holds something else too. Download only the folder '$(Split-Path $folder -Leaf)'." }
         Invoke-Tool @("confirm", "--home", $toolHome, "--from", $kit[0].DirectoryName)
+        $same = $true
     } finally {
         Remove-Item -LiteralPath $unpacked -Recurse -Force
+        if (-not $same) { Write-Host "The zip file is still there: $zip" }
     }
     Remove-Item -LiteralPath $zip -Force
     Write-Host "Deleted the zip file again: $zip"
@@ -108,7 +118,7 @@ if ($Practice) {
         Write-Host "`nPASSED: made-up data went to Google Drive and came back unchanged." -ForegroundColor Green
     } finally {
         foreach ($made in $folder, $toolHome) { if (Test-Path -LiteralPath $made) { Remove-Item -LiteralPath $made -Recurse -Force } }
-        Write-Host "Removed the made-up data. Google keeps it in the trash for 30 days."
+        Write-Host "Removed the made-up data from Google Drive and this computer. Google keeps it in the trash for 30 days."
     }
     exit 0
 }
@@ -121,7 +131,7 @@ Show-Check $reviewed "The tool is the reviewed version, unchanged" "Expected $Co
 Show-Check (Test-Path (Join-Path $PSScriptRoot "node_modules")) "The tool is installed" "In its folder, run: npm ci"
 $root = Find-Drive
 Show-Check ([bool]$root) "Google Drive is running ($root)" "Start Google Drive and sign in with the account that is to hold the second copy."
-Show-Check (Test-Path (Join-Path $base "practice-passed.json")) "The practice with made-up data has passed" "Start 'Practice backup.cmd' first."
+Show-Check (Test-Path (Join-Path $base "practice-passed.json")) "The practice with made-up data has passed" "Do that first: guide.ps1 -Practice"
 $freeMemory = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
 $docker = Test-Docker
 Show-Check ($docker -or $freeMemory -ge 6) "Enough free memory ($freeMemory GB)" "Docker needs about 6 GB. Save your work and close large programs first."
@@ -129,13 +139,15 @@ $freeDisk = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
 Show-Check ($freeDisk -ge 10) "Enough room on drive C ($freeDisk GB)" "At least 10 GB should be free."
 Show-Check $docker "Docker Desktop is running" "This guide can start it."
 $lock = (New-Object -ComObject Shell.Application).NameSpace("C:").Self.ExtendedProperty("System.Volume.BitLockerProtection")
-$encrypted = $lock -eq 1 -or $lock -eq 3 -or $lock -eq 5
-Show-Check $encrypted "Drive C is encrypted (BitLocker)" "Off. Your decision: turn it on first, or accept it for this one backup. This guide does not change it."
-$isSet = Test-Path (Join-Path $backupHome "config.json")
+$encrypted = $lock -eq 1 # The other numbers mean off, not finished, or suspended.
+Show-Check $encrypted "Drive C is encrypted (BitLocker)" "Off, not finished, or suspended. Your decision: turn it on first, or accept it for this one backup. This guide does not change it."
+$configFile = Join-Path $backupHome "config.json"
+$isSet = Test-Path $configFile
 Write-Host "  Keys: $(if ($isSet) { 'set up already' } else { 'not made yet' })"
 if ($CheckOnly) { Write-Host "`nOnly looked. $script:open open."; exit 0 }
 if (-not $reviewed) { Stop-Guide "The tool is not the reviewed version." }
 if (-not $Project) { Stop-Guide "Say which project: -Project <ref>" }
+if ($isSet -and ([IO.File]::ReadAllText($configFile) | ConvertFrom-Json).source -cne $Project) { Stop-Guide "The keys here belong to another project. See $configFile" }
 if (-not $root) { Stop-Guide "Google Drive is not running, or not signed in." }
 if (-not (Test-Path (Join-Path $base "practice-passed.json"))) { Stop-Guide "Do the practice with made-up data first." }
 
@@ -148,6 +160,8 @@ Write-Host "    backups. Whoever gets the files still cannot open them without t
 Write-Host "  - Whoever gets into that Google account, or this computer, can delete the copy. Use 2-Step Verification."
 Write-Host "  - What is deleted stays in the trash for 30 days and takes up room until then."
 Write-Host "  - Nobody may share the folder. If the account is lost, so is this copy."
+Write-Host "Two things to settle before backups become regular (README.md, 'Setting it up'): the privacy policy has to say how"
+Write-Host "long they are kept, and migration 0060 has to be applied. Until you turn on deleting, every backup stays."
 Confirm-Word "Are you the adult owner, and do you approve this copy of the real data, here and in Google Drive?" "APPROVE"
 if (-not $encrypted) { Confirm-Word "Drive C is not encrypted. Windows may write parts of memory to it. Accept that for this one backup?" "ACCEPT" }
 
@@ -173,8 +187,13 @@ if (-not $isSet) {
     Confirm-Word "Are the password manager and paper ready, and is nobody else watching or recording this screen?" "READY"
     Invoke-Tool @("setup", $Project)
 }
-$config = @{ source = $Project; copies = @($second); cloud = $second; deleteOld = $false } | ConvertTo-Json
-[IO.File]::WriteAllText((Join-Path $backupHome "config.json"), $config, (New-Object Text.UTF8Encoding $false))
+# Adds Google Drive to what is set, and leaves other copies and "deleteOld" as they are.
+$config = [IO.File]::ReadAllText($configFile) | ConvertFrom-Json
+$copies = @(@($config.copies) | Where-Object { $_ })
+if ($copies -cnotcontains $second) { $copies += $second }
+$config | Add-Member -Force -NotePropertyName copies -NotePropertyValue $copies
+$config | Add-Member -Force -NotePropertyName cloud -NotePropertyValue $second
+[IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 
 Write-Host "`nIn Supabase, in your own browser:" -ForegroundColor Cyan
 Write-Host "  1. The project, Settings, API Keys: add a secret key named  backups  . Do not copy it."

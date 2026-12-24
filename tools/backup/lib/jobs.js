@@ -74,12 +74,14 @@ export function checkNew(home, source) {
 
 export async function setup(home, source, code) {
     checkNew(home, source);
-    const files = { ...await newKeys(code), "HOW TO RESTORE.txt": HOW_TO, "config.json": `${JSON.stringify({ source, copies: [], deleteOld: false }, null, 4)}\n` };
+    const files = { ...await newKeys(code), "HOW TO RESTORE.txt": HOW_TO };
+    const write = (name, data) => writeFileSync(join(home, name), data, { flag: "wx", mode: 0o600, flush: true });
     mkdirSync(backupsIn(home), { recursive: true });
-    for (const [name, data] of Object.entries(files)) writeFileSync(join(home, name), data, { flag: "wx", mode: 0o600, flush: true });
+    for (const [name, data] of Object.entries(files)) write(name, data);
     const check = Buffer.from("A round trip with the keys as they were saved.");
     if (!(await decrypt(await encrypt(check, join(home, "public-key.asc")), join(home, "private-key.asc"), code)).equals(check)) throw new Problem("The new keys do not work.");
     trustedKey(home, code);
+    write("config.json", `${JSON.stringify({ source, copies: [], deleteOld: false }, null, 4)}\n`); // Last: with it, backups can be made.
 }
 
 async function useSavedToken(home) {
@@ -262,7 +264,8 @@ export async function status(home, say) {
             problem(`${folder}: ${id}: ${why ?? `made with problems: ${some(manifest.differences, "difference")}, ${some(manifest.unreadable, "unreadable file")}`}`);
         }
         if (folder === main) newest = good;
-        if (folder === cloud && newest && !isConfirmed(home, newest)) problem(`${folder}: nothing shows that ${newest.id} has arrived in the cloud. Download it from there and run "confirm"`);
+        if (folder === cloud && newest && good?.id !== newest.id) problem(`${folder}: ${newest.id} is not in it, so it is not in the cloud either`);
+        else if (folder === cloud && newest && !isConfirmed(home, newest)) problem(`${folder}: nothing shows that ${newest.id} has arrived in the cloud. Download it from there and run "confirm"`);
         if (unknown.length) problem(`${folder} also contains: ${shorten(unknown)}`);
         const keys = missingFromKit(home, folder);
         if (keys.length) problem(`${folder}: missing, or not the same as in ${home}: ${keys.join(", ")}`);

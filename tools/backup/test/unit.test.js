@@ -302,11 +302,18 @@ test("a copy in the cloud counts only once a download of it is the same as here"
     assert.equal(confirm(home, back(), say), true);
     assert.ok(said[0].includes(id) && said[0].includes(sha256(readFileSync(join(main, id, "backup.tar.gpg")))));
     assert.equal(await unproven(), undefined);
+    remove(synced, id);
+    assert.equal(await status(home, say), false);
+    assert.ok(said.some(line => line.includes(`${id} is not in it`)), "a copy that was deleted in the cloud later is missed");
+    copyTo(home, main, synced, publicKey, id);
     writeFileSync(join(home, "confirmed.json"), JSON.stringify({ id, sha256: sha256("other") }));
     assert.ok(await unproven());
     confirm(home, back(), say);
     const next = add(main, now);
-    assert.match(await unproven(), new RegExp(next), "each backup needs its own proof, also one that was never copied");
+    await unproven();
+    assert.ok(said.some(line => line.includes(`${next} is not in it`)), "one that was never copied is missed");
+    copyTo(home, main, synced, publicKey, next);
+    assert.match(await unproven(), new RegExp(next), "each backup needs its own proof");
     assert.ok(existsSync(join(synced, old)));
 });
 
@@ -314,10 +321,11 @@ test("the guide believes only a download from Google that is the same as what wa
     const google = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://drive.usercontent.google.com/download?id=x\r\n";
     const mark = (file, name, text) => writeFileSync(`${file}:${name}`, text);
     // Does what Google Drive and a person with a browser would do.
-    const practise = async (name, { origins, damage = false, wait = 60 }) => {
+    const practise = async (name, { origins, damage = false, more = false, old = false, wait = 60 }) => {
         const drive = folder(`${name}/drive`), downloads = folder(`${name}/downloads`), data = folder(`${name}/data`);
+        if (old) mark(join(downloads, "old.zip"), "Zone.Identifier", google);
         let shown = "";
-        const guide = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HERE, "guide.ps1"), "-Practice", "-NoBrowser", "-Drive", drive, "-Downloads", downloads, "-Wait", String(wait)], { env: { ...process.env, LOCALAPPDATA: data }, windowsHide: true });
+        const guide = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HERE, "guide.ps1"), "-Practice", "-NoBrowser", "-Drive", drive, "-Downloads", downloads, "-Wait", String(wait)], { env: { ...process.env, LOCALAPPDATA: data }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
         for (const stream of [guide.stdout, guide.stderr]) stream.on("data", chunk => { shown += chunk; });
         const ended = new Promise(done => guide.on("close", done));
         const until = async expected => {
@@ -337,10 +345,11 @@ test("the guide believes only a download from Google that is the same as what wa
         assert.match(shown, /everything has arrived[^]*folders\/f{33}/);
         const copy = folder(`${name}/browser`);
         cpSync(sent, join(copy, made), { recursive: true });
+        if (more) writeFileSync(join(folder(`${name}/browser/Family photos`), "holiday.jpg"), "x");
         if (damage) spoil(copy, made, readdirSync(join(copy, made)).find(entry => /Z$/.test(entry)), "backup.tar.gpg");
         for (const [index, origin] of origins.entries()) {
             const zip = join(root, name, `${index}.zip`);
-            assert.equal(spawnSync("C:/Windows/System32/tar.exe", ["-a", "-cf", zip, "-C", copy, made]).status, 0);
+            assert.equal(spawnSync("C:/Windows/System32/tar.exe", ["-a", "-cf", zip, "-C", copy, ...readdirSync(copy)]).status, 0);
             if (origin) mark(zip, "Zone.Identifier", origin);
             fs.renameSync(zip, join(downloads, `${index}.zip`));
         }
@@ -348,17 +357,20 @@ test("the guide believes only a download from Google that is the same as what wa
         assert.deepEqual([readdirSync(drive), readdirSync(data + "/Specbound").filter(entry => entry !== "practice-passed.json")], [[], []], "nothing made up is left");
         return { code, shown, passed: existsSync(join(data, "Specbound", "practice-passed.json")), left: readdirSync(downloads) };
     };
-    const [good, damaged, foreign] = await Promise.all([
+    const [good, damaged, foreign, mixed] = await Promise.all([
         practise("guide good", { origins: [google] }),
         practise("guide damaged", { origins: [google], damage: true }),
-        practise("guide foreign", { origins: ["", google.replace("google.com", "google.com.example.org")], wait: 10 })
+        practise("guide foreign", { origins: ["", google.replace("google.com", "google.com.example.org")], old: true, wait: 10 }),
+        practise("guide mixed", { origins: [google], more: true })
     ]);
     assert.deepEqual([good.code, good.passed, good.left], [0, true, []], good.shown);
     assert.match(good.shown, /came back from the cloud unchanged[^]*PASSED/);
     assert.deepEqual([damaged.code, damaged.passed, damaged.left], [1, false, ["0.zip"]], damaged.shown);
     assert.match(damaged.shown, /it is damaged/);
-    assert.deepEqual([foreign.code, foreign.passed, foreign.left], [1, false, ["0.zip", "1.zip"]], foreign.shown);
+    assert.deepEqual([foreign.code, foreign.passed, foreign.left], [1, false, ["0.zip", "1.zip", "old.zip"]], foreign.shown);
     assert.match(foreign.shown, /No zip file from Google has come/);
+    assert.deepEqual([mixed.code, mixed.passed, mixed.left], [1, false, ["0.zip"]], mixed.shown);
+    assert.match(mixed.shown, /holds something else too[^]*still there: .*0\.zip/);
 });
 
 test("the recovery code opens a backup, and nothing else does", { skip: noGpg }, async () => {
