@@ -55,7 +55,8 @@
             const url = new URL(script, location.href);
             const src = (await (await fetch(url)).text())
                 .replace(/from "(\.[^"]+)"/g, (_, path) => `from "${path in mocks ? blobUrl(mocks[path]) : new URL(path, url).href}"`)
-                .replaceAll("window.location.reload()", `globalThis.__calls.push("reload")`);
+                .replaceAll("window.location.reload()", `globalThis.__calls.push("reload")`)
+                .replaceAll("window.location.replace(", `globalThis.__calls.push("instead", `);
             const loaded = await import(blobUrl(src));
 
             await (start ? loaded[start]() : null);
@@ -187,6 +188,16 @@
                 );
 
                 test("an existing build: the page is drawn as before", main.className === "build-page" && textOf(document.getElementById("buildTitle")) === "Drawn", main.className);
+            }
+
+            // --- A version that is not there ---
+            {
+                const main = await openBuild(`return { id: "b1", slug: "some-build", user_id: "u1" };`, undefined, "slug=some-build&revision=gone");
+
+                test("an unknown version: the project comes in its place, and Back does not lead here again",
+                    globalThis.__calls.includes("instead") && globalThis.__calls.includes("build.html?slug=some-build")
+                    && !textOf(main).includes("could not be loaded"),
+                    `${globalThis.__calls.join()} ${textOf(main).slice(0, 80)}`);
             }
 
             // --- A link to the comments, which are hidden when the page opens ---

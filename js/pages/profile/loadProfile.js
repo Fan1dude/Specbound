@@ -16,7 +16,7 @@ export async function loadProfile() {
     const userId = params.get("user");
 
     if (!userId) {
-        window.location.href = "../index.html";
+        window.location.replace("../index.html");
         return;
     }
 
