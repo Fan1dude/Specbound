@@ -136,6 +136,8 @@ Somebody who had the old sign-up page open since before 2.2 is told, after 2.4, 
 | 3.6 | Smoke test. Archive and restore a test project; tag it, publish it, find it by the tag; add a product by its link | | |
 | 3.7 | Merge #63, #59 and #62. #62 conflicts in `SECURITY_AUDIT.md` §6: keep both lines | | Odane |
 
+**Proposed, not yet decided: #82** (phone layout, and two links on a profile that lead nowhere: "Sign In to Follow", also wrong on the live site, and "Edit your profile"). It stands on #80, changes no database and is one step to take back. Either it becomes the last step of Release 3 (then 3.4 and 3.5 name its commit instead of #80's), or it is a step of its own right after Release 3. It is **not** part of Release 2; the defects are the same with and without Release 2.
+
 **After Release 3, one at a time:** #81 (a newer Supabase client, which every page runs), #77 (only for CI), and #79 (the backup guide; after it, the practice has to be done once more).
 
 #63 holds drafts. The legal pages stay "Coming soon" until the adult owner approves the texts, and sign-up stays by invitation.
