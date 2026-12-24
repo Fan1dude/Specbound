@@ -14,6 +14,8 @@
 
         // One frame for each size: the next page takes the place of the last one.
         const frames = new Map();
+        const styles = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "../css/styles.css" });
+        styles.setAttribute("href", styles.href);
         async function show(html, width = 320, height = 568) {
             const size = `${width}x${height}`;
             if (!frames.has(size)) {
@@ -21,7 +23,7 @@
                 frame.style.cssText = `width:${width}px;height:${height}px;border:0`;
                 await new Promise(done => {
                     frame.onload = done;
-                    frame.srcdoc = `<!DOCTYPE html><html lang="en"><link rel="stylesheet" href="${new URL("../css/styles.css", location.href).href}"><style>*{transition:none!important;animation:none!important}</style><body>`;
+                    frame.srcdoc = `<!DOCTYPE html><html lang="en">${styles.outerHTML}<style>*{transition:none!important;animation:none!important}</style><body>`;
                 });
                 frames.set(size, frame);
             }

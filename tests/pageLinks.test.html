@@ -30,7 +30,7 @@
                 found.set(url, code);
                 await Promise.all([...code.matchAll(/(?:from|import)\s*\(?\s*["'](\.[^"']+\.js)["']/g)].map(match => visit(new URL(match[1], url).href)));
             };
-            await Promise.all([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => visit(new URL(match[1], page).href)));
+            await Promise.all([...new DOMParser().parseFromString(html, "text/html").querySelectorAll("script[src]")].map(script => visit(new URL(script.getAttribute("src"), page).href)));
             return found;
         }
 
