@@ -1,7 +1,8 @@
 // The real pages against a local stack, with production's own headers. Notes every console error, failed request and exception.
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { execFileSync, spawnSync } from "node:child_process"; import { createRequire } from "node:module";
 export const T = process.cwd(); const ROOT = T, DB = "supabase_db_specbound", PORT = 8821; fs.mkdirSync(`${T}/walk`, { recursive: true });
-export const { chromium } = createRequire(`${T}/tools/ci/package.json`)("playwright");
+const pw = createRequire(`${T}/tools/ci/package.json`)("playwright"), name = process.env.BROWSER ?? "chromium";
+export const phone = name === "iphone" ? pw.devices["iPhone 15"] : null, chromium = pw[phone ? "webkit" : name];
 const raw = execFileSync("supabase", ["status", "-o", "json"], { stdio: ["ignore", "pipe", "ignore"] }).toString();
 export const s = JSON.parse(raw.slice(raw.indexOf("{")));
 export const sql = q => { const r = spawnSync("docker", ["exec", "-i", DB, "psql", "-U", "postgres", "-d", "postgres", "-XAtq", "-v", "ON_ERROR_STOP=1"], { input: q }); if (r.status) throw Error(r.stderr.toString()); return r.stdout.toString().trim(); };

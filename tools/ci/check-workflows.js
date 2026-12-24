@@ -30,7 +30,7 @@ const COMMANDS = [
     /node --test tools\/backup\/test\/unit\.test\.js/,
     /npm ci --ignore-scripts/,
     /npm install --global --ignore-scripts [\w@/-]+@\d+\.\d+\.\d+/,
-    /npx --no playwright install --with-deps chromium/, // Without --no, npx downloads what is not installed.
+    /npx --no playwright install --with-deps (?:chromium|firefox webkit)/, // Without --no, npx downloads what is not installed.
     /deno (?:test|check) --no-lock (?:--allow-net=127\.0\.0\.1 )?[\w*./ ]+/ // No network but this machine.
 ];
 

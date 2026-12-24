@@ -1,10 +1,10 @@
-import { chromium, finish, must, note, s, SITE, sql, step, T, watch } from "./lib.mjs";
+import { phone, chromium, finish, must, note, s, SITE, sql, step, T, watch } from "./lib.mjs";
 const browser = await chromium.launch({}), tag = Date.now().toString(36).slice(-6);
 sql(`insert into public.beta_invites (code, max_uses) values ('WALK-${tag}', 20)`);
 const image = async (page, color, w = 1600, h = 1000) => Buffer.from((await page.evaluate(([color, w, h]) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, w, h); x.fillStyle = "#111"; x.font = "80px sans-serif"; x.fillText("synthetic", 200, 300); return c.toDataURL("image/png"); }, [color, w, h])).split(",")[1], "base64");
 const toast = (page, re, timeout = 15000) => page.waitForFunction(src => [...document.querySelectorAll(".toast-container .toast, .toast")].some(t => new RegExp(src).test(t.textContent)), re.source, { timeout });
 async function person(name) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(); page.setDefaultTimeout(15000); watch(page, name);
+    const ctx = await browser.newContext(phone ?? { viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(); page.setDefaultTimeout(15000); watch(page, name);
     const one = { name, ctx, page, username: `${name}_${tag}`, email: `${name}-${tag}@example.test`, password: `Synthetic-${tag}-1!` };
     await step(`${name}: signs up with an invite code`, async () => {
         await page.goto(`${SITE}/pages/signup.html`); await page.fill("#username", one.username); await page.fill("#email", one.email); await page.fill("#password", one.password); await page.fill("#inviteCode", `WALK-${tag}`);
@@ -45,7 +45,7 @@ await step("ana: publishes, after accepting the guidelines once", async () => {
 }, ana.page);
 const pageOf = () => `/pages/build/build.html?slug=${encodeURIComponent(build[1])}`;
 await step("a visitor sees it, with its picture and no markup", async () => {
-    const ctx = await browser.newContext(), p = await ctx.newPage(); watch(p, "visitor"); await go(p, pageOf()); await p.waitForFunction(() => document.getElementById("buildImage")?.naturalWidth > 0); const r = await p.evaluate(() => [document.getElementById("buildTitle").textContent.trim(), document.getElementById("buildDescription").textContent.includes("<b>markup</b>"), document.title]); must(r[0] === "Walk-through desk" && r[1], r);
+    const ctx = await browser.newContext(phone ?? {}), p = await ctx.newPage(); watch(p, "visitor"); await go(p, pageOf()); await p.waitForFunction(() => document.getElementById("buildImage")?.naturalWidth > 0); const r = await p.evaluate(() => [document.getElementById("buildTitle").textContent.trim(), document.getElementById("buildDescription").textContent.includes("<b>markup</b>"), document.title]); must(r[0] === "Walk-through desk" && r[1], r);
     await go(p, pageOf()); const views = sql(`select views from public.builds where id = '${build[0]}'`); must(views === "1", `views ${views}`); await ctx.close(); return `one view counted for two visits; title "${r[2]}"`;
 });
 await step("bo: likes, saves and comments", async () => {
@@ -83,7 +83,7 @@ await step("ana: the Workshop says what is next; archives, sees it archived, res
     await p.locator("[data-restore]").first().click(); await p.waitForSelector("[data-archive]"); must(sql(`select archived_at is null from public.builds where id = '${build[0]}'`) === "t", "still archived");
 }, ana.page);
 await step("a visitor finds it by a tag", async () => {
-    const ctx = await browser.newContext(), p = await ctx.newPage(); watch(p, "visitor"); await go(p, pageOf()); await p.locator("#buildTags a").filter({ hasText: /standing desk/i }).click(); await p.waitForURL(/search\.html/); await p.waitForSelector(".blueprint-card"); must(/Walk-through/.test(await p.evaluate(() => document.getElementById("searchResults").innerText)), p.url()); await ctx.close();
+    const ctx = await browser.newContext(phone ?? {}), p = await ctx.newPage(); watch(p, "visitor"); await go(p, pageOf()); await p.locator("#buildTags a").filter({ hasText: /standing desk/i }).click(); await p.waitForURL(/search\.html/); await p.waitForSelector(".blueprint-card"); must(/Walk-through/.test(await p.evaluate(() => document.getElementById("searchResults").innerText)), p.url()); await ctx.close();
 });
 await step("an error on a page is reported without its words", async () => {
     const p = bo.page; await go(p, "/index.html"); await p.evaluate(() => { Promise.reject("my secret words"); }); await p.waitForTimeout(1500); must(sql("select count(*) from public.client_errors where message = '[text]'") === "1" && sql("select count(*) from public.client_errors where client_errors::text like '%secret%'") === "0", sql("select coalesce(string_agg(message, ' / '), 'none') from public.client_errors"));
@@ -117,7 +117,7 @@ globalThis.people = { ana, bo, mo, tag };
 // --- Every page, as a visitor, as ana and as staff, on a wide and on a narrow screen
 const other = sql(`select slug from public.builds where visibility = 'public' order by created_at desc limit 1`);
 const pages = ["/index.html", "/404.html", "/design-system.html", "/pages/explore.html", "/pages/search.html", "/pages/search.html?q=desk", "/pages/upload.html", "/pages/workshop.html", "/pages/profile.html", `/pages/profile.html?user=${ana.id}`, "/pages/profile.html?user=not-an-id", `/pages/followers.html?user=${ana.id}`, `/pages/following.html?user=${ana.id}`, "/pages/notifications.html", "/pages/settings.html", "/pages/feedback.html", "/pages/my-feedback.html", "/pages/moderation.html", "/pages/login.html", "/pages/signup.html", "/pages/forgotPassword.html", "/pages/updatePassword.html", "/pages/account-deleted.html", "/pages/build/build.html", "/pages/build/build.html?slug=nothing-here", ...other ? [`/pages/build/build.html?slug=${other}`] : [], "/pages/build/edit.html", `/pages/build/edit.html?draft=${draft}`, "/pages/build/edit.html?draft=00000000-0000-0000-0000-000000000000", ...["3d-printing", "arduino", "desk-setups", "home-labs", "pc-builds", "robotics"].map(c => `/pages/categories/${c}.html`), ...["privacy", "terms", "community-guidelines", "affiliate-disclosure"].map(c => `/pages/legal/${c}.html`)];
-for (const [who, ctx] of [["visitor", await browser.newContext()], ["ana", ana.ctx], ["mo", mo.ctx]]) {
+for (const [who, ctx] of [["visitor", await browser.newContext(phone ?? {})], ["ana", ana.ctx], ["mo", mo.ctx]]) {
     await step(`${who}: opens all ${pages.length} pages, wide and narrow`, async () => {
         const odd = [];
         for (const [width, height] of [[1280, 900], [360, 740]]) {

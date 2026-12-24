@@ -89,9 +89,10 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
 
     if (keepInPlace) window.scrollBy({ top: inUse.getBoundingClientRect().top - top, behavior: "instant" });
 
-    // No room is kept for a picture that will not come.
+    // No room is kept for a picture that will not come. Safari keeps it until
+    // the height is set as well.
     container.querySelectorAll(".journal-image").forEach(image => {
-        image.addEventListener("error", () => { image.style.aspectRatio = "auto"; });
+        image.addEventListener("error", () => { Object.assign(image.style, { aspectRatio: "auto", height: "fit-content" }); });
     });
 
     container.querySelectorAll("[data-edit-log]").forEach(button => {
