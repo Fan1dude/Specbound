@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>A draft is saved even if the browser cannot keep a copy</title>
+</head>
+<body>
+    <h1>A draft is saved even if the browser cannot keep a copy</h1>
+    <ul id="list"></ul>
+    <script type="module">
+        import { createAutosaveController } from "../js/services/draftAutosave.js";
+        import { readLocalBuffer, saveLocalBuffer } from "../js/services/draftRecovery.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail });
+        const { setItem, removeItem } = Storage.prototype;
+
+        // What a browser does when its storage is full, or switched off.
+        async function typeSomething({ broken }) {
+            const saved = [], shown = [];
+            const autosave = createAutosaveController({
+                draftId: "test-draft",
+                save: async fields => { saved.push(fields); return { updated_at: "2026-01-01T00:00:00Z" }; },
+                onStatusChange: status => shown.push(status)
+            });
+
+            if (broken) {
+                Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+                Storage.prototype.removeItem = () => { throw new DOMException("off", "SecurityError"); };
+            }
+
+            let thrown = null;
+            try {
+                autosave.scheduleSave({ title: "Desk" });
+                await autosave.flushNow();
+            } catch (error) {
+                thrown = error;
+            } finally {
+                Object.assign(Storage.prototype, { setItem, removeItem });
+            }
+
+            return { saved, shown, thrown, left: autosave.hasPendingChanges() };
+        }
+
+        for (const broken of [false, true]) {
+            const { saved, shown, thrown, left } = await typeSomething({ broken });
+            const when = broken ? "without storage" : "with storage";
+            test(`${when}: typing does not fail`, thrown === null, String(thrown));
+            test(`${when}: it is sent`, saved.length === 1 && saved[0].title === "Desk", JSON.stringify(saved));
+            test(`${when}: and shown as saved`, shown.join() === "unsaved,saving,saved" && !left, shown.join());
+        }
+
+        // The copy is still made where it can be.
+        saveLocalBuffer("test-draft", { title: "Desk" });
+        saveLocalBuffer("test-draft", { notes: "Oak" });
+        test("a copy keeps every field", JSON.stringify(readLocalBuffer("test-draft").fields) === `{"title":"Desk","notes":"Oak"}`);
+        localStorage.removeItem("specbound:draft:test-draft");
+
+        const passCount = results.filter(result => result.pass).length;
+        document.getElementById("list").replaceChildren(...results.map(({ name, pass, detail }) => {
+            const item = document.createElement("li");
+            item.textContent = `${pass ? "PASS" : "FAIL"} ${name}${pass ? "" : ` (${detail})`}`;
+            return item;
+        }));
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>
