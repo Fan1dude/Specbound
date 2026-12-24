@@ -15,11 +15,13 @@ $ErrorActionPreference = "Stop"
 $env:PSModulePath = Join-Path $PSHOME "Modules" # Started from PowerShell 7, this one would look in there and fail.
 $base = Join-Path $env:LOCALAPPDATA "Specbound"
 $backupHome = Join-Path $base "backup"
+$passedFile = Join-Path $base "practice-passed.txt" # It counts for this version and this Google Drive folder only.
+$version = "$(& git -C $PSScriptRoot rev-parse HEAD)"
 $script:open = 0
 
 function Show-Check($ok, $text, $help) { if ($ok) { Write-Host "  OK    $text" -ForegroundColor Green } else { $script:open++; Write-Host "  OPEN  $text" -ForegroundColor Yellow; Write-Host "        $help" } }
 function Stop-Guide($text) { Write-Host "`n$text" -ForegroundColor Yellow; Write-Host "Nothing in production was changed."; exit 1 }
-function Confirm-Word($question, $word) { if ((Read-Host "$question`n  Type $word to go on, or press Enter to stop") -cne $word) { Stop-Guide "Stopped, as you wished." } }
+function Confirm-Word($question, $word) { if ((Read-Host "$question`n  Type $word to go on, or press Enter to stop") -ne $word) { Stop-Guide "Stopped, as you wished." } }
 function Invoke-Tool([string[]]$words) { & node (Join-Path $PSScriptRoot "backup.js") @words; if ($LASTEXITCODE -ne 0) { Stop-Guide "'$($words[0])' did not end well. Read its last lines above, and stop here." } }
 function Test-Docker { $old = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"; try { $null = & docker info --format "{{.ServerVersion}}" 2>$null; return $LASTEXITCODE -eq 0 } catch { return $false } finally { $ErrorActionPreference = $old } }
 function Read-Mark($path, $name) { try { return (Get-Content -LiteralPath $path -Stream $name -ErrorAction Stop) -join "" } catch { return "" } }
@@ -52,55 +54,61 @@ function Open-DriveFolder($folder) {
     if (-not $NoBrowser) { Start-Process $address }
 }
 
-# A finished download from Google that is newer than $since. Windows notes on each download where it came from.
+# A finished download from Google that is newer than $since. Windows notes on each download where it came from. It
+# also gives a file the creation time of one of the same name that was deleted just before, hence both times.
 function Find-Download($place, $since) {
-    foreach ($zip in Get-ChildItem -LiteralPath $place -Filter *.zip -File | Where-Object { $_.CreationTime -ge $since } | Sort-Object CreationTime -Descending) {
+    foreach ($zip in Get-ChildItem -LiteralPath $place -Filter *.zip -File | Where-Object { $_.CreationTime -ge $since -or $_.LastWriteTime -ge $since } | Sort-Object CreationTime -Descending) {
         if ((Read-Mark $zip.FullName "Zone.Identifier") -notmatch 'HostUrl=https://([\w-]+\.)*(google\.com|googleusercontent\.com|storage\.googleapis\.com)[/:]') { continue }
         try { [IO.File]::Open($zip.FullName, "Open", "Read", "None").Close(); return $zip.FullName } catch { continue }
     }
     return ""
 }
 
-# Waits for the upload, has a person download the folder in the browser, and compares what comes back.
-# The zip file is deleted only if it is that folder and nothing else.
-function Confirm-Upload($toolHome, $folder) {
-    Write-Host "`nUploading to Google Drive. Leave this computer on and online." -ForegroundColor Cyan
-    $until = (Get-Date).AddSeconds($Wait)
-    while (-not ($arrived = Test-Arrived $folder) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
-    if ($arrived) { Write-Host "Google Drive says that everything has arrived. The download shows whether that is true." }
-    else { Write-Host "Google Drive has not said that everything has arrived. Look at its icon beside the clock: is it paused, or full?" -ForegroundColor Yellow }
-
-    $place = if ($Downloads) { $Downloads } else { (New-Object -ComObject Shell.Application).NameSpace("shell:Downloads").Self.Path }
-    $since = Get-Date
-    Open-DriveFolder $folder
-    Write-Host "`nIn the browser: click the folder's name at the top, then Download. Google makes one zip file of it." -ForegroundColor Cyan
-    Write-Host "Use Chrome or Edge, in a normal window. Do not open the zip file. This window waits for it in $place"
-    while ($true) {
-        $until = (Get-Date).AddSeconds($Wait)
-        while (-not ($zip = Find-Download $place $since) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 1 }
-        if ($zip) { break }
-        Write-Host "`nNo zip file from Google has come to $place, so nothing shows that the copy has arrived." -ForegroundColor Yellow
-        Confirm-Word "If the browser saved it elsewhere, move it there. Wait once more?" "AGAIN"
-    }
-
-    $same = $false
+# Unpacks a download and compares it. Returns what is wrong, or nothing. The zip file is deleted only if it is right.
+function Test-Download($zip, $toolHome, $folder) {
+    $name = Split-Path $folder -Leaf
     $unpacked = Join-Path $base "download-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
+        try { [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked) } catch { return "The zip file cannot be opened." }
         $kit = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter "private-key.asc")
-        $inside = if ($kit.Count -eq 1) { $kit[0].DirectoryName + "\" }
-        $others = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Force | Where-Object { -not $inside -or -not $_.FullName.StartsWith($inside) })
-        if ($others.Count) { Stop-Guide "That zip file holds something else too. Download only the folder '$(Split-Path $folder -Leaf)'." }
-        Invoke-Tool @("confirm", "--home", $toolHome, "--from", $kit[0].DirectoryName)
-        $same = $true
+        if ($kit.Count -eq 0) { return "The zip file is not the folder '$name', or not all of it had arrived yet." }
+        $inside = $kit[0].DirectoryName + "\"
+        if (@(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($inside) }).Count) { return "The zip file holds something else too. Download only the folder '$name'." }
+        & node (Join-Path $PSScriptRoot "backup.js") confirm --home $toolHome --from $kit[0].DirectoryName | Out-Host
+        if ($LASTEXITCODE -ne 0) { return "The download is not the same as the backup here." }
     } finally {
         Remove-Item -LiteralPath $unpacked -Recurse -Force
-        if (-not $same) { Write-Host "The zip file is still there: $zip" }
     }
     Remove-Item -LiteralPath $zip -Force
     Write-Host "Deleted the zip file again: $zip"
+    return ""
+}
+
+# Waits for the upload, has a person download the folder in the browser, and compares what comes back.
+function Confirm-Upload($toolHome, $folder) {
+    Write-Host "`nUploading to Google Drive. Leave this computer on and online." -ForegroundColor Cyan
+    $place = if ($Downloads) { $Downloads } else { (New-Object -ComObject Shell.Application).NameSpace("shell:Downloads").Self.Path }
+    while ($true) {
+        $until = (Get-Date).AddSeconds($Wait)
+        while (-not ($arrived = Test-Arrived $folder) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
+        if ($arrived) { Write-Host "Google Drive says that everything has arrived. The download shows whether that is true." }
+        else { Write-Host "Google Drive has not said that everything has arrived. Look at its icon beside the clock: is it paused, or full?" -ForegroundColor Yellow }
+
+        $since = Get-Date
+        Open-DriveFolder $folder
+        Write-Host "`nIn the browser: click the folder's name at the top, then Download. Google makes one zip file of it." -ForegroundColor Cyan
+        Write-Host "Use Chrome or Edge, in a normal window. Do not open the zip file. This window waits for it in $place"
+        $until = (Get-Date).AddSeconds($Wait)
+        while (-not ($zip = Find-Download $place $since) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 1 }
+        $wrong = if ($zip) { Test-Download $zip $toolHome $folder } else { "No zip file from Google has come to $place. If the browser saved it elsewhere, download it again to there." }
+        if (-not $wrong) { return }
+        Write-Host "`n$wrong" -ForegroundColor Yellow
+        if ($zip) { Write-Host "The zip file is still there: $zip" }
+        Write-Host "So nothing shows yet that the copy has arrived. The backup itself does not have to be made again."
+        Confirm-Word "Try the download once more?" "AGAIN"
+    }
 }
 
 if ($Practice) {
@@ -114,7 +122,7 @@ if ($Practice) {
         & node (Join-Path $PSScriptRoot "test\practice.mjs") $toolHome $folder
         if ($LASTEXITCODE -ne 0) { Stop-Guide "The made-up backup could not be made." }
         Confirm-Upload $toolHome $folder
-        Copy-Item -LiteralPath (Join-Path $toolHome "confirmed.json") -Destination (Join-Path $base "practice-passed.json") -Force
+        [IO.File]::WriteAllText($passedFile, "$version $root")
         Write-Host "`nPASSED: made-up data went to Google Drive and came back unchanged." -ForegroundColor Green
     } finally {
         foreach ($made in $folder, $toolHome) { if (Test-Path -LiteralPath $made) { Remove-Item -LiteralPath $made -Recurse -Force } }
@@ -125,13 +133,14 @@ if ($Practice) {
 
 Write-Host "`nSpecbound: guided backup`n" -ForegroundColor Cyan
 Write-Host "This computer:"
-$head = & git -C $PSScriptRoot rev-parse HEAD; $changes = & git -C $PSScriptRoot status --porcelain
-$reviewed = $Commit -match '^[0-9a-f]{40}$' -and $head -eq $Commit -and -not $changes
+$changes = & git -C $PSScriptRoot status --porcelain
+$reviewed = $Commit -match '^[0-9a-f]{40}$' -and $version -eq $Commit -and -not $changes
 Show-Check $reviewed "The tool is the reviewed version, unchanged" "Expected $Commit and no changed files. Do not go on."
 Show-Check (Test-Path (Join-Path $PSScriptRoot "node_modules")) "The tool is installed" "In its folder, run: npm ci"
 $root = Find-Drive
 Show-Check ([bool]$root) "Google Drive is running ($root)" "Start Google Drive and sign in with the account that is to hold the second copy."
-Show-Check (Test-Path (Join-Path $base "practice-passed.json")) "The practice with made-up data has passed" "Do that first: guide.ps1 -Practice"
+$passed = (Test-Path $passedFile) -and [IO.File]::ReadAllText($passedFile) -eq "$version $root"
+Show-Check $passed "The practice with made-up data has passed" "Do that first: guide.ps1 -Practice"
 $freeMemory = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
 $docker = Test-Docker
 Show-Check ($docker -or $freeMemory -ge 6) "Enough free memory ($freeMemory GB)" "Docker needs about 6 GB. Save your work and close large programs first."
@@ -147,9 +156,15 @@ Write-Host "  Keys: $(if ($isSet) { 'set up already' } else { 'not made yet' })"
 if ($CheckOnly) { Write-Host "`nOnly looked. $script:open open."; exit 0 }
 if (-not $reviewed) { Stop-Guide "The tool is not the reviewed version." }
 if (-not $Project) { Stop-Guide "Say which project: -Project <ref>" }
-if ($isSet -and ([IO.File]::ReadAllText($configFile) | ConvertFrom-Json).source -cne $Project) { Stop-Guide "The keys here belong to another project. See $configFile" }
+if ($isSet) {
+    $set = [IO.File]::ReadAllText($configFile) | ConvertFrom-Json
+    if ($set.source -cne $Project) { Stop-Guide "The keys here belong to another project. See $configFile" }
+    foreach ($copy in @($set.copies) | Where-Object { $_ -and -not (Test-Path -LiteralPath $_) }) { Stop-Guide "$copy is not there. Plug it in, or take it out of $configFile" }
+} elseif (Test-Path (Join-Path $backupHome "public-key.asc")) {
+    Stop-Guide "An earlier setup was cut off, so its keys were never used. Rename the folder $backupHome and start this again. That makes new keys and a new recovery code."
+}
 if (-not $root) { Stop-Guide "Google Drive is not running, or not signed in." }
-if (-not (Test-Path (Join-Path $base "practice-passed.json"))) { Stop-Guide "Do the practice with made-up data first." }
+if (-not $passed) { Stop-Guide "Do the practice with made-up data first." }
 
 Write-Host "`nFor the adult owner" -ForegroundColor Cyan
 Write-Host "This copies everything in production: accounts with email addresses and password hashes, all projects,"

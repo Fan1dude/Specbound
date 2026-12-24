@@ -264,7 +264,7 @@ export async function status(home, say) {
             problem(`${folder}: ${id}: ${why ?? `made with problems: ${some(manifest.differences, "difference")}, ${some(manifest.unreadable, "unreadable file")}`}`);
         }
         if (folder === main) newest = good;
-        if (folder === cloud && newest && good?.id !== newest.id) problem(`${folder}: ${newest.id} is not in it, so it is not in the cloud either`);
+        if (folder === cloud && newest && !backups.some(b => b.good && b.id === newest.id)) problem(`${folder}: ${newest.id} has no good copy in it, so there is none in the cloud either`);
         else if (folder === cloud && newest && !isConfirmed(home, newest)) problem(`${folder}: nothing shows that ${newest.id} has arrived in the cloud. Download it from there and run "confirm"`);
         if (unknown.length) problem(`${folder} also contains: ${shorten(unknown)}`);
         const keys = missingFromKit(home, folder);

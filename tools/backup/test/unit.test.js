@@ -304,14 +304,14 @@ test("a copy in the cloud counts only once a download of it is the same as here"
     assert.equal(await unproven(), undefined);
     remove(synced, id);
     assert.equal(await status(home, say), false);
-    assert.ok(said.some(line => line.includes(`${id} is not in it`)), "a copy that was deleted in the cloud later is missed");
+    assert.ok(said.some(line => line.includes(`${id} has no good copy in it`)), "a copy that was deleted in the cloud later is missed");
     copyTo(home, main, synced, publicKey, id);
     writeFileSync(join(home, "confirmed.json"), JSON.stringify({ id, sha256: sha256("other") }));
     assert.ok(await unproven());
     confirm(home, back(), say);
     const next = add(main, now);
     await unproven();
-    assert.ok(said.some(line => line.includes(`${next} is not in it`)), "one that was never copied is missed");
+    assert.ok(said.some(line => line.includes(`${next} has no good copy in it`)), "one that was never copied is missed");
     copyTo(home, main, synced, publicKey, next);
     assert.match(await unproven(), new RegExp(next), "each backup needs its own proof");
     assert.ok(existsSync(join(synced, old)));
@@ -354,8 +354,8 @@ test("the guide believes only a download from Google that is the same as what wa
             fs.renameSync(zip, join(downloads, `${index}.zip`));
         }
         const code = await ended;
-        assert.deepEqual([readdirSync(drive), readdirSync(data + "/Specbound").filter(entry => entry !== "practice-passed.json")], [[], []], "nothing made up is left");
-        return { code, shown, passed: existsSync(join(data, "Specbound", "practice-passed.json")), left: readdirSync(downloads) };
+        assert.deepEqual([readdirSync(drive), readdirSync(data + "/Specbound").filter(entry => entry !== "practice-passed.txt")], [[], []], "nothing made up is left");
+        return { code, shown, passed: existsSync(join(data, "Specbound", "practice-passed.txt")), left: readdirSync(downloads) };
     };
     const [good, damaged, foreign, mixed] = await Promise.all([
         practise("guide good", { origins: [google] }),
