@@ -101,7 +101,7 @@ Each step only after the one before is as described.
 
 | | Step | Commit | Go on if | OK |
 |---|---|---|---|---|
-| 2.1 | Apply `0061` | `514c439079` (#60) | The dry run lists `0061_build_logs.sql` and nothing else. Then the ledger has 62 rows. Today's website still saves a draft and Settings | Odane |
+| 2.1 | Apply `0061` | `514c439079` (#60) | The dry run lists `0061_build_logs.sql` and nothing else. Then the ledger has 62 rows, and a visitor sees projects and their logs as before. Saving and publishing on today's website was shown in the rehearsal | Odane |
 | 2.2 | Point #61 at `main` and merge it, with a merge commit. It contains #60 | `15b48bcd1b` (#61) | If `main` was still `b6e842a`, the tree of the merge is `5405be6fcfcd564cf09118e5aaed3b57854f7204`, the one that was tested (`git rev-parse <merge>^{tree}`). CI is green | Odane |
 | 2.3 | Look at the new website | | The sign-up page has two boxes, for age and country. The served files are those of the merge. No new errors in the console. Write down the new deployment | |
 | 2.4 | Apply `0062`. **Never before 2.3 is right:** nobody could sign up | `15b48bcd1b` (#61) | The dry run lists `0062_sign_up_agreements.sql` and nothing else. Then the ledger has 63 rows | Odane |
