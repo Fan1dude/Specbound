@@ -59,9 +59,6 @@
         overview.applyFields({ title: "x" });
         test("another field leaves the tags alone", field.value === "ash, <b>");
 
-        // Safari runs this before the styles are there, and sizes are measured below.
-        if (document.readyState !== "complete") await new Promise(done => window.addEventListener("load", done));
-
         // --- On the project page ---------------------------------------------------
         const list = document.getElementById("buildTags");
         renderTags("raspberry pi,<img src=x>,c#");

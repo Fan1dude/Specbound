@@ -53,9 +53,6 @@
 
         const fixture = document.getElementById("fixture");
 
-        // Safari runs this before the styles are there, and sizes are measured below.
-        if (document.readyState !== "complete") await new Promise(done => window.addEventListener("load", done));
-
         // --- Fix 1: login "Forgot password?" touch target, without overlapping
         // the password field (PR #27 review finding F1: the original negative-
         // margin version pulled the link's padded box 4px into the password

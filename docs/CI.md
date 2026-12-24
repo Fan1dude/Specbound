@@ -49,7 +49,7 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 ### `other-browsers` (installs `playwright`, Firefox and WebKit)
 
-The same suite in three more browsers: Firefox, WebKit, and WebKit with the screen, touch and name of an iPhone. WebKit is the engine of Safari, so this finds much of what only goes wrong there. It is **not** Safari, and no phone: the keyboard on the screen, the bars that come and go, saving to the Home Screen, choosing a photo and VoiceOver have to be tried on a real one ([`REAL_DEVICE_CHECK.md`](REAL_DEVICE_CHECK.md)). To run one here: `node tools/ci/run-tests.js webkit`.
+The same suite in three more browsers: Firefox, WebKit, and WebKit with the screen, touch and name of an iPhone. WebKit is the engine of Safari, so this finds much of what only goes wrong there. It is **not** Safari, and no phone: the keyboard on the screen, the bars that come and go, saving to the Home Screen, choosing a photo and VoiceOver have to be tried on a real one ([`REAL_DEVICE_CHECK.md`](REAL_DEVICE_CHECK.md)). To run one here: `node tools/ci/run-tests.js webkit`. Safari starts a module before the styles are there, so the runner lets every test wait until its page has loaded.
 
 ### `edge-function-tests` (installs Deno)
 

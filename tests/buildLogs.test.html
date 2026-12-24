@@ -114,9 +114,6 @@
         test("only answered questions are shown", [...document.querySelectorAll("dt")].map(dt => dt.textContent).join() === "Why,What is next");
         test("an answer is shown as text", $("dd").textContent === "<i>Loud</i>" && !$("dd i"));
 
-        // Safari runs this before the styles are there, and sizes are measured below.
-        if (document.readyState !== "complete") await new Promise(done => window.addEventListener("load", done));
-
         // It can come late, when somebody is writing a comment below it.
         const container = document.getElementById("revisionTimeline");
         const parent = container.parentElement, next = container.nextSibling;
