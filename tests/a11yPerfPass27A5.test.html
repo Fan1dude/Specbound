@@ -70,11 +70,12 @@
         const submitBtn = fixture.querySelector(".auth-form .btn");
         const passwordRect = passwordInput.getBoundingClientRect();
         const forgotRect = forgotLink.getBoundingClientRect();
+        const ROUNDING = 0.01; // On a phone's screen, 24px can come out as 23.99998.
         const submitRect = submitBtn.getBoundingClientRect();
 
         test(
             `"Forgot password?" link is at least 24px tall (WCAG 2.5.8 AA touch-target minimum; was 17px)`,
-            forgotRect.height >= 24,
+            forgotRect.height >= 24 - ROUNDING,
             `${forgotRect.height}px`
         );
         test(
@@ -89,12 +90,12 @@
         );
         test(
             "the link's rendered box does not overlap the password input at any pixel (F1 regression guard)",
-            forgotRect.top >= passwordRect.bottom,
+            forgotRect.top >= passwordRect.bottom - ROUNDING,
             `password bottom=${passwordRect.bottom}, link top=${forgotRect.top}`
         );
         test(
             "the link's rendered box does not overlap the submit button",
-            submitRect.top >= forgotRect.bottom,
+            submitRect.top >= forgotRect.bottom - ROUNDING,
             `link bottom=${forgotRect.bottom}, submit top=${submitRect.top}`
         );
 
