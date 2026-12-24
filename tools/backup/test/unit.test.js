@@ -201,7 +201,7 @@ test("two runs never hold the lock together, however close they start", async ()
         import { lock } from ${JSON.stringify(new URL("../lib/store.js", import.meta.url).href)};
         const [place, inside] = process.argv.slice(2);
         let held = 0;
-        for (const end = Date.now() + 1500; Date.now() < end; ) {
+        for (const end = Date.now() + 45_000; held < 20 && Date.now() < end; ) { // Until each had its turns, however slow the computer is.
             if (Math.random() < 0.2) try { writeFileSync(place + "/lock-999999-" + Math.random(), ""); } catch {} // One that was left behind.
             let release;
             try { release = lock(place); } catch (error) { if (error.message !== "Another run is not finished yet.") throw error; continue; }
@@ -213,7 +213,7 @@ test("two runs never hold the lock together, however close they start", async ()
         }
         console.log(held);`);
     const counts = await Promise.all(Array.from({ length: 5 }, () => run("Race", process.execPath, [program, place, join(root, "inside")], { explain: true })));
-    assert.ok(counts.reduce((sum, count) => sum + Number(count), 0) > 20, String(counts));
+    assert.deepEqual(counts.map(Number), [20, 20, 20, 20, 20]);
 });
 
 test("backups may not be kept inside a Git repository", () => {
