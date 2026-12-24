@@ -1,0 +1,28 @@
+# Once a month, Dependabot opens a pull request with newer versions of what CI
+# uses. It merges nothing. A version has to be out for a week first: a stolen
+# package is usually found within days.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /tools/ci
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      ci-tools:
+        patterns: ["*"]
+        # The site has its own copy of this one, and someone has to renew that by
+        # hand (docs/OPERATIONS.md §6). It gets a pull request of its own, so that
+        # the others need not wait.
+        exclude-patterns: ["@supabase/supabase-js"]

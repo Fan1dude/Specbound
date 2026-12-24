@@ -1,5 +1,5 @@
 import { resolveImageUrl } from "../../repositories/mediaRepository.js";
-import { escapeHtml } from "../../utils/escapeHtml.js";
+import { escapeAttribute, escapeHtml } from "../../utils/escapeHtml.js";
 import { formatDate } from "../../utils/formatDate.js";
 import { icon } from "../../utils/icons.js";
 
@@ -117,7 +117,7 @@ function renderJournalEntry(revision, image, slug) {
                         ? `
                             <img
                                 class="journal-image"
-                                src="${image}"
+                                src="${escapeAttribute(image)}"
                                 alt="${escapeHtml(
                                     revision.title || "Blueprint update"
                                 )}"

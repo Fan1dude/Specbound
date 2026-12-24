@@ -18,12 +18,12 @@ Instead, `tools/ci/package.json` lives one level down. Cloudflare's root-directo
 
 ## 2. What runs automatically (`.github/workflows/ci.yml`)
 
-Two jobs, both on every push to `main`/`master` and every pull request:
+Every job below runs on every push to `main`/`master` and on every pull request.
 
 ### `syntax-and-references` (no dependencies beyond Node itself)
 
 - **`tools/ci/check-syntax.js`** — parses every `.js` file in the repo with `node --input-type=module --check`, treating each file as a standalone ES module. Catches typos, mismatched brackets, stray tokens — anything that would make the file fail to load in the browser. Doesn't need a root `package.json`'s `"type": "module"` field (deliberately — see §1); the module-ness is asserted per-invocation instead.
-- **`tools/ci/check-references.js`** — regex-scans every HTML `src=`/`href=` attribute, every CSS `url()` (including `@import url()`), and every JS `import`/`export ... from`/dynamic `import()` specifier, and confirms each local reference resolves to a real file on disk. External URLs (any `scheme:` prefix, `//`, `#anchor`) and bare module specifiers (npm-style names, the Supabase CDN import in `js/core/supabase.js`) are skipped — they aren't local files to check. Existence checks are **case-sensitive**, even though this is normally run on case-insensitive filesystems (Windows/macOS), because the production host (Cloudflare Pages, Linux) is case-sensitive; a reference that only "works" locally by case coincidence would 404 in production.
+- **`tools/ci/check-references.js`** — regex-scans every HTML `src=`/`href=` attribute, every CSS `url()` (including `@import url()`), and every JS `import`/`export ... from`/dynamic `import()` specifier, and confirms each local reference resolves to a real file on disk. External URLs (any `scheme:` prefix, `//`, `#anchor`) and bare module specifiers (npm-style names) are skipped — they aren't local files to check. Existence checks are **case-sensitive**, even though this is normally run on case-insensitive filesystems (Windows/macOS), because the production host (Cloudflare Pages, Linux) is case-sensitive; a reference that only "works" locally by case coincidence would 404 in production.
 
 - **`tools/ci/check-a11y-regressions.js`** (added Milestone 18) — three static-analysis regression checks encoding bug classes this app has already hit more than once by hand:
   1. **`[hidden]`-vs-class-display specificity trap** — any class that sets a non-`none` `display` and is ever combined with the `hidden` attribute in HTML must have a matching `.class[hidden] { display: none }` override (the `.btn[hidden]`/`.editor-recovery-banner[hidden]`/`.revision-banner[hidden]`/`.auth-form[hidden]` bug class). Caught a real, previously-unknown instance on `.editor-view-live-link` (the project editor page, which requires auth and so wasn't reachable by live browser testing) during Milestone 18.
@@ -36,11 +36,46 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 **Known limitation:** all three are regex/static-analysis based, not a real HTML/CSS/JS parser or browser engine. They won't catch a reference built at runtime from a variable (e.g. a template-literal-constructed asset path), a `hidden` attribute set only via JS with no static HTML attribute to scan, or any contrast/motion/focus issue that only a rendered page can show — those need manual/browser verification instead (§4).
 
+### `backup-tool` (on Windows, where the tool is used)
+
+- **`tools/backup/test/unit.test.js`** — tests of the backup tool that need no network, Docker or Supabase. Its full rehearsal is run by hand (`tools/backup/README.md`).
+
 ### `browser-tests` (installs `playwright` + headless Chromium)
 
+- **`tools/ci/check-vendored-code.js`** — compares `js/vendor/supabase-js.js`, the site's own copy of the Supabase client, with the npm package in the version that `tools/ci/package.json` names. That entry is only there for this check, and so that GitHub can warn about known problems in that version.
 - **`tools/ci/run-tests.js`** — starts a plain Node HTTP server over the repo root (its own minimal static server, not `.claude/nocache_server.py`, so CI doesn't depend on dev-only tooling), then drives headless Chromium through every file in `tests/*.test.html` (24 files as of this milestone) and reads each one's `window.__testResults = { passCount, failCount, total, results }` — a convention every one of those files already followed before this milestone existed. Fails the job if any test fails, or if a test file doesn't report `window.__testResults` within 10 seconds (treated as a hard failure, not silently skipped).
 
-**No Supabase secrets are used or required.** The two test files that reference `../core/supabase.js` (`tests/searchBuilds.test.html`, `tests/legacyImageUrlCompatibility.test.html`) do so through the existing "blob-URL module rewriting" pattern already used elsewhere in the suite: they fetch the real source file under test, rewrite its `"../core/supabase.js"` import string to point at an in-file mock (constructed as a `Blob` URL), and import the rewritten module. No real network call to Supabase happens in any of the 24 tests. This was confirmed by inspecting both files before wiring them into CI, not assumed.
+**No Supabase secrets are used or required.** The two test files that reference `../core/supabase.js` (`tests/searchBuilds.test.html`, `tests/legacyImageUrlCompatibility.test.html`) do so through the existing "blob-URL module rewriting" pattern already used elsewhere in the suite: they fetch the real source file under test, rewrite its `"../core/supabase.js"` import string to point at an in-file mock (constructed as a `Blob` URL), and import the rewritten module. No real network call to Supabase happens in any test: the runner blocks every request that is not for its own server.
+
+### `edge-function-tests` (installs Deno)
+
+Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site.
+
+### `database-tests` (installs the Supabase CLI, uses Docker)
+
+- **`tools/ci/run-database-tests.js`** starts a local Supabase stack from this repository alone. It never contacts the hosted project. Two parts run side by side:
+  - `current`: every `supabase/tests/*.test.sql` on a new database with every migration, then every `supabase/tests/integration/*.integration.mjs`. Those go through the stack's real sign-in, Storage and Edge Functions.
+  - `upgrades`: the `*_legacy_upgrade.test.sql` files. Each starts from an older database that already holds data, and lets the later migrations run over it. A new one must be added to the list at the top of the script.
+
+A new file in those folders is picked up by itself. A file fails if it stops with an error, reports a `FAIL`, or reports no result at all.
+
+The stack uses the Postgres version that comes with the Supabase CLI version named in `ci.yml`, which can be newer than production's.
+
+None of these jobs gets a secret, and their access token can only read this repository.
+
+### What CI downloads
+
+A job runs only code whose exact version is fixed in this repository, so that a stolen package or action cannot get in by itself:
+
+- GitHub's two actions by their commit, because a tag such as `v7` can be moved to other code.
+- npm packages from npm itself, with the checksums in `tools/ci/package-lock.json`. Their install scripts do not run.
+- Deno and the Supabase CLI by their exact version.
+
+What GitHub's machines bring themselves is not fixed: the system with its packages, and which Node 24 it is.
+
+**`tools/ci/check-workflows.js`** lists every kind of line that a workflow may have, and refuses any other. Add a new kind there only if what it runs has a fixed version, and if it needs no secret, no more rights than reading this repository, and no text that a stranger can choose, such as the title of a pull request.
+
+Once a month, Dependabot (`.github/dependabot.yml`) opens pull requests for the actions and the npm packages, with versions that have been out for a week or more. It merges nothing. It does not see the versions of Deno, the Supabase CLI and Node in `ci.yml`, or the one of the Supabase client that the Edge Functions import: change those by hand, to one that has been out for a week. Node 24 is supported until April 2028.
 
 ---
 
@@ -53,13 +88,29 @@ node tools/ci/check-references.js
 
 ```bash
 cd tools/ci
-npm install
-npx playwright install --with-deps chromium
+npm ci --ignore-scripts
+npx --no playwright install --with-deps chromium
 cd ../..
 node tools/ci/run-tests.js
 ```
 
 All four require a locally installed Node (not otherwise needed for this project — see `docs/DEPLOYMENT.md`).
+
+The Edge Function tests need Deno:
+
+```bash
+cd supabase/functions
+deno test --no-lock .
+```
+
+The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares, with everything in it**, so they run only if you say so:
+
+```powershell
+$env:ERASE_LOCAL_STACK = "yes"
+node tools/ci/run-database-tests.js current
+node tools/ci/run-database-tests.js upgrades
+npx supabase stop --no-backup   # removes the stack with its test data
+```
 
 ---
 
@@ -69,7 +120,8 @@ This is the explicit boundary between "automated, runs on every push" and "revie
 
 | Not covered by CI | Why | Where it's addressed instead |
 |---|---|---|
-| Live Supabase behavior — RLS policies, RPC functions (`record_build_view`, etc.), real auth flows | Would require a configured test Supabase project and real (or seeded) accounts; this environment has anon-key-only access and no service-role/CLI access (see `docs/DATABASE.md`'s Known Gap section) | Implementation-reviewed at the time each milestone shipped; noted case-by-case in each milestone's report where live verification wasn't possible (e.g. Milestone 11B's 3 private-build cases) |
+| The hosted Supabase project: its dashboard settings, its data, and which migrations and functions it really has | CI builds a local stack from the repository and has no access to the project | `docs/OPERATIONS.md`, and the checks listed for each migration in `supabase/migrations.md` |
+| The pages together with a real Supabase stack | The browser tests replace Supabase with a mock, and the database tests do not open pages | By hand, on a local stack |
 | Actual visual rendering, layout, contrast as rendered by a real browser engine | The syntax/reference checks are static-analysis only; they don't render anything | `docs/BRAND.md`'s WCAG AA contrast verification (Milestone 14) and the accessibility audit (Milestone 18) — both done via live browser testing, not CI |
 | Cross-browser/cross-device behavior | CI only runs headless Chromium | Not currently covered by any automated or manual process beyond ad hoc spot checks during development |
 | Runtime-constructed asset/URL references (template-literal paths) | Outside what a regex-based static check can see (§2's known limitation) | Not currently covered — flagged here as a real gap, not silently assumed safe |

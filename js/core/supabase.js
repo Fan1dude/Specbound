@@ -1,4 +1,4 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.8/+esm";
+import { createClient } from "../vendor/supabase-js.js";
 
 import {
     SUPABASE_URL,

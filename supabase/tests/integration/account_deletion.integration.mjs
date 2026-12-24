@@ -218,6 +218,25 @@ const sections = {
             await noneExist(orphan.paths) && job(orphaned).state === "storage_cleaned");
     },
 
+    // Two places the account used to be left in (0057).
+    async leftovers() {
+        const user = await newUser("moderator"), other = await newUser("other"), draft = await newDraft(other);
+        await publish(other, draft.id);
+        const build = sql(`select id from public.builds where user_id = '${other.id}'`);
+        await user.rpc("record_build_view", { p_build_id: build });
+        sql(`insert into public.catalog_moderators (user_id) values ('${user.id}')`);
+        await http("POST", "/rest/v1/component_submissions", other.headers,
+            { technology_id: "synthetic", field_key: "synthetic", submitted_name: "Synthetic part", submitted_by: other.id });
+        const submission = sql(`select id from public.component_submissions where submitted_by = '${other.id}'`);
+        await user.rpc("reject_component_submission", { p_submission_id: submission });
+        const traces = () => sql(`select (select count(*) from public.build_view_cooldowns where viewer_key = 'user:${user.id}')
+            || ' ' || (select status || ' ' || (moderator_id is not null) from public.component_submissions where id = '${submission}')`);
+        check("leftovers: the account has viewed a build and reviewed a submission", traces() === "1 rejected true", traces());
+        const result = await deleteAccount(user);
+        check("leftovers: a moderator's account can be deleted", result.json?.success === true && !authExists(user), result.text);
+        check("leftovers: its view history is gone, and the review no longer names it", traces() === "0 rejected false", traces());
+    },
+
     // What a stranger can do through the API must not hold up a deletion.
     async interference() {
         const user = await newUser("target"), stranger = await newUser("stranger");
@@ -294,31 +313,45 @@ const sections = {
         await asStaff("is_platform_staff", { p_user_id: crypto.randomUUID() });
         const counts = user => `select (select count(*) from auth.users where id = '${user.id}') || '/' ||
             (select count(*) from storage.objects where owner_id = '${user.id}')`;
+        // The hold starts slowly, through Docker and psql, and on a busy
+        // computer far more slowly. So it gets that measured time as a head
+        // start, then more after losing a round and less after winning one
+        // (below zero, recovery starts first): in smaller steps when the
+        // winner changes and in larger ones when not, until both arrive at
+        // about the same moment.
+        const before = performance.now();
+        await sqlAsync("select 1");
+        const startUp = performance.now() - before;
+        let headStart = startUp, step = startUp / 2, holdWon;
+        const wait = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
         for (let round = 0; round < rounds; round++) {
             const user = await newUser("race");
             await uploadAvatar(user);
             await prepareOnly(user);
             makeDue(user);
-            const lead = (round - rounds + 3) * 12;
-            const later = (ms, run) => new Promise(resolve => setTimeout(resolve, Math.max(0, ms))).then(run);
             const [held] = await Promise.all([
-                later(lead, () => sqlAsync(`begin;
+                wait(-headStart).then(() => sqlAsync(`begin;
                     set local role authenticated;
                     set local request.jwt.claims = '{"sub":"${staff.id}","role":"authenticated"}';
                     select 'x' || public.place_legal_hold('${user.id}', 'Synthetic race');
                     reset role;
                     ${counts(user)};
                     commit;`)),
-                later(-lead, recover)
+                wait(headStart).then(recover)
             ]);
             makeDue(user);
             await recover();
             const atHold = held.out.split("\n").pop(), final = sql(counts(user));
             seen[final] = (seen[final] ?? 0) + 1;
+            const last = holdWon;
+            holdWon = final.startsWith("1");
+            if (last !== undefined) step = Math.max(startUp / 16, step * (holdWon === last ? 1.5 : 0.5));
+            headStart += holdWon ? -step : step;
             if (!held.ok || atHold !== final) { broken++; console.log("     ", held.err, atHold, final); }
         }
         check(`hold race: nothing is deleted once a hold commits (${rounds} rounds, users/files left: ${JSON.stringify(seen)})`, broken === 0);
-        check("hold race: the timing really varied", Object.keys(seen).length > 1, JSON.stringify(seen));
+        const first = who => Object.keys(seen).some(left => left.startsWith(who));
+        check("hold race: each side came first at least once", first("1") && first("0"), JSON.stringify(seen));
     },
 
     async pendingWrites() {
@@ -349,11 +382,18 @@ const sections = {
         for (let round = 0; round < 8; round++) {
             const racer = await newUser("racer"), raceDraft = await newDraft(racer);
             const token = (await racer.rpc("request_account_deletion_challenge")).json;
-            await Promise.all([
-                publish(racer, raceDraft.id), publish(racer, raceDraft.id),
-                racer.rpc("self_delete_account", { p_challenge_token: token }),
-                publish(racer, raceDraft.id)
+            const remove = () => racer.rpc("self_delete_account", { p_challenge_token: token });
+            const [, , deletion] = await Promise.all([
+                publish(racer, raceDraft.id), publish(racer, raceDraft.id), remove(), publish(racer, raceDraft.id)
             ]);
+            // Publishing and deleting can block each other. Postgres then
+            // cancels one. If it is the deletion, nothing may be gone, and
+            // asking again must work.
+            if (deletion.json?.code === "40P01") {
+                check(`publish race ${round + 1}: a cancelled deletion removes nothing`, !job(racer)
+                    && sql(`select count(*) from public.project_drafts where id = '${raceDraft.id}'`) === "1");
+                await remove();
+            }
             leftovers += Number(sql(`select (select count(*) from public.builds where user_id = '${racer.id}')
                 + (select count(*) from public.build_revisions where user_id = '${racer.id}')`));
             check(`publish race ${round + 1}: prepared`, job(racer)?.state === "db_prepared");
@@ -366,8 +406,10 @@ const sections = {
     async queue() {
         const big = await newUser("big"), small = await newUser("small");
         const real = await uploadAvatar(big), smallFiles = await uploadAvatar(small);
-        // Many files, created as rows only: enough to outlast several slices.
-        sql(`insert into storage.objects (bucket_id, name, owner_id, version, metadata)
+        // Many files, created as rows only: enough to outlast several slices, and
+        // more than one person can add since 0060.
+        sql(`set session_replication_role = replica;
+             insert into storage.objects (bucket_id, name, owner_id, version, metadata)
              select 'project-images', 'projects/${crypto.randomUUID()}/' || g || '.jpg', '${big.id}', gen_random_uuid()::text, '{}'
              from generate_series(1, 4000) g`);
         await prepareOnly(big);

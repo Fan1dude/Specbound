@@ -1,7 +1,7 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
 import { showToast } from "../../core/toast.js";
-import { ensureProfile } from "../../repositories/profileRepository.js";
+import { ensureProfile, isUsernameTaken } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
 
@@ -84,7 +84,16 @@ signupForm.addEventListener("submit", async (e) => {
     });
 
     if (error) {
-        showToast(error.message, "error");
+        // supabase-js replaces the text of every server error by "{}", also when
+        // the database refuses a taken name. Looked up only now: someone who
+        // signs up again because the first email got lost has that name already.
+        // The name can also be their own, and the error something else.
+        const serverError = error.status >= 500;
+        if (serverError && await isUsernameTaken(username).catch(() => false)) {
+            showToast("That username is taken. Choose another one, or try again later if you already signed up with it.", "warning", 8000);
+        } else {
+            showToast(serverError ? "Your account couldn't be created. Please try again later." : error.message, "error");
+        }
         signupSubmit.disabled = false;
         signupSubmit.textContent = "Create Account";
         return;

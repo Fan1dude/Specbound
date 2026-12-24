@@ -9,6 +9,7 @@ import { showToast } from "../../core/toast.js";
 import { renderErrorState, renderLoadingState } from "../../utils/listState.js";
 import { confirmDialog } from "../../utils/modal.js";
 import { listSkeleton } from "../../utils/skeletons.js";
+import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 
 import { renderBuild, renderRevisionView } from "./renderBuild.js";
 import { renderSpecifications } from "./renderSpecifications.js";
@@ -40,7 +41,16 @@ export async function loadBuild() {
         build = await getBuildBySlug(slug);
     } catch (error) {
         console.error("Build page error:", error);
-        showBuildUnavailable();
+        showBuildLoadError();
+        return;
+    }
+
+    if (!build) {
+        renderUnavailablePage({
+            title: "Blueprint unavailable",
+            description: "It may have been unpublished or deleted, or the link may be wrong.",
+            link: { href: "../explore.html", label: "Explore Projects" }
+        });
         return;
     }
 
@@ -131,7 +141,7 @@ export async function loadBuild() {
         }
     } catch (error) {
         console.error("Build page error:", error);
-        showBuildUnavailable();
+        showBuildLoadError();
         return;
     }
 
@@ -245,18 +255,11 @@ async function retryTimeline(build) {
     }
 }
 
-function showBuildUnavailable() {
-    const title = document.getElementById("buildTitle");
-
-    if (title) {
-        title.textContent = "Blueprint unavailable";
-    }
-
-    const description = document.getElementById("buildDescription");
-
-    if (description) {
-        description.textContent = "This Blueprint could not be loaded.";
-    }
+function showBuildLoadError() {
+    renderUnavailablePage({
+        title: "Blueprint unavailable",
+        description: "This Blueprint could not be loaded. Check your connection and try again."
+    });
 }
 
 async function loadRevisionView(build, revisionId, currentUser) {

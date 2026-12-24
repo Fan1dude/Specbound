@@ -1,9 +1,8 @@
 # Migration Log
 
-Migrations are written to `supabase/migrations/` for review before being run
-manually in the Supabase SQL editor (no DB access exists from the
-implementation environment). Status is tracked here since there's no CLI/CI
-pipeline applying these automatically.
+Migrations are written to `supabase/migrations/` for review. A person applies
+them to production after approval (`docs/OPERATIONS.md` §12.3); merging applies
+nothing. Their status is tracked here.
 
 **Naming**: sequential, zero-padded, one number per applied-or-proposed
 change — `0001_description.sql`, `0002_description.sql`, etc. Never reused,
@@ -1662,7 +1661,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0044_normalize_user_deletion_fks
 
-- **Status**: Proposed — not yet applied to production. **Not executed
+- **Status**: Applied to production 2026-12-23 (UTC). When written: **Not executed
   in the authoring session** — no `supabase` CLI, no reachable Docker
   daemon, and no `psql` were available in this environment (confirmed:
   `which supabase`/`which psql` found nothing, `docker ps` could not
@@ -1696,7 +1695,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0045_moderation_actions_preserve_audit
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0045_moderation_actions_preserve_audit.sql`
 - **Rollback**: `rollbacks/0045_moderation_actions_preserve_audit_rollback.sql`
@@ -1715,7 +1714,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0046_legal_holds
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0046_legal_holds.sql`
 - **Rollback**: `rollbacks/0046_legal_holds_rollback.sql` — drops
@@ -1736,7 +1735,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0047_account_deletion_jobs
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0047_account_deletion_jobs.sql`
 - **Rollback**: `rollbacks/0047_account_deletion_jobs_rollback.sql` —
@@ -1758,7 +1757,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0048_self_delete_account
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`).
 - **File**: `migrations/0048_self_delete_account.sql`
 - **Rollback**: `rollbacks/0048_self_delete_account_rollback.sql` —
@@ -1797,7 +1796,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0049_account_deletion_challenge
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`-`0048`).
 - **File**: `migrations/0049_account_deletion_challenge.sql`
 - **Rollback**: `rollbacks/0049_account_deletion_challenge_rollback.sql`
@@ -1866,7 +1865,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0050_account_deletion_recovery
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`-`0049`).
 - **File**: `migrations/0050_account_deletion_recovery.sql`
 - **Rollback**: `rollbacks/0050_account_deletion_recovery_rollback.sql`
@@ -1939,7 +1938,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0051_account_deletion_jobs_wall_clock_updated_at
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session (same environmental limitation as `0044`-`0050`).
   Real local Supabase/Docker testing of `0044`-`0050` (finally performed,
   this pass) is what actually found the bug this migration fixes.
@@ -2007,7 +2006,7 @@ recorded as applied, not the original application date or actor.
 
 ## 0052_fix_self_delete_account_column_ambiguity
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session. Real local Supabase/Docker execution of
   `migration_0049_account_deletion_challenge.test.sql` is what actually
   found this bug — the first REAL RUNTIME FAILURE this PR has hit
@@ -2070,13 +2069,13 @@ recorded as applied, not the original application date or actor.
 - **Context**: Launch Readiness self-service account deletion, fourth PR
   review pass — real local SQL execution, not static review, is what
   found this one. Found and fixed before this feature was deployed
-  anywhere; no production account was ever affected (the retry path has
-  never been reachable from production, since this feature has never
-  been deployed).
+  anywhere; no production account was ever affected (the retry path was
+  not reachable from production, since this feature had not been
+  deployed then).
 
 ## 0053_capture_full_avatar_namespace
 
-- **Status**: Proposed — not yet applied to production. Not executed in
+- **Status**: Applied to production 2026-12-23 (UTC). When written: Not executed in
   the authoring session. Real local browser/HTTP end-to-end testing is
   what found this bug — the second REAL RUNTIME BUG this PR has hit
   (0052 was the first; every other fix before that was found by static
@@ -2159,7 +2158,7 @@ recorded as applied, not the original application date or actor.
   review pass — the second bug found by real local browser/HTTP
   end-to-end execution, not static review or SQL-only tests. Found and
   fixed before this feature was deployed anywhere; no production
-  account was ever affected (this feature has never been deployed).
+  account was ever affected (this feature had not been deployed then).
 
 ---
 
@@ -2168,8 +2167,8 @@ recorded as applied, not the original application date or actor.
 - **File**: `migrations/0054_account_deletion_security_hardening.sql`
 - **Rollback**: `rollbacks/0054_account_deletion_security_hardening_rollback.sql`
   (turns self-service deletion off; never restores the unsafe version)
-- **Status**: **PROPOSED — not yet applied.** Hard blocker for deploying
-  `delete-account` or `account-deletion-recovery`.
+- **Status**: Applied to production 2026-12-23 (UTC). Both account-deletion
+  functions depend on it.
 - **Purpose**: fixes the pre-rollout adversarial review: files are deleted
   only if Storage records the account as their sole owner; legal holds are
   enforced inside the deleting transaction and outlive the account; the
@@ -2190,35 +2189,26 @@ recorded as applied, not the original application date or actor.
 
 ---
 
-## Production ledger, and applying 0044-0054
+## Production ledger, and how 0044-0054 were applied
 
-**Production has `0000`-`0043`, `0055` and `0056`** (46 rows, last read
-2026-12-23). `0044`-`0054`, the account-deletion work, are **not applied**.
-`0055` and `0056` were an emergency fix that went out first with the next
-free numbers; they depend on `0000`-`0043` only. The next new migration is
-`0057`.
+**Production has `0000`-`0056`** (57 rows, last read 2026-12-23 UTC). The next
+new migration is `0057`.
+
+`0055` and `0056` were an emergency fix that went out first, on 2026-12-22
+(UTC), with the next free numbers; they depend on `0000`-`0043` only.
+`0044`-`0054`, the account-deletion work, followed on 2026-12-23. A plain push
+refused them because they come before the last applied version, so they needed
+`--include-all`, after a dry run that listed exactly those 11 files. They
+applied in 10 seconds with no retry. Row contents of the existing tables were
+the same before and after, and no existing grant was lost.
 
 **`--remote` is required.** Without it, Supabase CLI 3.8.0 pushes to the
 *local* database and still reports success. Check that the `Target:` line
 names the production project before going on.
 
-When the rollout of `0044`-`0054` has its own approval:
-
-1. `supabase db push --remote --dry-run --include-all` must list exactly
-   `0044` to `0054`, 11 files. Stop if it lists anything else. A plain push
-   refuses, because these come before the last applied version; that is
-   expected.
-2. Run the same command without `--dry-run`.
-3. A further dry run must report nothing to apply, and the ledger must have
-   57 rows.
-
-Each file commits on its own, so a push that stops partway leaves the
-earlier files applied. Files that lock live tables give up after 5 seconds
-if a table is busy, so run this at a quiet time and expect that a retry may
-be needed. Stopping partway is safe: `0048`-`0053` give no role permission
-to run `self_delete_account()`, and `0054`, the last file, is the first to
-grant it. Fix the cause, then repeat from step 1; the push resumes at the
-first file missing. Do not use `migration repair` to skip one.
+Each file commits on its own, so a push that stops partway leaves the earlier
+files applied. Fix the cause and push again; it resumes at the first file
+missing. Do not use `migration repair` to skip one.
 
 Either order gives the same schema as a fresh install. A local database
 already at `0056` needs the same flag:
@@ -2283,3 +2273,158 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Testing**: `migration_0056_draft_build_ownership.test.sql` and
   `migration_0056_legacy_upgrade.test.sql` (separate from the main loop; its
   header has the steps).
+
+## 0057_account_deletion_gaps
+
+- **Status**: **PROPOSED — not applied.**
+- **File**: `migrations/0057_account_deletion_gaps.sql`
+- **Rollback**: `rollbacks/0057_account_deletion_gaps_rollback.sql`
+- Deleting an account now also removes its view history (when it last viewed
+  each build, kept under its id). And an account that had approved or rejected
+  a component submission can now be deleted: until now its content was
+  cleared, but removing the account itself was refused every time.
+- **Check before applying** (read-only). `unfinished` should be 0; otherwise
+  wait until those deletions are done. `rows_to_delete` is the view history of
+  accounts that are already gone, which the migration removes. Both were 0 on
+  2026-12-23:
+
+  ```sql
+  select
+    (select count(*) from public.account_deletion_jobs where state = 'db_prepared') as unfinished,
+    (select count(*) from public.build_view_cooldowns v
+      where v.viewer_key like 'user:%'
+        and not exists (select 1 from auth.users u where v.viewer_key = 'user:' || u.id)
+        and not exists (select 1 from public.legal_holds h
+          where h.released_at is null and v.viewer_key = 'user:' || h.user_id)) as rows_to_delete;
+  ```
+- **Testing**: `migration_0057_account_deletion_gaps.test.sql`, which deletes
+  an account and searches every column for its id;
+  `migration_0057_legacy_upgrade.test.sql` for the rows left by earlier
+  deletions (run on its own, its header says how); and the `leftovers` section
+  of `integration/account_deletion.integration.mjs`.
+
+## 0058_build_cover_access
+
+- **Status**: **PROPOSED — not applied.** Apply `0057` first, or together.
+- **File**: `migrations/0058_build_cover_access.sql`
+- **Rollback**: `rollbacks/0058_build_cover_access_rollback.sql` (the bucket
+  stays private)
+- Lets whoever can see a build read its cover, if the build's owner uploaded
+  that file. Three older public builds show a placeholder without it: see
+  "Category B" in `docs/STORAGE_ARCHITECTURE.md` §8. No build or file is
+  changed.
+- Also marks the `project-images` bucket private. That changes nothing in
+  production, where it was done by hand, but `0000` creates the bucket public.
+- **Check before applying** (read-only): the files this opens. It was 3 on
+  2026-12-23. If it is more, look at which builds they belong to first:
+
+  ```sql
+  select b.slug, b.visibility, o.name
+  from public.builds b
+  join storage.objects o on o.bucket_id = 'project-images' and o.owner_id = b.user_id::text
+    and b.image_url in (o.name, 'https://xpxjqyraizntbtijzoyp.supabase.co/storage/v1/object/public/project-images/'
+      || replace(o.name, ' ', '%20'))
+  where not exists (
+    select 1 from public.revision_media m join public.build_revisions r on r.id = m.revision_id
+    where r.build_id = b.id and m.storage_path = o.name);
+  ```
+- **After applying**: open those builds while signed out. The covers show.
+- **Testing**: `migration_0058_build_cover_access.test.sql`. It passes on Postgres
+  17.6, which production has, and on 17.12, which uses indexes less freely when
+  a table has access rules.
+
+## 0059_profile_integrity
+
+- **Status**: **PROPOSED — not applied.** Apply `0057` and `0058` first, or
+  together.
+- **File**: `migrations/0059_profile_integrity.sql`
+- **Rollback**: `rollbacks/0059_profile_integrity_rollback.sql`
+- The database now holds the rules of the site's own forms for profiles and
+  connected accounts: which columns people can change, what a username may look
+  like (and that it is not somebody else's in other upper and lower case), and
+  how long the texts may be. An account made without a username gets a neutral
+  one, no longer the first part of its email address. Visitors and signed-in
+  people also lose rights on tables that nothing uses, such as emptying one.
+- **New columns** of `profiles` and `social_connections` can no longer be
+  changed by people unless a migration grants it: `grant update (...)`.
+- **Check before applying** (read-only). `same_name` must be 0. Otherwise the
+  usernames of two people differ only in case, and the migration stops without
+  changing anything: one of the two has to take another name first. The other
+  numbers are only good to know. `ownerless` profiles have no account behind
+  them (`docs/OPERATIONS.md` §10.12) and the same name as somebody else; they
+  get a neutral name. `old_names` break the new rule and `from_email` were made
+  from an email address; both stay until their owner changes them:
+
+  ```sql
+  select
+    (select count(*) from (
+      select 1 from public.profiles p join auth.users u on u.id = p.id
+      group by lower(p.username) having count(*) > 1) d) as same_name,
+    (select count(*) from public.profiles p
+      where not exists (select 1 from auth.users u where u.id = p.id)
+        and exists (select 1 from public.profiles o where lower(o.username) = lower(p.username) and o.id <> p.id)) as ownerless,
+    (select count(*) from public.profiles where username !~ '^[A-Za-z0-9_]{3,30}$') as old_names,
+    (select count(*) from public.profiles p join auth.users u on u.id = p.id
+      where coalesce(u.raw_user_meta_data->>'username', '') = ''
+        and p.username = split_part(u.email, '@', 1)) as from_email;
+  ```
+- **After applying**: save something in Settings, and change the picture. Then
+  correct `docs/milestones/MILESTONE_27B_LEGAL_READINESS_SPECIFICATION.md`, §3
+  and §4: no new username comes from an email address.
+- **Testing**: `migration_0059_profile_integrity.test.sql`, and
+  `migration_0059_legacy_upgrade.test.sql` for the ownerless profile.
+
+## 0060_abuse_limits
+
+- **Status**: **PROPOSED — not applied.** Apply `0057` to `0059` first, or
+  together.
+- **File**: `migrations/0060_abuse_limits.sql`
+- **Rollback**: `rollbacks/0060_abuse_limits_rollback.sql`
+- Limits far above what anybody does by hand. The numbers are in the migration:
+  - how many comments, likes, reports, drafts and so on one person can add in an
+    hour or a day, and how long one may be, stored or written out. A draft has
+    room for about 440 products with short links, or 200 with long ones;
+  - 2000 files and 200 MB for each person. Pictures in published versions count
+    too;
+  - 3000 bytes for the name and the details of a file, and 10,000 for those of
+    an account. The site needs about 400 and 100;
+  - a like, save or follow that is undone and done again tells the other person
+    once a day.
+- **It deletes something**: `build_view_cooldowns` remembers who viewed which
+  build, so that a second visit within 30 minutes does not count. Until now it
+  did so for ever. Now a visit goes when somebody next opens that build and it
+  is older than 30 minutes, except under a legal hold. The number of views
+  stays, and nothing on the site shows the visits.
+- **Check before applying** (read-only). `long_numbers` must be 0. Otherwise
+  stop and ask, and do not run the second query:
+
+  ```sql
+  select
+    (select count(*) from (
+      select to_jsonb(d) j from public.project_drafts d
+      union all select to_jsonb(b) from public.builds b
+      union all select to_jsonb(r) from public.build_revisions r) x
+      where exists (select 1 from jsonb_path_query(j, 'strict $.** ? (@.type() == "number")') n
+        where abs(n::numeric) > 1e100 or scale(n::numeric) > 100)) as long_numbers,
+    (select max(n) from (select count(*) n from storage.objects where owner_id is not null group by owner_id) f) as most_files,
+    (select max(b) from (select sum((metadata->>'size')::bigint) b from storage.objects where owner_id is not null group by owner_id) f) as most_bytes;
+  ```
+
+  Then the largest draft, measured as the limit does:
+
+  ```sql
+  select max(greatest(pg_column_size(to_jsonb(d)), octet_length(to_jsonb(d)::text))) as largest_draft
+  from public.project_drafts d;
+  ```
+
+  Nobody should be near a limit: 200,000 bytes for a draft, 2000 files and
+  200 MB for a person. Who has more keeps it, but cannot add to it, and may have
+  to shorten a draft that is too long before it can be saved again.
+- **After applying**: run the first query again; `long_numbers` must still be 0. Open
+  a build and see that its number of views goes up by one, once; upload a
+  picture; write a comment.
+- **A new table** fails the test until it has a `limit_writes` trigger or is in
+  the test's list of tables that people cannot fill.
+- **Testing**: `migration_0060_abuse_limits.test.sql`, and
+  `integration/abuse_limits.integration.mjs` (real uploads and requests, also
+  several at once).

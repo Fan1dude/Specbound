@@ -103,10 +103,9 @@ end $$;
 rollback to savepoint test_2;
 
 -- ---------------------------------------------------------------------
--- Test 3: real signup behavior with NO username metadata — proves the
--- coalesce(..., split_part(email, '@', 1)) email-local-part fallback,
--- the exact piece of behavior the older baseline reconstruction lacked
--- entirely and this migration must not have dropped.
+-- Test 3: real signup behavior with NO username metadata. 0040 fell back
+-- to the first part of the email address; 0059 replaced that with a
+-- neutral name, because everybody can read usernames.
 -- ---------------------------------------------------------------------
 savepoint test_3;
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -122,11 +121,11 @@ begin
         raise exception 'FAIL (test 3): no profiles row was created for the no-metadata signup' using errcode = 'M0040';
     end if;
 
-    if v_row.username != 'm0040-fallback' or v_row.display_name != 'm0040-fallback' then
-        raise exception 'FAIL (test 3): email-local-part fallback did not fire correctly (got username=%, display_name=%, expected m0040-fallback)', v_row.username, v_row.display_name using errcode = 'M0040';
+    if v_row.username != 'builder_000000000602' or v_row.display_name != 'builder_000000000602' then
+        raise exception 'FAIL (test 3): the neutral fallback did not fire correctly (got username=%, display_name=%)', v_row.username, v_row.display_name using errcode = 'M0040';
     end if;
 
-    raise notice 'PASS (test 3): a signup with no username metadata correctly falls back to the email local-part for both username and display_name';
+    raise notice 'PASS (test 3): a signup with no username metadata gets a neutral username and display_name';
 end $$;
 rollback to savepoint test_3;
 

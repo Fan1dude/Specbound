@@ -60,7 +60,7 @@
 // with `FOR UPDATE SKIP LOCKED` and a lease, and every later step checks that
 // this worker still holds the claim.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import {
     claimJob,
     describeError,
@@ -69,13 +69,13 @@ import {
     type JobOutcome,
     processClaimedJob
 } from "../_shared/accountDeletionWorker.ts";
+import { secretKey } from "../_shared/apiKeys.ts";
 import { isAuthorizedRecoveryRequest } from "./lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-// Never SUPABASE_SERVICE_ROLE_KEY by any other name, never hardcoded,
-// never logged, never returned in any response — same posture as
-// supabase/functions/delete-account/index.ts's own adminClient.
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Never hardcoded, never logged, never returned in any response — same
+// posture as supabase/functions/delete-account/index.ts's own adminClient.
+const SECRET_KEY = secretKey();
 // The one secret that gates this entire function — see this file's own
 // header. Read once; never included in any response body or log line.
 const RECOVERY_SECRET = Deno.env.get("ACCOUNT_DELETION_RECOVERY_SECRET");
@@ -124,7 +124,7 @@ Deno.serve(async req => {
         return jsonResponse({ error: "unauthorized" }, 401);
     }
 
-    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    const adminClient = createClient(SUPABASE_URL, SECRET_KEY, {
         auth: { persistSession: false, autoRefreshToken: false },
         global: { fetch: fetchWithTimeout }
     });

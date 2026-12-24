@@ -1,8 +1,8 @@
 # Operations
 
-**Status: current and accurate as of Milestone 27A PR4 (documentation-only), 2026-08-15.** Companion to `docs/DEPLOYMENT.md` (initial setup) — this document covers the ongoing day-to-day of running Specbound in production: redeploying, rolling back, releasing changes, rotating credentials, updating dependencies, and what to do when something breaks. §10 onward (added by Milestone 27A PR4) cover manual account deletion, staff bootstrap, an incident runbook, and adult-owner-gated checklists for backups/monitoring and Storage configuration.
+**Status: updated 2026-12-23 for account deletion, credentials and backups; the rest current as of Milestone 27A PR4 (documentation-only), 2026-08-15.** Companion to `docs/DEPLOYMENT.md` (initial setup) — this document covers the ongoing day-to-day of running Specbound in production: redeploying, rolling back, releasing changes, rotating credentials, updating dependencies, and what to do when something breaks. §10 onward (added by Milestone 27A PR4) cover manual account deletion, staff bootstrap, an incident runbook, and adult-owner-gated checklists for backups/monitoring and Storage configuration.
 
-**A note on scope for §10-§14**: Specbound's owner is a minor. Legal publication, age-policy decisions, external-account ownership, production moderator bootstrap, and handling of account-deletion requests all require an adult owner/guardian's direct action or explicit authorization — every section below states exactly where that gate applies. Nothing in §10-§14 has been executed; these sections document procedures only.
+**A note on scope for §10-§14**: Specbound's owner is a minor. Legal publication, age-policy decisions, external-account ownership, production moderator bootstrap, and handling of account-deletion requests all require an adult owner/guardian's direct action or explicit authorization — every section below states exactly where that gate applies. As of 2026-12-23, §10's manual deletion, §11's bootstrap and §14's change have never been carried out in production. A backup and a test restore (§13.2) have.
 
 ---
 
@@ -43,27 +43,30 @@ To rotate it (e.g. as a periodic hygiene practice, or if ever suspected compromi
 3. Commit and push — this deploys like any other code change (§3).
 4. **Old key behavior**: confirm with Supabase's current documentation whether the old key is invalidated immediately or has a grace period — plan the rollout window accordingly so there's no gap where neither key works for in-flight users.
 
-**Update, Launch Readiness self-service account deletion**: the statement above ("there is no service-role key... to rotate") is no longer true once `supabase/functions/delete-account` is deployed — see `docs/DEPLOYMENT.md` §8.1. That function is the first thing in this codebase to require a service-role key, which Supabase provides to the function itself as `SUPABASE_SERVICE_ROLE_KEY`, never as a Cloudflare Pages environment variable and never anywhere in this repository — this app's frontend still has no server-side secret of its own; the secret lives entirely inside Supabase's own Function runtime, scoped to that one function.
+**Service-role key.** `delete-account` and `account-deletion-recovery` use the project's service-role key, which bypasses every access rule, so a leak would be urgent. Supabase gives it to every Edge Function as `SUPABASE_SERVICE_ROLE_KEY`. It is never in this repository, in Cloudflare or in the browser, and nobody needs to handle it.
 
-To rotate `SUPABASE_SERVICE_ROLE_KEY` (periodic hygiene, or if ever suspected compromised — this key genuinely does grant broad access, unlike the publishable key above, so treat a real compromise as urgent):
+It is one of Supabase's two legacy keys, so it cannot be replaced on its own: a new secret key takes over, and then both legacy keys are switched off. That stops every Edge Function whose **deployed** version still reads the legacy keys. On 2026-12-23 all three did. Merging a change to their code does not change that; deploying it does. Supabase is deprecating the legacy keys in early 2027, so move the functions to the new ones (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS`) before then. If `docs/API_KEYS.md` exists, it has the steps.
 
-1. Supabase dashboard → Project Settings → API Keys → rotate it there. Supabase updates what its functions receive; there is no secret to set by hand, and the CLI rejects names starting `SUPABASE_`.
-2. Send the recovery function one request and confirm it still answers `200`.
-3. Confirm the old key is actually invalidated (Supabase's own dashboard/documentation) before considering rotation complete.
+To replace it:
 
-**Second secret, `account-deletion-recovery`'s own `ACCOUNT_DELETION_RECOVERY_SECRET`** (see `docs/DEPLOYMENT.md` §8.2): rotate the same way — make a fresh random value and set it in the dashboard (Edge Functions → Secrets), never on a command line — then update the Vault secret `account_deletion_recovery_secret` that the schedule reads (`docs/DEPLOYMENT.md` §8.2) to the new value before the old one is considered retired. Unlike the service-role key, this secret grants no access to anything OTHER than triggering this one recovery worker — a compromise is lower-severity, but still worth treating as real: someone holding it could force extra (harmless, idempotent, bounded-retry) recovery passes, but could not read or modify any data this function's own restricted RPCs don't already expose to `service_role`.
+1. Unless someone is already using the leaked key, first deploy versions of all three functions that read the new keys, and test each one.
+2. Follow [Supabase's steps for a leaked key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) **to the end, including revoking the legacy JWT secret**. Until that is revoked, the leaked key can still be accepted. If someone is using the key, do this first: the three functions stop and people may have to sign in again, but the rest of the site uses the publishable key above.
+3. Confirm in the dashboard that both legacy keys are off and the legacy JWT secret is revoked.
+4. Only then send the recovery function one request (`docs/DEPLOYMENT.md` §8.2) and confirm it answers `200`. Before step 3, a `200` only shows that the old key still works.
 
-Prior to `delete-account`'s deployment, the original statement remains accurate: this architecture has no server-side secret beyond Supabase's own runtime. If any future function needs its own additional secret, follow this same pattern (a Supabase Function secret, never a repository file, never a Cloudflare Pages environment variable) rather than reinventing one.
+**`ACCOUNT_DELETION_RECOVERY_SECRET`**, `account-deletion-recovery`'s own secret (`docs/DEPLOYMENT.md` §8.2): make a fresh random value and set it in the dashboard (Edge Functions → Secrets), never on a command line. Then give the Vault secret `account_deletion_recovery_secret`, which the schedule reads, the same value, and check with one request as above. Until the two match, recovery is refused and nothing is deleted. Unlike the service-role key, this secret grants no access to anything OTHER than triggering this one recovery worker — a compromise is lower-severity, but still worth treating as real: someone holding it could force extra (harmless, idempotent, bounded-retry) recovery passes, but could not read or modify any data this function's own restricted RPCs don't already expose to `service_role`.
+
+If a future function needs its own secret, do the same: a Supabase Function secret, never a repository file or a Cloudflare Pages environment variable.
 
 ## 6. Dependency updates
 
-This app has exactly **one** external runtime dependency: the Supabase JS client, loaded from a **pinned** jsDelivr CDN URL (`js/core/supabase.js` — pinned to an exact version as of Phase 9C, closing out the original audit's B4 finding). There is no `package.json`, no lockfile, no `npm install` — dependency management here means periodically checking whether a newer Supabase client version exists and deliberately deciding whether to move to it.
+This app has exactly **one** runtime dependency: the Supabase JS client. The site ships its own copy, `js/vendor/supabase-js.js`: the browser build from npm, unchanged. `tools/ci/package.json` names the version, `package-lock.json` beside it holds npm's checksum, and CI fails if the copy is anything else. Nothing is installed when the site is deployed.
 
 To update:
 
-1. Check the current pinned version in `js/core/supabase.js`.
-2. Check the latest available version (`https://data.jsdelivr.com/v1/packages/npm/@supabase/supabase-js/resolved?specifier=latest`, or the [Supabase JS changelog](https://github.com/supabase/supabase-js/releases)) — review the changelog for breaking changes between the pinned version and the target, since this is a manual, deliberate upgrade, not an automatic one.
-3. Update the version number in the pinned URL.
+1. The current version is in `tools/ci/package.json`.
+2. Read the [changelog](https://github.com/supabase/supabase-js/releases) up to the version you want. Take one that has been out for at least a week, unless it fixes a security problem: malicious releases are usually found within days.
+3. In `tools/ci`, run `npm install --ignore-scripts --save-exact --save-dev @supabase/supabase-js@<version>`, then `node check-vendored-code.js --write`.
 4. Test locally against the dev server — sign in, sign up, upload an image, publish a build, check comments/likes/follows — the full surface that touches the Supabase client.
 5. Push. Verify against production after deploy (§3, §9 smoke tests).
 
@@ -97,7 +100,7 @@ Given that constraint, incident response for this app is necessarily more manual
 2. **If a deploy is the suspected cause**: roll back immediately (§2) before diagnosing — don't leave production broken while investigating.
 3. **If Supabase itself is down or degraded**: check [Supabase's status page](https://status.supabase.com) — this app has no fallback/offline mode, since every real feature (auth, data, storage) depends on Supabase being reachable. Nothing to do on the Specbound side except wait and communicate, unless the outage reveals a specific bug in this app's own error handling (e.g. an unhandled rejection instead of a graceful toast) — that would become a normal bug fix + release (§3).
 4. **If a security issue is discovered** (e.g. an RLS gap like the ones found and fixed in Migrations A/B/C): treat with the same rigor this project already established — audit live via the anon key first, design a scoped migration with a rollback file, verify anonymous/owner/cross-user behavior explicitly before and after, document in `supabase/migrations.md`. Do not patch RLS live in the Supabase dashboard without a corresponding tracked migration file — that's exactly the untracked-policy problem Migration A (`0017_storage_rls_hardening.sql`) had to clean up.
-5. **If credentials need emergency rotation**: see §5. Given the only client-side credential is a publishable key with no meaningful "compromise" blast radius (RLS is the real boundary), this is a low-urgency scenario in this app's current architecture.
+5. **If credentials need emergency rotation**: see §5. A leaked publishable key is not urgent: it is public anyway, and RLS is the real boundary. A leaked service-role key is.
 
 ## 9. Production maintenance
 
@@ -106,8 +109,9 @@ Recurring things worth checking periodically, not because anything is currently 
 | Item | Frequency | What to check |
 |---|---|---|
 | `client_errors` table (§7, once implemented) | Weekly, or after any deploy touching a high-traffic page | New rows since the last check — anything recurring or new since the last deploy? |
-| Supabase CDN pin (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
-| Supabase backup/PITR tier | Once, then rarely | Confirm the project's plan tier still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
+| Supabase JS client (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
+| Account deletions (§10.16) | Weekly, until alerts are connected | `select * from public.account_deletion_health();` — does anything need a person? |
+| Backups (§13) | Monthly | How old is the newest backup, is there a copy on another device, and has one been restored as a test? Also whether the project's plan still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
 | SMTP/email provider | Once, before real signup volume | Supabase's default email service has strict rate limits — confirm custom SMTP is configured before relying on password-reset/signup emails at any scale (tracked as **L9**) |
 | Domain/SSL | Rarely (Cloudflare auto-renews) | Spot-check the site is still serving over valid HTTPS |
 | `robots.txt`/`sitemap.xml` accuracy | When new public pages are added | New static pages (e.g. a new category) should be added to `sitemap.xml`; new private/account pages should be added to `robots.txt`'s disallow list, matching the pattern in `docs/DEPLOYMENT.md` §11 |
@@ -116,19 +120,17 @@ Recurring things worth checking periodically, not because anything is currently 
 
 ## 10. Account deletion (manual, staff-run)
 
-> **Production-use disclaimer**: this procedure has been rehearsed only against disposable local fixtures, inside a Postgres transaction that was rolled back — it has **never been executed against production**. Using it against real production data requires, every time: separate adult-owner authorization for that specific case (§10.2), independent identity verification (§10.1), a current backup/PITR confirmation (§10.5), and a fresh re-read of this entire section against the live schema immediately before use. Schemas drift; a stale reading of this document is not a substitute for re-checking it.
+> **Production-use disclaimer**: this procedure has **never been executed against production**. It was rehearsed from start to finish on 2026-12-23 (UTC), but only on a disposable local stack. Using it against real production data requires, every time: separate adult-owner authorization for that specific case (§10.2), independent identity verification (§10.1), a backup taken the same day (§10.5), and a fresh re-read of this entire section against the live schema immediately before use. Schemas drift; a stale reading of this document is not a substitute for re-checking it.
 
-**As of this writing, Specbound has no self-service account-deletion flow deployed to production.** This manual procedure remains the only path currently live for removing a user's account and published builds, and it is manual, staff-run, and gated on adult-operator approval at every irreversible step. It reflects the approved decision to hard-delete a departing user's published builds along with their account — not a soft-delete or anonymization.
+**Self-service deletion has been live since 2026-12-23** (Settings → Delete Account; `docs/DEPLOYMENT.md` §8.1/§8.2 has the design, rollout and verification results). Use it wherever the owner can still sign in. This manual procedure is the fallback for an owner who has lost access and cannot confirm their password. It remains staff-run and gated on adult-operator approval. **Nothing is deleted by hand:** the operator records an approved deletion, and the same worker that finishes self-service deletions carries it out, with the same checks for legal holds (§10.15) and file ownership. It reflects the approved decision to hard-delete a departing user's published builds along with their account — not a soft-delete or anonymization.
 
-**A self-service flow has been designed, implemented, and implementation-reviewed, but is NOT yet deployed to production** — migrations `0044`-`0054` (`0054` fixes what the pre-rollout security review found; `0049` supersedes `0048`'s original zero-argument deletion RPC after a security review found its reauthentication check insufficient — see `0049_account_deletion_challenge.sql`'s own header; `0050` adds the restricted, service-role-only recovery worker described just below), `supabase/functions/delete-account`, `supabase/functions/account-deletion-recovery`, and `js/pages/settings/renderDeleteAccountSection.js`, per decision packet item 11's requirement that self-service deletion exist before public registration opens (`docs/milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md`). See `docs/DEPLOYMENT.md` §8.1/§8.2 for the exact deployment steps and production verification checklists, none of which have been performed yet. This manual procedure remains necessary as a fallback even after that flow deploys — for accounts whose owner has lost access and cannot complete the self-service reauthentication step, and for any case requiring a legal hold (§10's own audit-log durability concern below is exactly what motivated `0045`'s fix, now applied ahead of the self-service flow specifically so it doesn't reintroduce the same audit-loss problem for every ordinary self-deletion).
+**Resuming after Auth deletion, once the former user's own JWT no longer works** — a gap an earlier review of this same flow explicitly disclosed as unaddressed: once `auth.admin.deleteUser()` succeeds, `delete-account` cannot be invoked again for that account (there is no longer any valid session to invoke it with), so a Storage-cleanup failure, or an Auth-deletion failure itself, previously had no path to resolution beyond a support operator manually inspecting `account_deletion_jobs`. `0050_account_deletion_recovery.sql` + `supabase/functions/account-deletion-recovery` close this: a restricted, secret-gated worker (never reachable with a normal user session, at any role — see that function's own header for the full security-boundary reasoning) claims unfinished jobs via `FOR UPDATE SKIP LOCKED`, clears any content that is left, retries Auth deletion idempotently (an already-gone user counts as success, not failure), removes files in batches (never marking the job complete while one is left), and moves a job to `'failed'` — the existing, documented "requires manual attention" state — once its bounded retry count is exhausted, or if some files need a person. It has run every 15 minutes in production since 2026-12-23 (`docs/DEPLOYMENT.md` §8.2); §10.16 covers a job it gives up on.
 
-**Resuming after Auth deletion, once the former user's own JWT no longer works** — a gap an earlier review of this same flow explicitly disclosed as unaddressed: once `auth.admin.deleteUser()` succeeds, `delete-account` cannot be invoked again for that account (there is no longer any valid session to invoke it with), so a Storage-cleanup failure, or an Auth-deletion failure itself, previously had no path to resolution beyond a support operator manually inspecting `account_deletion_jobs`. `0050_account_deletion_recovery.sql` + `supabase/functions/account-deletion-recovery` close this: a restricted, secret-gated worker (never reachable with a normal user session, at any role — see that function's own header for the full security-boundary reasoning) claims unfinished jobs via `FOR UPDATE SKIP LOCKED`, retries Auth deletion idempotently (an already-gone user counts as success, not failure), retries Storage removal one path at a time (preserving whatever genuinely still fails, never re-marking the whole job complete), and moves a job to `'failed'` — the existing, documented "requires manual attention" terminal state — only once its own bounded retry count is exhausted. Scheduling is not yet configured in production (`docs/DEPLOYMENT.md` §8.2 documents both the recommended `pg_cron`/`pg_net` schedule and the manual-invocation fallback) — until it is, this same manual procedure remains the only way to resolve a stuck job.
-
-Every schema fact cited below (column nullability, constraint definitions, `ON DELETE` behavior) was confirmed by direct, read-only queries (`information_schema.columns`, `pg_constraint`) against the linked production project on 2026-08-15, not assumed from memory.
+Every schema fact cited below (column nullability, constraint definitions, `ON DELETE` behavior) was confirmed by direct, read-only queries (`information_schema.columns`, `pg_constraint`) against the linked production project on 2026-08-15, not assumed from memory. The foreign keys were checked again on 2026-12-23.
 
 ### 10.1 Intake and identity verification
 
-A deletion request arrives through the future contact method 27B will define (no in-app request flow exists yet — this is a known gap, not an oversight). Whatever channel it arrives on:
+An owner who can sign in should use Settings → Delete Account instead. Anyone else writes to `support@specboundapp.com`, the contact address the adult owner chose (27B decision packet, item 3). Whatever channel a request arrives on:
 
 1. Verify the requester's identity is genuinely tied to the account in question before doing anything else — this procedure never acts on an unverified claim of ownership.
 2. Record the request and verification outcome wherever 27B's process specifies (not in this repository, and never with the account's real identifiers committed anywhere in git history). See §10.13 for exactly how the verified identifier itself must be handled from this point forward.
@@ -139,16 +141,24 @@ No step past this point runs without a specific adult operator's explicit go-ahe
 
 ### 10.3 Read-only dry-run inventory
 
-Run every query below before touching anything. `<TARGET_USER_ID>` is a placeholder — substitute the real id only at execution time; see §10.13 for how long it may be retained afterward. The goal of this section is that the operator can see the **complete blast radius** — every table this deletion touches, and exactly how — before authorizing anything irreversible; the categorized reference table at the end of this section summarizes it.
+Run every query below before touching anything. `<TARGET_USER_ID>` is a placeholder — substitute the real id only at execution time; see §10.13 for how long it may be retained afterward. The goal of this section is that the operator can see the **complete blast radius** — every table this deletion touches, and exactly how — before authorizing anything irreversible; the categorized reference table at the end of this section summarizes it. **Run the queries one at a time:** the SQL Editor shows only the last result of whatever you run together, so a legal hold could go unseen.
 
 **Identity and role holdings:**
 
 ```sql
--- 1. Confirm the account exists (operator's own verification only — see §10.13)
-select id, created_at from auth.users where id = '<TARGET_USER_ID>';
+-- 1. Confirm that this is the account the request is about (operator's own verification only — see §10.13)
+select u.id, u.email, p.username, u.created_at
+from auth.users as u left join public.profiles as p on p.id = u.id
+where u.id = '<TARGET_USER_ID>';
 
 -- 2. Role holdings
 select role, granted_at, granted_by from public.profile_roles where user_id = '<TARGET_USER_ID>';
+
+-- 2a. Active legal hold (§10.15). Any row means stop.
+select placed_at from public.legal_holds where user_id = '<TARGET_USER_ID>' and released_at is null;
+
+-- 2b. A deletion has already started. Any row means stop; §10.14 explains each state.
+select id, state from public.account_deletion_jobs where former_user_id = '<TARGET_USER_ID>';
 ```
 
 **Staff-safety check — two separate facts on purpose, never conflate them:**
@@ -168,10 +178,8 @@ select count(*) as other_staff_accounts
 from public.profile_roles
 where role = 'staff' and user_id <> '<TARGET_USER_ID>';
 
--- 4. Moderation-action audit-trail-loss check — non-zero means deleting this account will
---    CASCADE-delete these audit rows (moderation_actions.actor_id is NOT NULL, FK ON DELETE CASCADE
---    to auth.users — there is no way to null it out and keep the row). See §10.4's footnote on
---    audit-record durability.
+-- 4. Moderation actions this account took — informational only. The audit rows survive the deletion
+--    with this person's id removed (moderation_actions.actor_id is ON DELETE SET NULL since 0045).
 select count(*) as moderation_actions_authored
 from public.moderation_actions
 where actor_id = '<TARGET_USER_ID>';
@@ -181,7 +189,7 @@ where actor_id = '<TARGET_USER_ID>';
 
 ```sql
 -- 5. Published/private builds owned by this account (builds.user_id has NO foreign key at all —
---    nothing cascades here automatically; this list is exactly what step 10.6 must delete explicitly)
+--    nothing cascades here automatically; the worker deletes exactly this list, §10.7)
 select id, title, slug, visibility, created_at
 from public.builds
 where user_id = '<TARGET_USER_ID>';
@@ -193,7 +201,7 @@ from public.build_revisions
 where user_id = '<TARGET_USER_ID>';
 
 -- 7. Drafts — informational only; project_drafts.user_id cascades automatically once the Auth user
---    is deleted (step 10.7), listed here only so the operator knows what that cascade will remove
+--    is deleted (§10.7), listed here only so the operator knows what will be removed
 select id, title, updated_at from public.project_drafts where user_id = '<TARGET_USER_ID>';
 ```
 
@@ -247,40 +255,25 @@ select id, status, reviewed_at from public.content_reports where reviewed_by = '
 select count(*) from public.feedback_submissions where user_id = '<TARGET_USER_ID>';
 ```
 
-**Storage-object inventory** (also read-only, run before any deletion — these rows will be gone after step 10.6/10.7, so the paths must be captured now or they become unrecoverable for cleanup):
+**Files** (also read-only):
 
 ```sql
-select revision_media.storage_path
-from public.revision_media
-join public.build_revisions on build_revisions.id = revision_media.revision_id
-join public.builds on builds.id = build_revisions.build_id
-where builds.user_id = '<TARGET_USER_ID>';
-
-select project_media.storage_path
-from public.project_media
-join public.project_drafts on project_drafts.id = project_media.draft_id
-where project_drafts.user_id = '<TARGET_USER_ID>';
-
-select avatar_path from public.profiles where id = '<TARGET_USER_ID>';
-
--- Legacy avatar check — accounts that predate the signed-URL delivery migration (0003) may have
--- avatar_url set with avatar_path still null. This value is NEVER auto-deleted from this query
--- result alone — see §10.8's mandatory manual-verification gate before treating it as a Storage
--- object to remove.
-select avatar_url
-from public.profiles
-where id = '<TARGET_USER_ID>' and avatar_path is null and avatar_url is not null;
+-- 19. Every file with any link to this account. Being listed does not mean it will be deleted:
+--     see §10.8.
+select unnest(public.capture_account_files('<TARGET_USER_ID>')) as file;
 ```
+
+A few old files have no recorded owner and no link to any account, so neither this nor self-service deletion can find them. They are private.
 
 **Complete blast-radius reference** — every table this deletion touches, grouped by exactly how:
 
 | Table / column (scoped to the target) | Behavior | Notes |
 |---|---|---|
-| `builds.user_id` | Manual hard-delete | No FK at all; explicit `DELETE` in §10.6 — cascades further on its own |
-| `build_revisions.user_id` | Manual, cleared (not deleted) | Blocking FK, `NO ACTION`; explicit `UPDATE ... SET NULL` in §10.6 |
-| `profiles.id` | Manual hard-delete | No FK to `auth.users` at all; explicit `DELETE` in §10.6 — prevents recreating the known orphan condition (§10.12) |
-| `project_drafts.user_id` (→ `project_media`) | Cascade | Removed automatically by §10.7 |
-| `comments.user_id` | Cascade | " |
+| `builds.user_id` | Deleted by the worker | No FK at all; cascades further on its own |
+| `build_revisions.user_id` | Cleared by the worker, not deleted | Blocking FK, `NO ACTION` |
+| `profiles.id` | Deleted by the worker | No FK to `auth.users` at all, hence the known orphan (§10.12) |
+| `project_drafts.user_id` (→ `project_media`) | Deleted by the worker | Would also cascade |
+| `comments.user_id` | Cascade | Removed with the Auth account (§10.7), like every "Cascade" row below |
 | `likes.user_id` | Cascade | " |
 | `saved_builds.user_id` | Cascade | " |
 | `follows.follower_id` / `.following_id` | Cascade | Both directions |
@@ -290,203 +283,289 @@ where id = '<TARGET_USER_ID>' and avatar_path is null and avatar_url is not null
 | `catalog_moderators.user_id` | Cascade | " |
 | `component_submissions.submitted_by` | Cascade | " |
 | `saved_setup_categories.user_id` | Cascade | " |
+| `account_deletion_challenges.user_id` | Cascade | " |
 | `notifications.recipient_id` / `.actor_id` | Cascade | Both directions; actor-direction rows removed from OTHER users' history too |
 | `content_reports.reviewed_by` | `SET NULL` (anonymized) | Reports they reviewed survive, attribution removed |
-| `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design |
+| `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design. The message and `page_url` stay as they were, and can name the person |
 | `beta_invites.created_by` / `.used_by` | `SET NULL` | |
 | `components.created_by` | `SET NULL` | |
 | `catalog_moderators.granted_by` | `SET NULL` | |
 | `component_submissions.moderator_id` | `SET NULL` | |
 | `profile_roles.granted_by` | `SET NULL` | |
-| `moderation_actions.actor_id` | Cascade — **audit/history, requires retention review** | The one CASCADE that destroys audit history; §10.4's second abort criterion exists specifically for this |
-| `profiles.avatar_url` (legacy, no `avatar_path`) | Manual, verify-then-decide | Never auto-deleted — see §10.8 |
+| `moderation_actions.actor_id` | `SET NULL` (anonymized) | Audit rows survive, attribution removed (since `0045`) |
+| `legal_holds.placed_by` / `.released_by` | `SET NULL` | |
+| `legal_holds.user_id`, `account_deletion_jobs.former_user_id`, `moderation_actions.target_id`, `content_reports.target_id` | Kept | No FK, on purpose: these records outlive the account and still hold its id |
+| `build_view_cooldowns.viewer_key` | Kept, **not on purpose** | When this account last viewed each public build, stored under its id. Self-service deletion leaves it too. Needs a migration |
+| `auth.audit_log_entries` | Kept, if it is switched on | Supabase Auth's own log, which holds the email address. Empty in production (checked 2026-12-23) |
+| `storage.objects` | Removed by the worker, or left for a person | See §10.8 |
 
 ### 10.4 Abort / escalation criteria
 
 Stop and do not proceed past this point if any of the following are true:
 
 - **Staff-safety**: query 3a shows the target holds `'staff'`, **and** query 3b shows zero other verified staff accounts — escalate to §11.6 (grant a second staff account through the normal RPC first) rather than proceeding. If query 3a shows the target does **not** hold `'staff'`, this criterion does not apply at all, regardless of what 3b shows. Never bootstrap a replacement staff account or grant any role as part of resolving this criterion inline — §11's bootstrap procedure is separate, independently authorized, and run on its own, never folded into a deletion.
-- Query 4 above is non-zero — get explicit adult-owner acknowledgment that this specific audit history will be destroyed (the schema offers no way to preserve it; `actor_id` cannot be null). Silent proceeding is never acceptable here.
+- **Legal hold**: query 2a returns a row (§10.15).
+- Query 2b returns a row — a deletion has already started (§10.14).
 - Any open `content_reports` or unresolved moderation/legal retention need touches this account (query 17) — resolve or explicitly document the retention decision first.
 - Identity was not independently verified (§10.1), or approval did not come from an adult operator (§10.2).
 
-**Audit-record durability**: the `account_deleted` row §10.6 inserts is attributed to the verified adult operator (`actor_id`), never the departing target — this holds by construction, since §10.6 always uses `<OPERATOR_USER_ID>`, never `<TARGET_USER_ID>`, for `actor_id`. If that operator's own account is ever later deleted through this same procedure, `moderation_actions.actor_id`'s existing `ON DELETE CASCADE` means every moderation action they ever authored — including this one — would be removed too. Query 4 above already exists to catch exactly this for that *future* deletion (an operator who has ever authored a moderation action is precisely what query 4 finds); this note only makes the connection explicit. No schema change is proposed or made here — this is a documentation-only observation.
+**Audit-record durability**: the `account_deleted` row §10.6 inserts is attributed to the verified adult operator (`actor_id`), never the departing target — §10.6 always uses the operator's id for `actor_id`, and refuses if the two are the same. If that operator's own account is ever deleted, this row survives without their id (`ON DELETE SET NULL` since `0045`).
 
-### 10.5 Backup/PITR confirmation
+### 10.5 Same-day backup
 
-Confirm a same-day backup/PITR recovery point exists (§13.1) before proceeding. This procedure is irreversible past commit (§10.11) — never run it without a fresh restore point on record.
+Take a backup by hand the same day (§13.2) and check it before proceeding; do not rely on a managed restore point (§13.1). This procedure is irreversible once the worker starts (§10.11) — never run it without a backup.
 
-### 10.6 Transaction boundaries and ordering
+### 10.6 Starting the deletion
 
-The SQL below is a single transaction. Everything in it either all commits or all rolls back — nothing here is meant to be run statement-by-statement outside a transaction.
-
-```sql
-begin;
-
--- Audit row first, inside this same transaction — rolls back with everything else if any later
--- step fails, so a rolled-back attempt never leaves a false "this happened" audit trail.
-insert into public.moderation_actions (actor_id, action_type, target_type, target_id, note)
-values (
-  '<OPERATOR_USER_ID>',
-  'account_deleted',
-  'profile',
-  '<TARGET_USER_ID>',
-  'Manual account deletion per docs/OPERATIONS.md §10. Requested via <27B intake channel — placeholder>. Approved by <adult operator, placeholder>.'
-);
-
--- Deletes builds owned by the account. Cascades automatically to build_revisions
--- (build_updates_project_id_fkey, ON DELETE CASCADE) and from there to revision_media
--- (revision_media_revision_id_fkey, ON DELETE CASCADE) — no separate delete needed for either.
-delete from public.builds where user_id = '<TARGET_USER_ID>';
-
--- Safety net for query 6's possible divergence: build_revisions.user_id has its own foreign key
--- to auth.users (build_updates_user_id_fkey) with NO ON DELETE action specified — this is "the
--- blocking build_revisions.user_id relationship." Left non-null, it would raise a
--- foreign_key_violation and block step 10.8 outright for any revision not already removed above.
--- The column is nullable, so clearing it (not deleting the revision, which may belong to a build
--- this account doesn't own) is the correct, minimal action here.
-update public.build_revisions set user_id = null where user_id = '<TARGET_USER_ID>';
-
--- profiles.id has NO foreign key to auth.users at all — nothing else in this schema deletes this
--- row automatically. This is the exact gap responsible for the one known historical orphan profile
--- documented in §10.12; skipping this step recreates that same condition for a new account.
-delete from public.profiles where id = '<TARGET_USER_ID>';
-
--- Verification, inside the same transaction, before commit — abort criteria for step 10.6 itself.
-select count(*) from public.builds where user_id = '<TARGET_USER_ID>';          -- expect 0
-select count(*) from public.build_revisions where user_id = '<TARGET_USER_ID>'; -- expect 0
-select count(*) from public.profiles where id = '<TARGET_USER_ID>';             -- expect 0
-
-commit;
-```
-
-**If any verification query above returns non-zero: `rollback;`, not `commit;`.** Investigate before retrying — never re-run blind. If this step is interrupted before you know whether it committed, see §10.14 before doing anything else.
-
-### 10.7 Supabase Auth admin deletion (requires Auth admin access, cannot run from SQL alone)
-
-Only after 10.6 commits successfully. This step requires the Supabase Admin API (service-role authenticated) — never the publishable key this app ships to browsers, and not achievable through a plain SQL `delete from auth.users` in a way that correctly cleans up Auth's own internal state. The simplest correct path is the Supabase dashboard's own user-management "Delete user" action, which calls the same Admin API internally:
-
-```
-supabase.auth.admin.deleteUser('<TARGET_USER_ID>')
-```
-
-This cascades automatically (all confirmed via live `pg_constraint`, `ON DELETE CASCADE`): `project_drafts` (and from there `project_media`), `comments`, `likes`, `saved_builds`, `notifications` (both as recipient and — per query 14 above — as actor), `follows`, `social_connections`, `profile_roles`, `content_reports.reporter_id`, `catalog_moderators`, `component_submissions.submitted_by`, `saved_setup_categories`, plus Supabase Auth's own internal tables (`identities`, `sessions`, `mfa_factors`, etc.).
-
-It sets to null rather than deleting: `content_reports.reviewed_by`, `feedback_submissions.user_id`, `beta_invites.created_by`/`used_by`, `components.created_by`, `catalog_moderators.granted_by`, `component_submissions.moderator_id`, `profile_roles.granted_by`. These are accepted, pre-existing schema behaviors — not something this procedure changes.
-
-By the time this step runs, `build_revisions.user_id` no longer references the target (cleared in 10.6), so the one blocking foreign key is already resolved and this call should succeed without a `foreign_key_violation`. If this step fails, see §10.14 before doing anything else — do not re-run §10.6.
-
-### 10.8 Storage cleanup (cannot be part of the PostgreSQL transaction)
-
-Storage is not transactional with Postgres — this is necessarily a separate step, using the `storage_path` values captured in §10.3's read-only inventory (the underlying rows no longer exist to re-query by this point).
-
-**A captured path does not prove the file is this account's.** `storage_path` is text the user supplied, and could name someone else's file. Remove only what this returns (run as `postgres`, before removing anything):
+Run this as `postgres`. It records the approved deletion and queues it; the worker does the rest (§10.7). Either all of it happens or none of it. **Check both ids once more against §10.1 before running it.**
 
 ```sql
-select o.name from storage.objects o
-where o.bucket_id = 'project-images'
-  and o.name = any (array['<captured path>', '<captured path>'])
-  and o.owner_id = '<target user id>'
-  and not exists (select 1 from public.project_media pm where pm.storage_path = o.name)
-  and not exists (select 1 from public.revision_media rm where rm.storage_path = o.name);
+do $$
+declare
+  v_target uuid := '<TARGET_USER_ID>';
+  v_operator uuid := '<OPERATOR_USER_ID>';
+begin
+  -- Waits for a legal hold being placed, or a deletion step already running, for this account.
+  perform pg_advisory_xact_lock(public.account_deletion_lock_key(v_target));
+
+  if v_target = v_operator then
+    raise exception 'The operator cannot be the account being deleted: stop.';
+  elsif not exists (select 1 from auth.users where id = v_target) then
+    raise exception 'No such account: stop.';
+  elsif public.has_active_legal_hold(v_target) then
+    raise exception 'Active legal hold: stop.';
+  elsif exists (select 1 from public.account_deletion_jobs where former_user_id = v_target) then
+    raise exception 'A deletion has already started: stop.';
+  elsif exists (select 1 from public.profile_roles where role = 'staff' and user_id = v_target)
+     and not exists (select 1 from public.profile_roles where role = 'staff' and user_id <> v_target) then
+    raise exception 'This is the only staff account: stop (§10.4).';
+  end if;
+
+  insert into public.moderation_actions (actor_id, action_type, target_type, target_id, note)
+  values (
+    v_operator,
+    'account_deleted',
+    'profile',
+    v_target,
+    'Manual account deletion per docs/OPERATIONS.md §10. Requested via <27B intake channel — placeholder>. Approved by <adult operator, placeholder>.'
+  );
+
+  insert into public.account_deletion_jobs (former_user_id) values (v_target);
+end $$;
+
+-- The deletions of the last hour, and who queued them.
+select j.former_user_id, u.email, p.username, j.state, j.created_at, m.actor_id as queued_by
+from public.account_deletion_jobs as j
+left join auth.users as u on u.id = j.former_user_id
+left join public.profiles as p on p.id = j.former_user_id
+left join public.moderation_actions as m on m.target_id = j.former_user_id and m.created_at = j.created_at
+where j.created_at > now() - interval '1 hour'
+order by j.created_at desc;
 ```
 
+**Check that the newest row with your own id under `queued_by` shows the right person.** Other rows are someone else's. If it does not, or if this was a mistake for any other reason, cancel it at once (§10.11) with the `former_user_id` in that row, not with the id you meant to use.
+
+From then on the owner can no longer add or edit anything. The worker runs every 15 minutes, and starts at its first run that is at least about two minutes after this.
+
+### 10.7 The Auth account and the files (done by the worker)
+
+`account-deletion-recovery` deletes the content, then the Auth account, then the files, and checks for a legal hold before each step. Nobody needs the service-role key for this. To run it without waiting for the schedule, use `docs/DEPLOYMENT.md` §8.2. To follow it:
+
+```sql
+select state, last_error_code, review_paths, foreign_path_count, recovery_attempts, created_at, completed_at
+from public.account_deletion_jobs where former_user_id = '<TARGET_USER_ID>';
 ```
-for each name returned:
-  supabase.storage.from('project-images').remove([name])
-```
 
-Leave any captured path it does not return, and record it. It is already gone, belongs to someone else, has no recorded owner, or is still in use.
+§10.14 explains each state.
 
-This is irreversible: no undelete, no trash/recycle bin. If interrupted partway, the result is orphaned Storage objects with no referencing row — low-severity, the same accepted-limitation category already documented for the `0005`/`0018` migrations, not a new gap introduced here. See §10.14 for what's safe to retry.
+Deleting the Auth account cascades automatically (all confirmed via live `pg_constraint`, `ON DELETE CASCADE`): `project_drafts` (and from there `project_media`), `comments`, `likes`, `saved_builds`, `notifications` (both as recipient and — per query 14 above — as actor), `follows`, `social_connections`, `profile_roles`, `content_reports.reporter_id`, `catalog_moderators`, `component_submissions.submitted_by`, `saved_setup_categories`, `account_deletion_challenges`, plus Supabase Auth's own internal tables (`identities`, `sessions`, `mfa_factors`, etc.).
 
-**Legacy avatar handling — never delete from a URL blindly.** For any `avatar_url` captured in §10.3's legacy-avatar query, only treat it as a Storage object to remove once **all three** of the following are positively verified:
+It sets to null rather than deleting: `content_reports.reviewed_by`, `feedback_submissions.user_id`, `beta_invites.created_by`/`used_by`, `components.created_by`, `catalog_moderators.granted_by`, `component_submissions.moderator_id`, `profile_roles.granted_by`, `moderation_actions.actor_id`, `legal_holds.placed_by`/`released_by`. These are accepted, pre-existing schema behaviors — not something this procedure changes.
 
-1. The URL's origin/host matches this project's own Supabase Storage endpoint — not a Discord CDN URL, not any other unrelated external host.
-2. The decoded path clearly and unambiguously falls under the `project-images` bucket — not another bucket, not a bucket-root path, not a `..`-containing or otherwise ambiguous path.
-3. The resulting object key, once decoded and verified, corresponds to this specific target's own historical avatar location.
+### 10.8 Files that need a person
 
-If any of the three can't be positively confirmed, **flag the row for manual review and take no automated action on it.** Never issue a broad prefix or wildcard delete against the bucket to "catch" an unverifiable legacy avatar — an unresolved legacy avatar is a low-severity, disclosed limitation (the same category as the accepted `0005`/`0018` orphaned-Storage-object gap), not a reason to risk deleting an object that may not belong to this account at all.
+The worker removes only files that Storage records as this account's and that nobody else's content uses. It never decides by a file name or address alone, and neither should you: `storage_path` and `avatar_url` are text a user supplied, and can name someone else's file.
+
+Files it could not decide about are in the job's `review_paths`; handle them as §10.16 describes. Files that belong to someone else are left alone and only counted, in `foreign_path_count`. A removed file has no undelete; it can only come from a backup.
 
 ### 10.9 Post-operation verification
 
-Re-run the applicable §10.3 queries; every count must be zero. This includes the legacy `avatar_url` query — if it still returns a row, confirm whether that row was positively verified and removed per §10.8, or was correctly flagged for manual review and deliberately left untouched; a flagged-but-unremoved legacy avatar is not a verification failure. Confirm the Auth user is gone via the Admin API (`getUserById` should return not-found) — a raw SQL read against `auth.users` for the same id should also return zero rows.
+The job must say `storage_cleaned`. Re-run the applicable §10.3 queries; every one must come back empty or zero, except 2b, which now shows the finished job. Then run these, one at a time; both must return nothing:
+
+```sql
+select id from auth.users where id = '<TARGET_USER_ID>';
+
+select name from storage.objects
+where bucket_id = 'project-images'
+  and (owner_id = '<TARGET_USER_ID>' or starts_with(name, 'avatars/<TARGET_USER_ID>/')
+       or starts_with(name, '<TARGET_USER_ID>/'));  -- the oldest layout
+```
 
 ### 10.10 Requester notification
 
 Notify the requester through whichever channel their request arrived on (§10.1), using language equivalent to the checklist below — never a blanket "everything was erased" claim, since this procedure intentionally retains some data:
 
 - [ ] Your account and all published builds have been removed.
-- [ ] Uploaded images and other Storage objects: removed — or, if any step is still pending, name what remains and give an expected completion window (§10.8).
-- [ ] Feedback you submitted remains on record with your identity removed (anonymized), not deleted — this is an existing Milestone 26 design, not specific to your request.
-- [ ] Reports you filed were deleted along with your account. If you ever reviewed reports as a moderator, those records remain on file with your identity removed.
-- [ ] An internal audit record of this deletion exists for accountability and is retained under platform policy; it references your account but carries no other personal data.
+- [ ] Uploaded images and other Storage objects: removed — or, if any still need a person, name what remains and give an expected completion window (§10.8).
+- [ ] Feedback you submitted remains on record with your identity removed (anonymized), not deleted. Its text and the address of the page it was sent from are kept as they were — this is an existing Milestone 26 design, not specific to your request.
+- [ ] Reports you filed were deleted along with your account. Reports about you or your content are kept, under the internal id of your former account or of that content. If you ever reviewed reports or took other action as a moderator, those records remain on file with your identity removed.
+- [ ] An internal record of this deletion and an audit entry are kept for accountability under platform policy. They hold your former account's internal id but no other personal data.
+- [ ] When your account last viewed each public project is still recorded under that internal id (§10.3's table; leave this out once it is fixed).
+- [ ] Encrypted backups made before the deletion still contain your data until they are deleted (§13.2).
 - [ ] If anything above is not yet complete, state exactly what remains and when to expect it.
 
 Never promise total erasure — several items above are retained by design, either anonymized or as an internal audit record, and this notification must say so accurately rather than overclaiming.
 
 ### 10.11 What's reversible, what's irreversible
 
-- **Reversible up to `commit;`**: the entire §10.6 transaction — `rollback;` undoes it cleanly, and nothing outside Postgres has happened yet.
-- **Irreversible once §10.6 commits**: the deleted `builds`/`build_revisions`/`profiles` rows. Recovery past this point means a PITR restore to disposable infrastructure (§13.2) and manual data recovery — not a rollback, and not something to attempt against the live project.
-- **Irreversible and immediate**: §10.7's Auth admin `deleteUser()` call. Supabase has no "undelete" for an Auth user.
-- **Irreversible and immediate**: §10.8's Storage object removal.
+- **Reversible until the worker starts**, which can be as soon as two minutes after §10.6. To cancel, run this at once, with the id that §10.6 showed:
+
+```sql
+with cancelled as (
+  delete from public.account_deletion_jobs as j
+  using public.moderation_actions as m
+  where j.former_user_id = '<TARGET_USER_ID>'
+    and j.updated_at = j.created_at        -- nothing has touched it since §10.6
+    and m.target_id = j.former_user_id
+    and m.created_at = j.created_at        -- the entry §10.6 wrote with it
+    and m.note like 'Manual account deletion%'
+  returning m.id
+)
+update public.moderation_actions as m set note = m.note || ' CANCELLED before anything was deleted.'
+from cancelled where m.id = cancelled.id
+returning m.target_id;
+```
+
+  **If it returns a row,** the worker had not started: nothing was deleted, and the deletion is cancelled. **If it returns nothing,** look at the job (§10.7). No job means that it was already cancelled, or that this is not the id that was queued: run the last query of §10.6 again to see which one was. Any job means that deletion may have begun, or that the owner started it themselves: tell the adult owner at once. What is gone can come only from that day's backup, and only a legal hold (§10.15), which needs their approval, stops the rest.
+
+- **Irreversible once the worker starts**: the content, the Auth account and the files. Supabase has no "undelete" for any of them. Recovery means restoring that day's backup to an isolated local stack (§13.2) and recovering rows by hand — not something to attempt against the live project.
 
 ### 10.12 Known condition: one historical orphan profile (not caused by this milestone)
 
 A read-only investigation performed before this PR found exactly one `profiles` row with no corresponding `auth.users` row. This is possible precisely because `profiles.id` has no foreign-key constraint to `auth.users(id)` — confirmed via `pg_constraint`: `profiles`' only constraints are its primary key and three `CHECK` constraints (`featured_build_id`, `headline`, `guidelines_accepted_version`, `building_since_year`); none reference `auth.users`. At the time of that investigation this row had zero references from any other table in the schema, and no identifying information about it appears anywhere in this document or this repository. It predates the changes released in PR #24 (27A PR2) and was not caused by it. **It is not touched, altered, or deleted by this PR.**
 
-Recommended handling, not performed here: a separate, adult-approved cleanup under the same approval posture as §10.1-10.2 (re-confirm zero references at cleanup time, since state can drift, then delete the single row in its own transaction), plus a future migration adding the missing foreign key (`profiles.id references auth.users(id) on delete cascade`) so this class of drift becomes structurally impossible rather than requiring §10.6's manual `delete from public.profiles` step to be remembered every time.
+Recommended handling, not performed here: a separate, adult-approved cleanup under the same approval posture as §10.1-10.2 (re-confirm zero references at cleanup time, since state can drift, then delete the single row in its own transaction), plus a future migration adding the missing foreign key (`profiles.id references auth.users(id) on delete cascade`) so this class of drift becomes structurally impossible rather than depending on the deletion code.
 
 ### 10.13 UUID handling across this procedure
 
-This resolves the tension between §10.3's "do not log or copy this output anywhere" and the fact that this procedure needs the same target identifier across §10.3 through §10.9.
+This procedure needs the same target identifier from §10.3 to §10.11, yet neither it nor any query output may be logged or copied elsewhere.
 
 - The verified target UUID (and the operator's own UUID used as `<OPERATOR_USER_ID>`) may be held only in the active operator's own session — memory, a local shell variable, or a single scratch file deleted the moment the case closes — for the duration of exactly one deletion case, and nowhere else.
 - Never in this repository, in a commit, in chat or ticket text, in a screenshot, in analytics, in general application logs, or in persistent shell history.
 - If an adult owner later establishes an approved, secure case-management system for handling deletion requests, follow that system's own retention rules instead of this note — this procedure does not invent record-keeping infrastructure and takes no position on what that future system should look like.
-- Clear any temporary variable or scratch file holding the UUID as soon as §10.9 and §10.10 are complete.
+- Clear any temporary variable or scratch file holding the UUID as soon as §10.9 and §10.10 are complete. The SQL Editor saves what you run: delete those snippets too.
 - If access or the operator's session is lost mid-procedure and no securely retained copy exists, **do not** reconstruct the UUID from an untrusted source (a chat log, a screenshot, memory of it) — re-verify identity from scratch per §10.1 before resuming, exactly as if this were a new request. See §10.14 first, to determine what already happened before you re-verify.
 
 `<TARGET_USER_ID>` and `<OPERATOR_USER_ID>` remain placeholders throughout this document; no real UUID appears anywhere in this repository.
 
 ### 10.14 Interrupted runs: determining state and safe retry
 
-Never rerun this procedure from §10.1 blindly after an interruption. Determine exactly what already happened using the read-only checks below, then resume only at the first step that hasn't completed — never repeat a step that already has.
+Never rerun this procedure blindly after an interruption. The job row says what has already happened (the query in §10.7), for self-service and manual deletions alike:
 
-**How to tell what already happened (read-only, in this order):**
+| State | What it means | What to do |
+|---|---|---|
+| No row | §10.6 never finished, or was cancelled (§10.11). Either way nothing was deleted | Look at the audit entry (below). If it says `CANCELLED`, stop and get approval again (§10.2). Otherwise start again from §10.3 |
+| `db_prepared` | Waiting, or deleting the content and the Auth account | Wait |
+| `auth_deleted` | The account is gone; its files are being removed | Wait |
+| `storage_cleaned` | Finished | §10.9 |
+| `failed` | The worker gave up, or some files need a person | §10.16 |
 
-1. `select count(*) from public.moderation_actions where target_id = '<TARGET_USER_ID>' and action_type = 'account_deleted';` — `1` means §10.6 already committed. Because the audit insert is the first statement inside §10.6's single transaction, this being `1` is proof the builds/build_revisions/profiles deletes committed too — they cannot have succeeded without it, or vice versa. `0` means §10.6 has not committed, whether or not it was attempted (a failed attempt leaves nothing behind — see below).
-2. If step 1 is `1`: check the Auth user via the Admin API (`getUserById('<TARGET_USER_ID>')`). Found → §10.7 hasn't succeeded yet. Not found → §10.7 already succeeded.
-3. If step 2 shows §10.7 already succeeded: spot-check one of the `storage_path` values captured in §10.3 against the Storage API. Still present → §10.8 hasn't completed. Not found → check the rest of the captured list the same way before assuming §10.8 is fully done.
+"Wait" is safe: the worker retries by itself, less often each time, and gives up only after 20 attempts. A legal hold pauses it (§10.3, query 2a). If a job is still waiting after a day without a hold, `last_error_code` and the function's log say why, and §10.16's health check reports it.
 
-**Boundary-by-boundary guidance:**
+The audit entry: `select created_at, note from public.moderation_actions where action_type = 'account_deleted' and target_id = '<TARGET_USER_ID>' order by created_at;`
 
-- **§10.6 fails before `commit;`** — safe, no special handling needed. A failed statement aborts the whole transaction automatically; nothing was written, including no audit row (it's the first statement, so it can't survive a later failure). Re-run §10.3's dry-run fresh before retrying §10.6 — whatever caused the failure may need investigating, and production state can drift between reads.
-- **§10.6 commits but §10.7 fails** — confirm via steps 1–2 above that §10.6 truly committed and the Auth user still exists. If so, retrying `deleteUser()` is safe and idempotent for a still-existing id. **Do not re-run any part of §10.6** — the audit row already exists, and inserting it again would create a duplicate `account_deleted` record for the same target.
-- **§10.7 succeeds but §10.8 hasn't started** — use the `storage_path` list captured during §10.3, while it's still held in the active session (§10.13). If that list was lost after §10.6/§10.7 already ran, it cannot be re-derived from Postgres — the referencing rows are gone. Do not attempt a blind bucket-wide or prefix-wildcard cleanup in that case; escalate to an adult owner to decide whether a targeted, manually-verified Storage listing is worth attempting, accepting that some objects may remain as low-severity orphans (§10.8).
-- **§10.8 partially succeeds** — safe to retry. Removing an already-removed Storage object is a harmless no-op/not-found response, not an error requiring special handling. Re-run `remove()` against the remaining paths from the captured list.
-- **Operator access or session lost between any of the above** — use the three-step check above to determine exactly what already happened before doing anything else. Resume only at the first not-yet-completed step. Never restart from §10.1's intake, and never re-run §10.6 once its audit row is confirmed present.
-
-**When to stop and escalate rather than retry**: if the read-only checks above produce a result that doesn't fit any of the boundary cases described — for example, the audit row exists but the Auth admin API keeps erroring in a way that isn't explained by a still-existing user id — stop, do not keep retrying, and escalate to an adult owner rather than improvising a workaround.
+If the target's id was lost with the operator's session, see §10.13 before anything else. **If what you find fits none of these, stop** and escalate to an adult owner rather than improvising a workaround.
 
 ### 10.15 Legal holds
 
-An active row in `legal_holds` (placed by staff with `place_legal_hold()`) blocks deletion of the account's Auth user and, once a deletion has started, of its files. The database enforces this inside the deleting transaction, so it also applies to the dashboard, the Admin API and the manual procedure above. The error says only "This account cannot be deleted." Release the hold first; never drop the triggers to get past it.
+An active row in `legal_holds` blocks deletion of the account's Auth user and, once an account deletion has started, of its files. The database enforces this inside the deleting transaction, so it also applies to the dashboard and the Admin API. The error says only "This account cannot be deleted." Release the hold first; never drop the triggers to get past it.
 
-It does not stop a held user from editing or deleting their own content while they have not asked for account deletion, nor §10.6's SQL. The record outlives the account.
+**It pauses account deletion, nothing else.** A held user can still edit and delete their own projects, drafts and comments. Once an account deletion has started they can no longer edit anything, but can still delete some of it, such as drafts. If those must be preserved as well, get legal advice at once: nothing in the app does that. A hold does not stop rows or files removed by hand either, so never delete them that way. The record outlives the account.
 
-### 10.16 Self-service deletions that need a person
+Staff place and release holds with `place_legal_hold()` and `release_legal_hold()`. **Both need a staff account (§11).** Without one, and only with adult-owner approval, run this as `postgres` to place a hold:
 
-**How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed or is more than a day old. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until a log alert is connected, check weekly.
+```sql
+begin;
 
-**What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count from public.account_deletion_jobs where state = 'failed';`
+-- Waits for any deletion step already running for this account.
+select pg_advisory_xact_lock(public.account_deletion_lock_key('<TARGET_USER_ID>'));
 
-- `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference.
+do $$
+begin
+  if not exists (select 1 from auth.users where id = '<TARGET_USER_ID>')
+     and not exists (select 1 from public.account_deletion_jobs where former_user_id = '<TARGET_USER_ID>') then
+    raise exception 'No such account: nothing is held.';
+  end if;
+end $$;
+
+-- A hold that is already active is left as it is.
+insert into public.legal_holds (user_id, reason) values ('<TARGET_USER_ID>', '<reason>')
+on conflict (user_id) do update
+  set placed_by = null, placed_at = now(), reason = excluded.reason, released_at = null, released_by = null
+  where public.legal_holds.released_at is not null;
+
+commit;
+
+select h.placed_at, h.released_at,
+  exists (select 1 from auth.users where id = h.user_id) as account_exists,
+  (select state from public.account_deletion_jobs where former_user_id = h.user_id) as deletion_state
+from public.legal_holds as h where h.user_id = '<TARGET_USER_ID>';
+```
+
+The hold is in place if this shows one row with `released_at` empty. It protects everything only if `account_exists` is true and `deletion_state` is empty. Otherwise a deletion has started, and some or all of the account may already be gone: tell the adult owner. An older `placed_at` means that a hold was already there and was left as it was; make sure that nobody releases it by mistake.
+
+Releasing a hold needs its own approval. **A deletion that the hold had paused then continues within about 15 minutes, permanently.** To release it:
+
+```sql
+update public.legal_holds set released_at = now()
+where user_id = '<TARGET_USER_ID>' and released_at is null;
+```
+
+### 10.16 Deletions that need a person
+
+**How you find out.** `select * from public.account_deletion_health();` returns counts only. `needs_attention` is true if any job has failed, or is more than a day old and not paused by a legal hold. The hourly `account-deletion-health` cron job fails while it is true, and the recovery function logs a line starting `ACCOUNT_DELETION_ALERT`. Neither sends a message by itself: until an alert is connected, check weekly.
+
+**What to do.** Look at the job (as `postgres`): `select id, state, last_error_code, review_paths, foreign_path_count, public.has_active_legal_hold(former_user_id) as held from public.account_deletion_jobs where state = 'failed';`
+
+**If `held` is true, delete nothing.** Only resume the job (below). It then waits until the hold is released, and the health check stops reporting it. `held` covers the deleted account only. If other accounts also use a file, check those too:
+
+```sql
+select f.n, f.path, u.used_in, u.id, u.user_id, public.has_active_legal_hold(u.user_id) as held
+from public.account_deletion_jobs j, unnest(j.review_paths) with ordinality as f(path, n), lateral (
+    select 'draft' as used_in, d.id, d.user_id from public.project_media m
+        join public.project_drafts d on d.id = m.draft_id where m.storage_path = f.path
+    union all
+    select 'version of a build', r.build_id, b.user_id from public.revision_media m
+        join public.build_revisions r on r.id = m.revision_id join public.builds b on b.id = r.build_id where m.storage_path = f.path
+    union all
+    select 'cover of a build', b.id, b.user_id from public.builds b
+        where b.image_url = f.path or b.image_url like '%/project-images/' || replace(f.path, ' ', '%20')
+) u
+where j.id = '<job id>' order by f.n;
+```
+
+Where `held` is true, leave both the file and the reference to it alone. The job then stays `failed`, and the health check goes on reporting it, until that hold is released. Check again right before you delete or change anything, in case a hold was placed meanwhile.
+
+- `storage_review_required`: the account is gone, but the files in `review_paths` have no recorded owner, or another account's build or draft also uses them. That reference may be deliberate interference, not real use. **Being listed does not prove a file belonged to the deleted account.** Establish that first. Then either delete the file through the Storage dashboard, or remove the other reference. If a file with no recorded owner turns out not to be theirs, leave it alone and take it off the list, as shown below. If the job lists it again after you resume it, stop and ask the adult owner.
 - `auth_admin_failed`, `auth_user_still_present`, `storage_cleanup_partial`, `attempts_exhausted`: read the function and Auth logs for the cause and fix that.
 - `foreign_path_count` above zero: the account had listed files belonging to someone else. They were left alone. Many of these suggests someone was trying to have them deleted.
 
-Then resume it: `select public.requeue_account_deletion_job('<job id>');`. Every ownership and hold check still applies, so this cannot force a deletion through.
+**Taking a file off the list.** A user chose its name, so never paste a name into SQL; use its number. First list the files:
+
+```sql
+select n, path from public.account_deletion_jobs, unnest(review_paths) with ordinality as f(path, n)
+where id = '<job id>';
+```
+
+Then remove one. This returns the files still on the list; their numbers may have changed, so list them again before removing another.
+
+```sql
+update public.account_deletion_jobs set review_paths = array_remove(review_paths, review_paths[<number>])
+where id = '<job id>' and state = 'failed'
+returning review_paths;
+```
+
+**Resuming the job:** `select public.requeue_account_deletion_job('<job id>');`. Every ownership and hold check still applies, so this cannot force a deletion through.
 
 ## 11. Moderator/staff bootstrap (first-staff account, one-time — not yet authorized)
 
@@ -533,10 +612,8 @@ values (
   'One-time bootstrap of the first staff account. Not granted via grant_profile_role() — that RPC requires an existing staff caller and separately blocks self-grants (see docs/OPERATIONS.md §11.1), so no session could ever have performed this grant through the app. Performed directly via SQL by the verified adult account owner.'
 );
 
--- moderation_actions.actor_id is NOT NULL (FK to auth.users, ON DELETE CASCADE) — a true null-actor
--- audit row is not schema-compatible. actor_id is set to the target's own id: the granter and the
--- grantee are the same verified adult owner acting directly via SQL, not through the self-grant-
--- blocking RPC, so this is the honest value, not a workaround standing in for something else.
+-- actor_id is set to the target's own id: the granter and the grantee are the same verified adult
+-- owner acting directly via SQL, not through the self-grant-blocking RPC, so this is the honest value.
 insert into public.moderation_actions (actor_id, action_type, target_type, target_id, note)
 values (
   '<TARGET_USER_ID>',
@@ -596,15 +673,15 @@ Each entry below follows the same shape: read-only checks first, when to abort/e
 
 ### 12.3 Migrate-first database releases
 
-- **Read-only first**: `supabase migration list --linked` (or `db push --linked --dry-run`) to confirm exactly what's pending; re-read the migration and its paired rollback file in full immediately before running it, even if reviewed earlier — production state can drift (see `0020`'s production-compatibility rewrite, discovered by a real `db push` that stopped safely at exactly that migration).
+- **Read-only first**: `supabase migration list --remote` (or `db push --remote --dry-run`; without `--remote` both use the local database) to confirm exactly what's pending; re-read the migration and its paired rollback file in full immediately before running it, even if reviewed earlier — production state can drift (see `0020`'s production-compatibility rewrite, discovered by a real `db push` that stopped safely at exactly that migration).
 - **Abort/escalate**: any unexpected dry-run result (a migration showing partially applied, an out-of-order gap) → stop and investigate before pushing.
 - **Adult-owner only**: authorizing the production migration apply.
-- **Claude may perform after authorization**: `supabase db push --linked --yes` for the confirmed, reviewed, pending migration(s) only — never a broader flag (one exception: `0044`-`0054` need `--remote --include-all`, as `supabase/migrations.md` explains); then the corresponding frontend deploy, migration-first, matching every release so far (PR #24/#25 both applied migrations before merging the frontend change).
+- **Claude may perform after authorization**: `supabase db push --remote --yes` for the confirmed, reviewed, pending migration(s) only — never a broader flag (the one exception so far, `0044`-`0054` on 2026-12-23, is explained in `supabase/migrations.md`); then the corresponding frontend deploy, migration-first, matching every release so far (PR #24/#25 both applied migrations before merging the frontend change).
 - **Never improvise**: never apply a migration that hasn't been rehearsed against local disposable Docker first (apply → verify → rollback → reapply); never skip the paired rollback file.
 
 ### 12.4 Migration failure and partial-application response
 
-- **Read-only first**: `supabase migration list --linked` immediately to see which migration(s) the failure left in an unclear state; read the actual Postgres error rather than assuming what failed.
+- **Read-only first**: `supabase migration list --remote` immediately to see which migration(s) the failure left in an unclear state; read the actual Postgres error rather than assuming what failed.
 - **Abort/escalate**: any partial-application state → stop, do not attempt an automatic fix. This project's migrations are written to fail atomically where possible; a partial failure means something didn't behave as designed and needs a human read of the real error first.
 - **Adult-owner only**: authorizing any corrective SQL against production outside the normal migration-file process.
 - **Claude may perform after authorization**: reading the error, proposing a fix as a new, higher-numbered migration file (never editing the failed file in place — this project's absolute convention) — applied only after adult-owner review.
@@ -644,7 +721,7 @@ Each entry below follows the same shape: read-only checks first, when to abort/e
 
 ### 12.9 Account-deletion requests
 
-Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-only checks first (§10.3), abort/escalation criteria (§10.4), adult-owner-only steps (approval, the transaction, Auth admin deletion), UUID handling (§10.13), interrupted-run recovery (§10.14), and the explicit statement that self-service deletion doesn't exist are all defined there.
+Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-only checks first (§10.3), abort/escalation criteria (§10.4), adult-owner-only steps (approval, §10.6's transaction), UUID handling (§10.13), interrupted-run recovery (§10.14), and stuck self-service deletions (§10.16) are all defined there. An owner who can sign in should use Settings → Delete Account.
 
 ### 12.10 Cloudflare deployment mismatch
 
@@ -684,11 +761,24 @@ Fully covered by §10 — this entry is an index pointer, not a duplicate. Read-
 
 - Confirm the Supabase project's current plan tier and point-in-time-recovery retention window (Supabase dashboard → Project Settings → Database/Add-ons, or the Backups panel) — tracked as **L4** in the original launch audit, and already listed in §9's maintenance table.
 - Record only the confirmation date and retention window (e.g. "Confirmed 2026-MM-DD: PITR available, N-day retention") — never publish the project ref, billing details, or any other account-identifying detail in this repository.
-- This confirmation is a prerequisite for §10's account-deletion procedure — do not run that procedure without a current confirmation on record.
+- Until such a record exists, do not rely on a managed restore point: take a backup by hand (§13.2) before any risky change. Managed backups are an open adult-owner decision.
+- Whatever this shows, §10's manual deletion needs a backup taken the same day (§10.5).
 
-### 13.2 Restoration rehearsal
+### 13.2 Manual backup, and restoration rehearsal
 
-- Periodically (recommended: once per major schema-changing milestone, not a fixed calendar) rehearse an actual PITR restore — **only ever against disposable infrastructure** (a throwaway Supabase project or local Docker), never over the live production project.
+**Taking a backup.** Before a schema change or any irreversible work:
+
+1. Include all of: the roles, schema and data of the database (with `auth` and the Storage records), the migration ledger, and the Storage files themselves. A database dump does not contain the files.
+2. Encrypt it as it is written, with a passphrase the adult owner keeps in a password manager. Never write it to disk unencrypted, and never put the passphrase in a command, chat or log. `supabase db dump` breaks this by itself: Docker keeps what it prints in a log file until the command ends. Run `pg_dump` in a container with logging turned off (`--log-driver none`) instead, or work only on a computer whose disk is encrypted.
+3. Record checksums, and keep it outside this repository. It contains personal data: restrict who can read it, and delete it when it is no longer needed. A backup also still holds accounts deleted after it was taken. Keep a second encrypted copy on another device, or in storage the adult owner controls: a single copy is lost with the computer it is on.
+4. Restore it into an isolated local stack and compare row counts, file contents, grants, policies, functions and triggers with production. **A backup that has not been restored is not yet a backup.** Remove the stack afterwards.
+5. When restoring into a hosted project, check the triggers `account_deletion_guard` (on both `auth.users` and `storage.objects`) and `on_auth_user_created`. The first enforces legal holds, and a restore can leave them out because `auth` and `storage` already exist there. The scheduled jobs and the Vault secret must also be set up again (`docs/DEPLOYMENT.md` §8.2).
+
+A deleted account cannot be restored from inside the app, and restoring a whole backup over production would discard everything written since. Recover individual rows from an isolated restore instead, with adult-owner approval. After any restore, first place again every legal hold made after the backup, then delete again the accounts whose deletion came after it. `legal_holds` and `account_deletion_jobs` in the newer database list them, if it can still be read.
+
+**Rehearsals.** 2026-12-23 (UTC): a full encrypted backup, taken just before the account-deletion rollout, was restored to an isolated local stack. Every comparison matched, and `0044`-`0054` then applied to the copy cleanly. Rebuilding production itself from a backup has not been rehearsed.
+
+- Periodically (recommended: once per major schema-changing milestone, not a fixed calendar) rehearse restoring a backup, using the second copy — **only ever on disposable infrastructure** (a throwaway Supabase project or local Docker), never over the live production project.
 - Document the rehearsal outcome (worked / didn't / lessons) without including any real user data recovered during the test.
 
 ### 13.3 Error-monitoring provider (not selected in this PR)

@@ -22,20 +22,33 @@ async function loadFeaturedBuilds() {
     try {
         const builds = await getNewestBuilds(5);
 
-        if (!builds || builds.length === 0) return;
+        if (!builds || builds.length === 0) {
+            hideSpotlight();
+            return;
+        }
 
-        featuredBuilds = await resolveBuildImageUrls(builds);
+        const ready = await resolveBuildImageUrls(builds);
 
-        const uniqueUserIds = [...new Set(featuredBuilds.map(build => build.user_id).filter(Boolean))];
-        const profiles = await getProfilesByIds(uniqueUserIds);
+        const uniqueUserIds = [...new Set(ready.map(build => build.user_id).filter(Boolean))];
+        // The builds are worth showing without the names, too.
+        const profiles = await getProfilesByIds(uniqueUserIds).catch(() => []);
 
         builderNameById = new Map(profiles.map(profile => [profile.id, profile.username || "Unknown Builder"]));
+        // Last, because the arrows work as soon as there is something in here.
+        featuredBuilds = ready;
 
         showBuild(0);
         startCarousel();
     } catch (error) {
         console.error("Featured Error:", error.message);
+        hideSpotlight();
     }
+}
+
+// No published build yet, or loading failed: the section has nothing to
+// show, and would otherwise say "Loading..." for good.
+function hideSpotlight() {
+    left.closest(".featured").hidden = true;
 }
 
 function getBuilderName(userId) {
@@ -116,12 +129,18 @@ function normalizeVersion(version) {
         : `v${value}`;
 }
 
+// Both do nothing until the builds are there: with none, `% length` is NaN,
+// and the carousel would never recover from that.
 function nextBuild() {
+    if (!featuredBuilds.length) return;
+
     currentIndex = (currentIndex + 1) % featuredBuilds.length;
     showBuild(currentIndex);
 }
 
 function previousBuild() {
+    if (!featuredBuilds.length) return;
+
     currentIndex = (currentIndex - 1 + featuredBuilds.length) % featuredBuilds.length;
     showBuild(currentIndex);
 }

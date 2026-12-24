@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Build page and editor — nothing is left on "Loading..." when there is nothing to show</title>
+    <style>
+        body { font-family: ui-monospace, monospace; background: #0a0a0a; color: #e5e5e5; padding: 24px; }
+        .case { padding: 4px 0; border-bottom: 1px solid #222; }
+        .pass { color: #4ade80; }
+        .fail { color: #f87171; font-weight: 700; }
+        #summary { margin: 16px 0; font-size: 1.1rem; font-weight: 700; }
+    </style>
+</head>
+<body>
+    <h1>Build page and editor — nothing is left on "Loading..." when there is nothing to show</h1>
+    <p>
+        Real js/pages/build/loadBuild.js and js/pages/editor/app.js against the
+        real &lt;main&gt; of pages/build/build.html and edit.html, fetched from
+        those files. Everything that would reach the network is mocked.
+    </p>
+    <div id="results"></div>
+    <div id="summary"></div>
+    <div id="fixture"></div>
+
+    <script type="module">
+        const results = [];
+        function test(name, pass, detail = "") {
+            results.push({ name, pass, detail });
+        }
+
+        function blobUrl(src) {
+            return URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+        }
+
+        globalThis.__calls = [];
+
+        // A module with these exports; each records that it was called.
+        const mock = (...names) => names
+            .map(name => `export async function ${name}() { globalThis.__calls.push("${name}"); return null; }`)
+            .join("\n");
+
+        const pageUrl = file => new URL(`../pages/build/${file}`, location.href);
+
+        // Puts the page's real <main> into this document, loads the page's
+        // real script (imports either mocked or pointed at the real file) and
+        // waits until it is done.
+        async function openPage({ file, query, script, start, mocks }) {
+            const html = await (await fetch(pageUrl(file))).text();
+            const main = new DOMParser().parseFromString(html, "text/html").getElementById("main");
+            document.getElementById("fixture").replaceChildren(document.importNode(main, true));
+
+            globalThis.__calls.length = 0;
+            history.replaceState(null, "", `${location.pathname}?${query}`);
+
+            const url = new URL(script, location.href);
+            const src = (await (await fetch(url)).text())
+                .replace(/from "(\.[^"]+)"/g, (_, path) => `from "${path in mocks ? blobUrl(mocks[path]) : new URL(path, url).href}"`)
+                .replaceAll("window.location.reload()", `globalThis.__calls.push("reload")`);
+            const loaded = await import(blobUrl(src));
+
+            await (start ? loaded[start]() : null);
+            await new Promise(resolve => setTimeout(resolve, 50));
+
+            return document.getElementById("main");
+        }
+
+        const openBuild = (getBuildBySlug, renderBuild = mock("renderBuild", "renderRevisionView")) => openPage({
+            file: "build.html",
+            query: "slug=some-build",
+            script: "../js/pages/build/loadBuild.js",
+            start: "loadBuild",
+            mocks: {
+                "../../repositories/buildRepository.js": `export async function getBuildBySlug() { ${getBuildBySlug} }`,
+                "../../repositories/revisionRepository.js": `export async function getBuildRevisions() { globalThis.__calls.push("getBuildRevisions"); return []; } ${mock("getRevisionById")}`,
+                "../../repositories/profileRepository.js": mock("getPublicProfile"),
+                "../../repositories/mediaRepository.js": mock("getRevisionMedia"),
+                "../../repositories/draftRepository.js": mock("getDraftByPublishedBuildId"),
+                "../../repositories/publishRepository.js": mock("restoreRevisionToDraft"),
+                "../../repositories/viewRepository.js": mock("recordBuildView"),
+                "../../core/auth.js": mock("getCurrentUser"),
+                "../../core/toast.js": mock("showToast"),
+                "../../components/ReportButton.js": mock("ReportButton", "wireReportButtons"),
+                "./renderBuild.js": renderBuild,
+                "./renderSpecifications.js": mock("renderSpecifications"),
+                "./renderResources.js": mock("renderResources"),
+                "./renderSetupInventory.js": mock("renderSetupInventory"),
+                "./renderTimeline.js": mock("renderTimeline"),
+                "./renderComments.js": mock("renderComments"),
+                "./renderLike.js": mock("renderLike"),
+                "./renderSave.js": mock("renderSave")
+            }
+        });
+
+        // The editor's sections, as far as app.js calls them.
+        const section = name => `export function ${name}() { return { update() {}, applyFields() {}, refresh() {} }; }`;
+
+        const openEditor = (getDraft, part = mock) => openPage({
+            file: "edit.html",
+            query: "draft=draft-1",
+            script: "../js/pages/editor/app.js",
+            mocks: {
+                "../../core/layout.js": mock("loadNavbar", "loadFooter"),
+                "../../core/auth.js": `export async function requireAuth() { return { id: "user-1" }; }`,
+                "../../core/toast.js": mock("showToast"),
+                "../../repositories/draftRepository.js": `export async function getDraft() { ${getDraft} } ${mock("updateDraft")}`,
+                "../../repositories/publishRepository.js": mock("publishDraft", "setBuildVisibility"),
+                "../../repositories/buildRepository.js": mock("getBuildById"),
+                "../../repositories/dashboardRepository.js": mock("getMyPublishedBuildCount"),
+                "../../services/draftAutosave.js": mock("createAutosaveController"),
+                "../../components/FirstPublishDialog.js": mock("showFirstPublishDialog"),
+                "../../components/GuidelinesGate.js": mock("requireGuidelinesAcceptance"),
+                "./renderOverviewSection.js": part("renderOverviewSection"),
+                "./renderSpecificationsSection.js": part("renderSpecificationsSection"),
+                "./renderSetupInventorySection.js": part("renderSetupInventorySection"),
+                "./renderResourcesSection.js": part("renderResourcesSection"),
+                "./renderGallerySection.js": mock("renderGallerySection"),
+                "./renderReadinessChecklist.js": part("renderReadinessChecklist"),
+                "./renderDangerZoneSection.js": part("renderDangerZoneSection"),
+                "./renderContextualHints.js": mock("renderContextualHints"),
+                "./editorTabs.js": mock("setupEditorTabs"),
+                "./editorStatus.js": mock("setEditorStatus"),
+                "./draftRecoveryBanner.js": mock("maybeShowRecoveryBanner")
+            }
+        });
+
+        const textOf = element => element.textContent.replace(/\s+/g, " ").trim();
+        const isOnly = (main, text) => textOf(main) === text && !main.querySelector("img, input, textarea, select, [disabled]");
+        const headings = main => [...main.querySelectorAll("h1, h2, h3")].map(heading => heading.tagName).join();
+
+        try {
+            // --- A build that isn't there (never existed, deleted, unpublished) ---
+            {
+                const main = await openBuild("return null;");
+                const link = main.querySelector("a");
+                const target = link && new URL(link.getAttribute("href"), pageUrl("build.html"));
+
+                test(
+                    "missing build: the page says so, and nothing of the empty build page is left",
+                    isOnly(main, "Blueprint unavailable It may have been unpublished or deleted, or the link may be wrong. Explore Projects"),
+                    textOf(main).slice(0, 300)
+                );
+                test("missing build: exactly one heading, an h1", headings(main) === "H1", headings(main));
+                test("missing build: the link leads to a page that exists", Boolean(target) && (await fetch(target)).ok, String(target));
+                test("missing build: nothing else is requested, and no view is recorded", globalThis.__calls.length === 0, globalThis.__calls.join());
+            }
+
+            // --- The request for the build fails ---
+            {
+                const main = await openBuild(`throw new Error("offline");`);
+
+                test(
+                    "failed request: the page says so and offers another try, and nothing of the empty build page is left",
+                    isOnly(main, "Blueprint unavailable This Blueprint could not be loaded. Check your connection and try again. Try Again"),
+                    textOf(main).slice(0, 300)
+                );
+                test("failed request: Try Again is a real, usable button", main.querySelector("button")?.type === "button");
+                test("failed request: the focus moves to the heading, which says what happened", document.activeElement === main.querySelector("h1"), document.activeElement?.tagName);
+            }
+
+            // --- The same while someone is typing outside of the page's content ---
+            {
+                const search = document.body.appendChild(document.createElement("input"));
+                search.focus();
+                await openBuild("return null;");
+                test("missing build: whoever is busy elsewhere keeps the focus", document.activeElement === search, document.activeElement?.tagName);
+                search.remove();
+            }
+
+            // --- The build arrives but can't be drawn ---
+            {
+                const main = await openBuild(
+                    `return { id: "b1", slug: "some-build", user_id: "u1" };`,
+                    `export async function renderBuild() { throw new Error("broken"); } export async function renderRevisionView() {}`
+                );
+
+                test("a build that can't be drawn: same page as a failed request", isOnly(main, "Blueprint unavailable This Blueprint could not be loaded. Check your connection and try again. Try Again"), textOf(main).slice(0, 300));
+                test("a build that can't be drawn: no view is recorded", !globalThis.__calls.includes("recordBuildView"), globalThis.__calls.join());
+            }
+
+            // --- A build that is there keeps its page ---
+            {
+                const main = await openBuild(
+                    `return { id: "b1", slug: "some-build", user_id: "u1" };`,
+                    `export async function renderBuild() { document.getElementById("buildTitle").textContent = "Drawn"; } export async function renderRevisionView() {}`
+                );
+
+                test("an existing build: the page is drawn as before", main.className === "build-page" && textOf(document.getElementById("buildTitle")) === "Drawn", main.className);
+            }
+
+            // --- The editor can't get its draft ---
+            {
+                const main = await openEditor(`throw new Error("offline");`);
+
+                test(
+                    "editor: no form is left to type into when the draft couldn't be loaded",
+                    isOnly(main, "Project unavailable This project could not be loaded. Nothing in it has been changed. Check your connection and try again. Try Again"),
+                    textOf(main).slice(0, 300)
+                );
+                test("editor: exactly one heading, an h1", headings(main) === "H1", headings(main));
+                test("editor: nothing was started for a draft that isn't there", !globalThis.__calls.some(call => /^(create|render)/.test(call)), globalThis.__calls.join());
+                test("editor: Try Again can be reached", !main.inert);
+            }
+
+            // --- The editor's form can be used once it holds the draft, not before ---
+            {
+                const waiting = await openEditor("return new Promise(() => {});", section);
+                test("editor: nothing can be typed while the draft is loading", waiting.inert && Boolean(waiting.querySelector("#fieldTitle")));
+
+                // As if someone left now, for example to sign in, and came back with the Back button.
+                const show = persisted => { globalThis.__calls.length = 0; window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted })); return globalThis.__calls.includes("reload"); };
+                test("editor: a page that was left while loading loads again when it is brought back", !show(false) && show(true));
+
+                const ready = await openEditor(`return { id: "draft-1", title: "Mine" };`, section);
+                test("editor: the form is usable once the draft is there", !ready.inert && textOf(document.getElementById("editorTitle")) === "Mine");
+                test("editor: a page with a draft in it is brought back as it was", !show(true));
+            }
+
+            // --- What the repositories make of the database's answers ---
+            {
+                // As the real client answers: single() treats "no row" as an error, maybeSingle() does not.
+                const read = async (file, call, answer) => {
+                    const url = new URL(`../js/repositories/${file}.js`, location.href);
+                    const client = blobUrl(`export const supabase = { from: () => ({ select: () => ({ eq: () => ({
+                        single: async () => ({ data: null, error: { code: "PGRST116" } }),
+                        maybeSingle: async () => (${JSON.stringify(answer)})
+                    }) }) }) };`);
+                    const src = (await (await fetch(url)).text())
+                        .replace(/from "(\.[^"]+)"/g, (_, path) => `from "${path === "../core/supabase.js" ? client : new URL(path, url).href}"`);
+                    return (await import(blobUrl(src)))[call]("x").catch(error => `failed: ${error.code}`);
+                };
+
+                for (const [file, call] of [["buildRepository", "getBuildBySlug"], ["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"]]) {
+                    test(`${call}: no row is null, not a failure`, await read(file, call, { data: null, error: null }) === null);
+                    test(`${call}: a failure is one`, await read(file, call, { data: null, error: { code: "503" } }) === "failed: 503");
+                }
+                for (const [file, call] of [["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"]]) {
+                    test(`${call}: a cut-off id is null, not a failure`, await read(file, call, { data: null, error: { code: "22P02" } }) === null);
+                }
+            }
+
+            // --- Try Again loads the page again ---
+            {
+                const frame = document.createElement("iframe");
+                let times = 0;
+                const drawn = new Promise(resolve => addEventListener("message", () => {
+                    if (++times === 2) resolve(true);
+                    else frame.contentDocument.querySelector("button").click();
+                }));
+                frame.srcdoc = `<main id="main"></main><script type="module">
+                    import { renderUnavailablePage } from "${new URL("../js/utils/unavailablePage.js", location.href)}";
+                    renderUnavailablePage({ title: "x", description: "x" });
+                    parent.postMessage("drawn", "*");
+                <\/script>`;
+                document.getElementById("fixture").replaceChildren(frame);
+                test("Try Again loads the page again", await Promise.race([drawn, new Promise(resolve => setTimeout(resolve, 3000, false))]), `drawn ${times} time(s)`);
+            }
+        } catch (crashError) {
+            test("no scenario threw before the file finished running", false, String(crashError?.stack || crashError));
+        } finally {
+            document.getElementById("fixture").replaceChildren();
+            history.replaceState(null, "", location.pathname);
+        }
+
+        const resultsEl = document.getElementById("results");
+
+        for (const result of results) {
+            const line = document.createElement("div");
+            line.className = `case ${result.pass ? "pass" : "fail"}`;
+            line.textContent = `${result.pass ? "PASS" : "FAIL"} — ${result.name}${result.pass ? "" : ` (${result.detail})`}`;
+            resultsEl.append(line);
+        }
+
+        const passCount = results.filter(r => r.pass).length;
+        const failCount = results.length - passCount;
+
+        document.getElementById("summary").textContent = `${passCount} / ${results.length} passed${failCount ? `, ${failCount} FAILED` : ""}`;
+        document.getElementById("summary").className = failCount ? "fail" : "pass";
+
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`unavailablePages.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

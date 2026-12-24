@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>renderTimeline: an image address cannot add markup</title>
+</head>
+<body>
+    <h1>renderTimeline: an image address cannot add markup</h1>
+    <div id="results"></div>
+    <div id="summary"></div>
+    <div id="revisionTimeline"></div>
+
+    <script type="module">
+        const results = [];
+        function test(name, pass, detail = "") {
+            results.push({ name, pass, detail });
+        }
+
+        const { renderTimeline } = await import("../js/pages/build/renderTimeline.js");
+        const show = async image_url => {
+            await renderTimeline([{ id: "1", created_at: "2026-01-01T00:00:00Z", title: "Update", image_url }], "slug");
+            return document.querySelectorAll("#revisionTimeline img");
+        };
+
+        // Addresses of other sites are passed on as they are (resolveImageUrl).
+        const hostile = 'https://example.invalid/a.png" onerror="window.injected = true" data-x="<b>';
+        const [image, ...others] = await show(hostile);
+        test("the whole value stays in src", image.getAttribute("src") === hostile, image.getAttribute("src"));
+        test("no other attribute appears", image.getAttributeNames().sort().join() === "alt,class,loading,src", image.getAttributeNames().join());
+        test("no other element appears", others.length === 0 && !document.querySelector("#revisionTimeline b"));
+
+        const normal = "https://example.invalid/a.png?token=abc&width=300";
+        test("an ordinary address with & is unchanged", (await show(normal))[0].getAttribute("src") === normal);
+
+        const passCount = results.filter(r => r.pass).length;
+        const failCount = results.length - passCount;
+        document.getElementById("results").innerText = results.map(r => `${r.pass ? "PASS" : "FAIL"} ${r.name} ${r.pass ? "" : r.detail}`).join("\n");
+        document.getElementById("summary").textContent = `${passCount}/${results.length} passed`;
+        window.__testResults = { passCount, failCount, total: results.length, results };
+    </script>
+</body>
+</html>

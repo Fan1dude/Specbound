@@ -18,6 +18,7 @@ import { setupEditorTabs } from "./editorTabs.js";
 import { setEditorStatus } from "./editorStatus.js";
 import { maybeShowRecoveryBanner } from "./draftRecoveryBanner.js";
 import { confirmDialog } from "../../utils/modal.js";
+import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 import { showFirstPublishDialog } from "../../components/FirstPublishDialog.js";
 import { requireGuidelinesAcceptance } from "../../components/GuidelinesGate.js";
 
@@ -35,6 +36,13 @@ if (!draftId) {
     initEditor(draftId);
 }
 
+// The browser can bring this page back as it was when someone left it, for
+// example to sign in. If it was still waiting for the draft then, it would
+// wait, and stay closed, for good.
+window.addEventListener("pageshow", event => {
+    if (event.persisted && document.getElementById("main")?.inert) window.location.reload();
+});
+
 async function initEditor(id) {
     const user = await requireAuth("../login.html");
     if (!user) return;
@@ -45,7 +53,12 @@ async function initEditor(id) {
         draft = await getDraft(id);
     } catch (error) {
         console.error("Draft load error:", error);
-        showToast("Could not load this project draft.", "error");
+        // Not just a toast: the form underneath would still accept typing,
+        // with no draft to save it to.
+        renderUnavailablePage({
+            title: "Project unavailable",
+            description: "This project could not be loaded. Nothing in it has been changed. Check your connection and try again."
+        });
         return;
     }
 
@@ -312,8 +325,8 @@ async function initEditor(id) {
     const autosave = createAutosaveController({
         draftId: draft.id,
         save: fields => updateDraft(draft.id, fields),
-        onStatusChange: (status, savedAt) => {
-            setEditorStatus(statusEl, status, savedAt);
+        onStatusChange: (status, savedAt, error) => {
+            setEditorStatus(statusEl, status, savedAt, error);
             readiness.update();
         }
     });
@@ -324,6 +337,10 @@ async function initEditor(id) {
     const specifications = renderSpecificationsSection(draft, autosave);
     const resources = renderResourcesSection(draft, autosave);
     const setupInventory = renderSetupInventorySection(draft, autosave);
+
+    // Until here, edit.html keeps the whole form inert: the draft would have
+    // replaced whatever was typed while it was loading.
+    document.getElementById("main")?.removeAttribute("inert");
 
     // Launch Readiness Audit Finding 02 — published-build deletion only;
     // hidden/disabled by renderDangerZoneSection() itself for a draft

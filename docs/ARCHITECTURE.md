@@ -46,13 +46,14 @@ Every user-owned table has Row Level Security enabled. See `DATABASE.md` for the
 
 # Security Posture, at a Glance
 
-RLS on every table, a real Content-Security-Policy with no `unsafe-inline` (see `_headers`), consistent `escapeHtml`/`escapeAttribute` use in rendered markup, no secrets in client code. Full detail: `AUTH_ARCHITECTURE.md`, `STORAGE_ARCHITECTURE.md`, and the implementation report (2026-07-28).
+RLS on every table, a real Content-Security-Policy with no `unsafe-inline` (see `_headers`), consistent `escapeHtml`/`escapeAttribute` use in rendered markup, no secrets in client code. **`SECURITY_AUDIT.md`** has the threat model, who may do what, what is still to do, and the rules for new code. Full detail: `AUTH_ARCHITECTURE.md`, `STORAGE_ARCHITECTURE.md`, and the implementation report (2026-07-28).
 
 ---
 
 # Related Documents
 
 - `ENGINEERING_STANDARDS.md` — naming, layering, and code-review conventions
+- `SECURITY_AUDIT.md` — threat model, access rules, findings, roadmap, and rules for new code
 - `AUTH_ARCHITECTURE.md` — auth and profile RLS in full detail
 - `STORAGE_ARCHITECTURE.md` — Storage bucket policy design in full detail
 - `DATABASE.md` — schema conventions (UUIDs, timestamps, migrations, RLS-by-default)
