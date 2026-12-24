@@ -15,7 +15,7 @@ Every line must be true. Otherwise wait.
 | | Check | Who |
 |---|---|---|
 | 1 | Supabase → Project Settings → Integrations → GitHub: **"Deploy to production" is off.** The Supabase app is installed on this repository. If the switch is on, a merge applies migrations and deploys functions by itself, in the wrong order | Whoever has the dashboard |
-| 2 | The site opens in a normal browser, signed out, on a computer and a phone, without a "Just a moment…" page. On 2026-12-23 Cloudflare showed that page to automated requests | Anybody |
+| 2 | The site opens in a normal browser, signed out, on a computer and a phone, without a "Just a moment…" page. Seen to work on 2026-12-23 in a desktop browser, and in the same browser at the size of a phone; a real phone is still to be tried. Automated requests got that page the same day | Anybody |
 | 3 | A backup made today; `node backup.js drill` passed; `node backup.js status` ends with "Everything is in order"; the recovery code is with the adult owner, in two places | Adult owner |
 | 4 | A clear yes to `0060`, which deletes view records for good (see below) | Odane |
 | 5 | A clear yes to this release | Odane |
@@ -74,8 +74,8 @@ One merge means one deployment and one place to go back to. Pull requests of #46
 | 3.1 | A new backup: `run`, then `status` | | Adult owner |
 | 3.2 | Count the empty values for `0067` again. There must be none | | |
 | 3.3 | Apply `0063` to `0067`. Today's website works with all of them | `5ae36de665` (#73) | Odane |
-| 3.4 | Point the last pull request at `main` and merge it. It contains #64 to #73. **This is also the approval of the new wording** (#66) | `8817ad4f8c` (#74) | Odane |
-| 3.5 | Deploy the function `product-metadata`, from the same commit. Never before `0066`: no link would be looked up | `8817ad4f8c` (#74) | Odane |
+| 3.4 | Point the last pull request at `main` and merge it. It contains #64 to #73. **This is also the approval of the new wording** (#66) | `4c7d8655db` (#74) | Odane |
+| 3.5 | Deploy the function `product-metadata`, from the same commit. Never before `0066`: no link would be looked up | `4c7d8655db` (#74) | Odane |
 | 3.6 | Smoke test. Archive and restore a test project; tag it, publish it, find it by the tag; add a product by its link | | |
 | 3.7 | Merge #63, #59 and #62. #62 conflicts in `SECURITY_AUDIT.md` §6: keep both lines | | Odane |
 
