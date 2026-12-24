@@ -33,13 +33,13 @@ export function deleteAccountDialog() {
         dialog.innerHTML = `
             <div class="modal-body">
                 <h2 class="modal-title" id="deleteAccountTitle">Delete your account?</h2>
-                <p class="modal-message">
+                <p class="modal-message">${`
                     This permanently deletes your profile, published projects,
                     drafts, comments, likes, saves, and follows. Feedback you
                     submitted remains on record with your identity removed.
                     Any moderation record involving your account remains on
                     record the same way. This cannot be undone.
-                </p>
+                `.trim().replace(/\s+/g, " ")}</p>
 
                 <div class="delete-account-field">
                     <label for="deleteAccountPassword">Current password</label>

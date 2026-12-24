@@ -26,6 +26,10 @@
     overflow: hidden;
 }
 
+.notifications-list > p {
+    padding: 18px 22px;
+}
+
 .notification-row {
     display: flex;
     align-items: center;

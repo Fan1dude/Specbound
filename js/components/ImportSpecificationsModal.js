@@ -39,11 +39,11 @@ export function openImportSpecificationsModal({ technologyId, fields, onImport }
     dialog.innerHTML = `
         <div class="modal-body">
             <h2 class="modal-title" id="importTitle">Import from a parts list</h2>
-            <p class="modal-message">
+            <p class="modal-message">${`
                 Paste an exported parts list — PCPartPicker, BuildCore, or any
                 "Label: Value" per-line list. Every line is shown for review;
                 nothing is saved until you confirm.
-            </p>
+            `.trim().replace(/\s+/g, " ")}</p>
 
             <label for="importSpecificationsText" class="sr-only">Pasted parts list</label>
             <textarea

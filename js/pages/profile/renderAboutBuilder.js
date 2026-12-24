@@ -30,10 +30,7 @@ export function renderAboutBuilder(profile, isOwner) {
         ${
             bio
                 ? `<p class="about-builder-bio">${escapeHtml(bio)}</p>`
-                : `<p class="about-builder-bio about-builder-bio-empty">
-                        Add a bio to tell people about your work.
-                        <a href="../settings.html">Edit your profile</a>
-                   </p>`
+                : `<p class="about-builder-bio about-builder-bio-empty">Add a bio to tell people about your work. <a href="settings.html">Edit your profile</a></p>`
         }
     `;
 }

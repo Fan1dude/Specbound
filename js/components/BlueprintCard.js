@@ -54,7 +54,7 @@ export function BlueprintCard(build, pathPrefix = "", options = {}) {
     const hardwareLine = specificationItems.length
         ? specificationItems
             .map(item => `<span class="blueprint-card-hw-label">${escapeHtml(item.label)}</span> ${escapeHtml(item.value)}`)
-            .join(`<span class="blueprint-card-hw-sep">&middot;</span>`)
+            .join(` <span class="blueprint-card-hw-sep">&middot;</span> `)
         : null;
 
     return `

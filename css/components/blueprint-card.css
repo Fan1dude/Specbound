@@ -100,6 +100,7 @@
     background: rgba(9, 11, 17, 0.76);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: var(--radius-pill);
+    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
 
     font-size: var(--font-size-xs);
@@ -280,5 +281,31 @@
     .blueprint-card-footer {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .blueprint-card-meta {
+        flex-wrap: wrap;
+        gap: 0 var(--space-1);
+    }
+
+    .blueprint-card-views::before {
+        margin-right: var(--space-1);
+    }
+}
+
+/* The date and the views each stay in one piece. Not on a computer: with four
+   cards in a row the link beside them would have no room. */
+@media (max-width: 1000px) {
+    .blueprint-card-meta > span {
+        white-space: nowrap;
+    }
+}
+
+/* Two cards beside each other are too narrow for the date, the views and the
+   link in one row. */
+@media (min-width: 701px) and (max-width: 1000px) {
+    .blueprint-card-footer {
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-2);
     }
 }

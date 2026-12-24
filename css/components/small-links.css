@@ -28,3 +28,7 @@
     width: 20px;
     height: 20px;
 }
+
+.notification-mark-all {
+    min-height: 24px;
+}
