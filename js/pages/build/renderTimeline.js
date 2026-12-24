@@ -89,6 +89,11 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
 
     if (keepInPlace) window.scrollBy({ top: inUse.getBoundingClientRect().top - top, behavior: "instant" });
 
+    // No room is kept for a picture that will not come.
+    container.querySelectorAll(".journal-image").forEach(image => {
+        image.addEventListener("error", () => { image.style.aspectRatio = "auto"; });
+    });
+
     container.querySelectorAll("[data-edit-log]").forEach(button => {
         button.addEventListener("click", () => {
             onEdit(newestFirst.find(revision => String(revision.id) === button.dataset.editLog));

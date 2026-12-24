@@ -143,6 +143,14 @@
         container.innerHTML = "";
         const away = await redrawn(() => comment, 0);
         test("nor does it for a comment box that is off the screen", away < 2, away);
+        // Room is kept for a picture on its way, but not for one that is broken.
+        below.style.paddingTop = "";
+        const missing = new URL("no-such-picture.png", location.href).href;
+        await renderTimeline([{ ...revisions[0], image_url: missing }], "slug");
+        const broken = container.querySelector(".journal-image");
+        const room = broken.offsetHeight;
+        await new Promise(done => broken.addEventListener("error", done));
+        test("a broken picture leaves no empty box", room > 100 && broken.offsetHeight < 60, `${room} ${broken.offsetHeight}`);
         parent.insertBefore(container, next);
         below.remove();
         window.scrollTo(0, 0);
