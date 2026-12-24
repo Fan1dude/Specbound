@@ -455,3 +455,24 @@
         margin-top: 0;
     }
 }
+
+/* Three boxes inside each other left 100px for a text on a phone. */
+@media (max-width: 640px) {
+    #setupInventorySection {
+        margin-inline: calc(-1 * var(--space-2));
+        padding: var(--space-2) var(--space-1);
+    }
+
+    .setup-category,
+    .setup-item {
+        padding: var(--space-0-5);
+    }
+
+    .setup-category-header {
+        flex-wrap: wrap;
+    }
+
+    .setup-category-name-input {
+        flex-basis: 100%;
+    }
+}

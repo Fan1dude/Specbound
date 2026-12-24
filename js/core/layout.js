@@ -85,7 +85,7 @@ export async function loadNavbar(pathPrefix = "") {
         authLinks = `
             <div class="builder-menu">
                 <button class="builder-button" id="builderMenuButton">
-                    ${escapeHtml(username)} ${icon("chevron-down", 16)}
+                    <span class="builder-button-name">${escapeHtml(username)}</span> ${icon("chevron-down", 16)}
                 </button>
 
                 <div class="builder-dropdown" id="builderDropdown">

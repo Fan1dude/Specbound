@@ -41,3 +41,10 @@
 .badge[hidden] {
     display: none;
 }
+
+@media (max-width: 700px) {
+    .badge:has(+ h2),
+    .hero-badge:has(+ h2) {
+        margin-bottom: var(--space-1);
+    }
+}

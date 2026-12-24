@@ -6,6 +6,13 @@
     border-radius: var(--radius-lg);
 }
 
+/* The smallest phones: "unavailable" stays in one piece. */
+@media (max-width: 360px) {
+    .empty-state {
+        padding-inline: var(--space-2);
+    }
+}
+
 .empty-state h1,
 .empty-state h2,
 .empty-state h3 {

@@ -31,6 +31,8 @@
     /* Frosted-glass treatment (already existed pre-refresh, kept — just
        repointed from a hardcoded rgba to the new --color-bg value). */
     background: rgba(10, 11, 15, .78);
+    /* Safari before 18 knows only the prefixed name. */
+    -webkit-backdrop-filter: blur(18px);
     backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--border);
 }
@@ -203,11 +205,15 @@
         /* Closed, it is still a row of its own: takes back the gap above it. */
         margin-top: calc(-1 * var(--space-0-5));
         overflow: hidden;
-        transition: max-height var(--duration-normal) var(--ease-standard);
+        /* Closed, its links are also out of reach of the keyboard. */
+        visibility: hidden;
+        transition:
+            max-height var(--duration-normal) var(--ease-standard),
+            visibility 0s linear var(--duration-normal);
     }
 
     /* Was a flat 400px — didn't account for real content height at all.
-       calc(100vh - 96px) is generous for any realistic content height;
+       147px is the height of the rows above it (.navbar's min-height here);
        overflow-y: auto is the actual guarantee — if content is ever
        taller than that, it becomes reachable by scrolling the menu
        itself instead of quietly disappearing off the bottom.
@@ -227,9 +233,13 @@
        value above it — this is why the safe unit comes second, not
        instead of the first. */
     .nav-links.show-nav-links {
+        visibility: visible;
+        transition:
+            max-height var(--duration-normal) var(--ease-standard),
+            visibility 0s;
         margin-top: 0;
-        max-height: calc(100vh - 96px);
-        max-height: calc(100dvh - 96px);
+        max-height: calc(100vh - 147px);
+        max-height: calc(100dvh - 147px);
         overflow-y: auto;
     }
 
@@ -237,6 +247,11 @@
         padding: var(--space-0-5) var(--space-0);
         border-top: 1px solid var(--border);
         font-size: .95rem;
+    }
+
+    /* A row like the others. */
+    .nav-links .notification-bell {
+        border-top: 1px solid var(--border);
     }
 
     /* The desktop click-to-open account menu is replaced by three plain
@@ -267,4 +282,53 @@
        shared with Settings' Connected Accounts three-dot menu
        (.builder-dropdown.connected-account-menu-dropdown), which isn't
        wrapped in .builder-menu and still needs it. */
+}
+
+/* A phone on its side: these two rows would take almost half of the screen, so
+   they scroll away with the page, and the open menu is as long as it needs. */
+@media (max-width: 700px) and (max-height: 480px) {
+    .navbar {
+        position: static;
+    }
+
+    .nav-links.show-nav-links {
+        max-height: none;
+    }
+}
+
+/* Between a phone and a computer everything stands in one row. A long name gives
+   way first, then the search field, which must stay usable. */
+@media (min-width: 701px) and (max-width: 1000px) {
+    .navbar-inner {
+        gap: var(--space-2);
+    }
+
+    .navbar-search {
+        flex: 1 0 120px;
+    }
+
+    .nav-links,
+    .builder-menu,
+    .builder-button {
+        min-width: 0;
+    }
+
+    .nav-links {
+        gap: var(--space-0-5);
+    }
+
+    .builder-button {
+        max-width: 100%;
+    }
+
+    .builder-button .icon {
+        flex: none;
+    }
+
+    .builder-button-name {
+        max-width: 130px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }

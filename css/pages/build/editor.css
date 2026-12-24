@@ -304,3 +304,20 @@
 .editor-danger-zone-action p {
     max-width: 46ch;
 }
+
+.editor-header h1 {
+    min-width: 0;
+}
+
+/* All four tabs fit, so that nobody has to find out that the row scrolls. */
+@media (max-width: 700px) {
+    #editorTabs {
+        justify-content: space-between;
+        gap: 0;
+    }
+
+    #editorTabs .tab {
+        margin-right: 0;
+        font-size: clamp(.8rem, 3.9vw, 1rem);
+    }
+}

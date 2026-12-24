@@ -108,3 +108,8 @@
 .modal-onboarding .modal-body {
     padding-top: var(--space-4);
 }
+
+/* Stays clear of the close button. */
+.modal-onboarding .modal-title {
+    padding-right: var(--space-4);
+}

@@ -19,6 +19,13 @@ html {
     }
 }
 
+/* The navbar does not stay on top here (navbar.css). */
+@media (max-width: 700px) and (max-height: 480px) {
+    html {
+        scroll-padding-top: 16px;
+    }
+}
+
 @media (prefers-reduced-motion: no-preference) {
     html {
         scroll-behavior: smooth;
@@ -31,6 +38,9 @@ body {
     font-family: "Inter", sans-serif;
     min-height: 100vh;
     overflow-x: hidden;
+    /* A word or an address that is longer than the line goes on in the next one
+       instead of making the page wider than the screen. */
+    overflow-wrap: break-word;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
 }

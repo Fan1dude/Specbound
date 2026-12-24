@@ -34,7 +34,7 @@ export async function renderFollow(profile, currentUser) {
         button.setAttribute("aria-pressed", "false");
         button.textContent = "Sign In to Follow";
         button.onclick = () => {
-            window.location.href = "../login.html";
+            window.location.href = "/pages/login.html";
         };
         return;
     }

@@ -80,6 +80,13 @@
     overflow-wrap: anywhere;
 }
 
+/* The smallest phones: a word of a heading stays in one piece. */
+@media (max-width: 360px) {
+    .profile-hero h1 {
+        font-size: 11vw;
+    }
+}
+
 /* Until the profile is there: its name says "Loading...", and grey cards stand
    where the sections come. */
 .profile-page.is-loading > :not(.profile-hero, .profile-loading),
@@ -210,7 +217,13 @@
     gap: 6px;
 }
 
+.profile-meta-item {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .profile-meta-item .icon {
+    flex: none;
     color: var(--text-muted);
 }
 
@@ -730,6 +743,10 @@
         align-items: flex-start;
     }
 
+    .profile-hero-info {
+        max-width: 100%;
+    }
+
     .profile-avatar {
         width: 88px;
         height: 88px;
@@ -750,7 +767,7 @@
     }
 
     .featured-project-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .featured-project-image {
@@ -805,7 +822,7 @@
 
 @media (min-width: 701px) and (max-width: 960px) {
     .featured-project-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .featured-project-image {

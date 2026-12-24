@@ -146,6 +146,7 @@
     color: var(--text);
     background: rgba(9, 11, 17, .72);
     border: 1px solid var(--border);
+    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
 
     transform: translateY(-50%);
@@ -191,4 +192,10 @@
 
 .featured-creator:hover {
     text-decoration: underline;
+}
+
+@media (max-width: 700px) {
+    .progress-box .progress-track {
+        margin-bottom: var(--space-1);
+    }
 }

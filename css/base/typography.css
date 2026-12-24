@@ -7,6 +7,13 @@ h1 {
     letter-spacing: -.05em;
 }
 
+/* The smallest phones: a word of a heading stays in one piece. */
+@media (max-width: 360px) {
+    h1 {
+        font-size: 13vw;
+    }
+}
+
 h2 {
     font-size: clamp(2rem, 5vw, 3rem);
     font-weight: 700;

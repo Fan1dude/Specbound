@@ -53,6 +53,7 @@
     border-radius: var(--radius-md);
     color: var(--primary);
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .resource-link:hover {
@@ -150,6 +151,8 @@
 }
 
 .overview-value {
+    /* A date is a little wider than its card with five in a row: never in two. */
+    overflow-wrap: normal;
     color: var(--text);
     font-size: 1.3rem;
     font-weight: 800;
@@ -197,7 +200,7 @@
     }
 
     .build-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 40px;
     }
 
