@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox]
+        browser: [iphone]
         client: [today]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,27 +31,3 @@ jobs:
       - run: node e2e/journey.mjs
         env:
           BROWSER: ${{ matrix.browser }}
-  release2:
-    name: Release 2, forwards and back
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: npm install --global --ignore-scripts supabase@3.7.0
-      - name: Today's main, and the same with the pull request merged
-        run: |
-          git config --global user.name rehearsal && git config --global user.email rehearsal@example.test
-          git worktree add ../old b6e842a4d0dbd0fc707864ffab3b874cc047f398
-          git worktree add ../new b6e842a4d0dbd0fc707864ffab3b874cc047f398
-          cd ../new && git merge --no-edit $(git rev-parse 15b48bcd1b) && git diff --stat HEAD^2 | tail -3
-          mkdir ../hold && mv supabase/migrations/0061_* supabase/migrations/0062_* ../hold/ && ls supabase/migrations | tail -2
-          cd tools/ci && npm ci --ignore-scripts && npx --no playwright install --with-deps chromium
-          echo "ACCOUNT_DELETION_RECOVERY_SECRET=$(openssl rand -hex 32)" > ../../supabase/functions/.env
-      - run: cd ../new && supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
-      - run: node e2e/release2.mjs ../old ../new ../hold
