@@ -40,7 +40,7 @@ Work goes on around these; none of them happens without a clear yes.
 | A4 | What to do in an incident, and with a copyright complaint | Packet 15, 18 | Two checklists in `OPERATIONS.md` that a person can follow without knowing the code | in review (#62) |
 | A5 | Terms of Supabase and Cloudflare | Packet 17 | A summary with links and dates for the adult owner to confirm | in review (#62) |
 | A6 | Self-service account deletion, legal hold, moderation record without names | Packet 11, 12 | Live since 2026-12-23. Item 12 still asks the adult owner whether the internal id of a deleted account may stay in the moderation record | done; one question open |
-| A7 | Somebody is told when a deletion gets stuck (#47); encrypted backups (#51) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | waiting |
+| A7 | Somebody is told when a deletion gets stuck (#47); encrypted backups (#51), with a second copy in Google Drive (#75) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | waiting |
 | A8 | Limits and profile rules (#55, #56) | `ROADMAP.md` backlog, "anti-spam" | Merged and applied | waiting |
 
 ### B. The one workflow

@@ -16,7 +16,7 @@ Every line must be true. Otherwise wait.
 |---|---|---|
 | 1 | Supabase → Project Settings → Integrations → GitHub: **"Deploy to production" is off.** The Supabase app is installed on this repository. If the switch is on, a merge applies migrations and deploys functions by itself, in the wrong order | Whoever has the dashboard |
 | 2 | The site opens in a normal browser, signed out, on a computer and a phone, without a "Just a moment…" page. Seen to work on 2026-12-23 in a desktop browser, and in the same browser at the size of a phone; a real phone is still to be tried. Automated requests got that page the same day | Anybody |
-| 3 | A backup made today; `node backup.js drill` passed; `node backup.js status` ends with "Everything is in order"; the recovery code is with the adult owner, in two places | Adult owner |
+| 3 | A backup made today; its second copy, in Google Drive, was downloaded from there and is the same (`node backup.js confirm`, #75); `node backup.js drill` passed; `node backup.js status` ends with "Everything is in order"; the recovery code is with the adult owner, in two places | Adult owner |
 | 4 | A clear yes to `0060`, which deletes view records for good (see below). **Given on 2026-12-23** | Odane |
 | 5 | A clear yes to this release | Odane |
 | 6 | The address of today's production deployment in Cloudflare is written down: that is where a rollback goes | Whoever has the dashboard |
@@ -48,7 +48,7 @@ A migration gives up after five seconds if a table is busy, and changes nothing.
 | 1.1 | Apply `0057`, `0058`, `0059` | `ca3ab98208` (#55) | Odane |
 | 1.2 | Apply `0060` | `e2c923c794` (#56) | Deleting the records: approved on 2026-12-23. Applying it: with the yes to Release 1 |
 | 1.3 | Check with today's website: save something in Settings and change the picture; upload a picture; write a comment; open a build and see its views go up by one, once; the three older builds show their covers signed out | | |
-| 1.4 | Merge `integration/roadmap` into `main` in one pull request, with a merge commit. It holds #46 to #58. Then #51, which has one more commit, for a test | `328c65ed4e`, `4c0321992c` | Odane |
+| 1.4 | Merge `integration/roadmap` into `main` in one pull request, with a merge commit. It holds #46 to #58. Then #51, which has one more commit, for a test, and #75, the backup's copy in Google Drive | `328c65ed4e`, `4c0321992c`, `5a40a22908` | Odane |
 | 1.5 | Smoke test (below) | | |
 
 One merge means one deployment and one place to go back to. Pull requests of #46 to #58 that were based on another branch have to be pointed at `main` afterwards; GitHub then shows them as merged.
@@ -61,7 +61,7 @@ One merge means one deployment and one place to go back to. Pull requests of #46
 
 | | Step | Commit | OK |
 |---|---|---|---|
-| 2.1 | A new backup: `run`, then `status` | | Adult owner |
+| 2.1 | A new backup: `run`, `confirm` with a download from Google Drive, then `status` | | Adult owner |
 | 2.2 | Apply `0061` | `514c439079` (#60) | Odane |
 | 2.3 | Point #61 at `main` and merge it. It contains #60 | `15b48bcd1b` (#61) | Odane |
 | 2.4 | When the new sign-up page is live, apply `0062`. **Never before:** nobody could sign up | `15b48bcd1b` (#61) | Odane |
@@ -71,7 +71,7 @@ One merge means one deployment and one place to go back to. Pull requests of #46
 
 | | Step | Commit | OK |
 |---|---|---|---|
-| 3.1 | A new backup: `run`, then `status` | | Adult owner |
+| 3.1 | A new backup: `run`, `confirm` with a download from Google Drive, then `status` | | Adult owner |
 | 3.2 | Count the empty values for `0067` again. There must be none | | |
 | 3.3 | Apply `0063` to `0067`. Today's website works with all of them | `5ae36de665` (#73) | Odane |
 | 3.4 | Point the last pull request at `main` and merge it. It contains #64 to #73. **This is also the approval of the new wording** (#66) | `4c7d8655db` (#74) | Odane |
