@@ -55,6 +55,11 @@ const MIME_TYPES = {
     ".ico": "image/x-icon"
 };
 
+// Safari starts a module before the styles of the page are there, and many tests
+// look at sizes and colours. So each test waits until its page has loaded.
+const MODULE = '<script type="module">';
+const WAIT = 'if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));';
+
 function startServer() {
     const server = createServer(async (req, res) => {
         try {
@@ -65,7 +70,8 @@ function startServer() {
                 res.end();
                 return;
             }
-            const data = await readFile(filePath);
+            let data = await readFile(filePath);
+            if (filePath.endsWith(".test.html")) data = data.toString().replaceAll(MODULE, () => `${MODULE} ${WAIT}`);
             res.writeHead(200, { "Content-Type": MIME_TYPES[extname(filePath)] ?? "application/octet-stream" });
             res.end(data);
         } catch {
@@ -110,6 +116,9 @@ for (const file of testFiles) {
         totalFail += results.failCount;
         const status = results.failCount === 0 ? "PASS" : "FAIL";
         lines.push(`${status}  ${file}  (${results.passCount}/${results.total})`);
+        for (const { name, detail } of (results.results ?? []).filter((result) => !result.pass)) {
+            lines.push(`      ${name}${detail === undefined || detail === "" ? "" : ` — ${detail}`}`.slice(0, 500));
+        }
     } catch {
         hardFailures++;
         const errSuffix = consoleErrors.length ? ` — console: ${consoleErrors.join(" | ")}` : "";
