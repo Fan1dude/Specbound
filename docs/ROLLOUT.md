@@ -1,6 +1,6 @@
 # Rollout
 
-Status: Prepared on 2026-12-23. **Nothing in here has been done yet.** Each step marked **OK** needs a clear yes from the person named, at that time.
+Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24** (see "What happened" under it). Releases 2 and 3 have not been started. Each step marked **OK** needs a clear yes from the person named, at that time.
 
 How the open pull requests reach production, in three releases that can each be undone. Notes and check queries for every migration are in `supabase/migrations.md`; the general rules are in `OPERATIONS.md` §12. Delete this file when the last release is done.
 
@@ -10,7 +10,7 @@ How the open pull requests reach production, in three releases that can each be 
 
 ## Before the first step
 
-Every line must be true. Otherwise wait.
+Every line must be true, before each release. Otherwise wait. The commits, dates and counts in the table are those of Release 1; before Release 2 the ledger must have 61 migrations up to `0060`.
 
 | | Check | Who |
 |---|---|---|
@@ -51,11 +51,29 @@ A migration gives up after five seconds if a table is busy, and changes nothing.
 | 1.4 | Merge `integration/roadmap` into `main` in one pull request, with a merge commit. It holds #46 to #58. Then #51, which has one more commit, for a test, and #75, the backup's copy in Google Drive | `328c65ed4e`, `4c0321992c`, `5a40a22908` | Odane |
 | 1.5 | Smoke test (below) | | |
 
-One merge means one deployment and one place to go back to. Pull requests of #46 to #58 that were based on another branch have to be pointed at `main` afterwards; GitHub then shows them as merged.
+One merge means one deployment and one place to go back to.
+
+**What happened on 2026-12-24 (times in UTC):**
+
+| Step | Result |
+|---|---|
+| Before | A backup from the same day, confirmed by a download from Google Drive, drill passed. The adult owner's approval, the switch being off and the yes to Release 1 were confirmed by Odane |
+| 1.1 | 16:24, `0057` to `0059` applied after a dry run that listed exactly these |
+| 1.2 | 16:24, `0060` applied the same way. The ledger has 61 migrations, the last one is `0060`. Total view counts kept |
+| 1.3 | Passed on the website from before, signed out and signed in |
+| 1.4 | 17:06, #76 (`integration/roadmap`) merged as `5253e90`, deployment `3072b118`. Then #51 as `a45903d` and #75 as `b6e842a`, deployment `35209841`, live at 17:10. The last two change only `tools/backup`. All CI checks on `b6e842a` passed |
+| 1.5 | Passed in desktop Chrome at 1280 and 390 pixels, signed out and signed in; all 222 script and style files served are those of `b6e842a`. The signed-in checks ran on `5253e90`, which has the same website |
+| Cleaned up | The test account was deleted through Settings, and its invitation removed. Everybody else's projects, drafts, comments, profiles and files are as before. Two entries stay on purpose: the deletion job and the line in the moderation record |
+
+Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare's rollback button.
+
+**To go back from Release 1**, the website's deployment is `52e5d39f` (commit `58ec5bb`). For Release 2 it is `35209841` (commit `b6e842a`), unless something else was deployed in between.
+
+#50, #52, #55, #56, #57 and #58 are still open on GitHub although `main` holds every one of their commits: GitHub refuses to point a pull request at `main` when it has nothing new for it. They can simply be closed.
 
 **Not part of it**, each with its own yes: the functions of #48 (`account-deletion-recovery` first and alone, then `delete-account`), and the alerts of #47, which need an account in Microsoft 365. The functions that run today go on working.
 
-**Wait at least a day before Release 2.** Look at the scheduled jobs and the health check once more.
+**Wait at least a day before Release 2**, so not before 17:10 UTC on 2026-12-25. Look at the scheduled jobs and the health check once more.
 
 ## Release 2: build logs and sign-up
 

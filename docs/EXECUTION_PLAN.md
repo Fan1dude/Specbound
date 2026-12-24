@@ -16,7 +16,7 @@ Work goes on around these; none of them happens without a clear yes.
 |---|---|
 | Merging into `main` (the site changes at once), applying a migration, deploying a function | Odane, each time |
 | A fresh backup, and who keeps the recovery code | Adult owner |
-| `0060`, because it deletes old view records | Odane. Approved on 2026-12-23; applying it waits for the backup and the yes to Release 1 |
+| `0060`, because it deletes old view records | Odane. Approved on 2026-12-23, applied on 2026-12-24 |
 | Publishing the Privacy Policy, the Terms and the Affiliate Disclosure | Adult owner (packet, item 20) |
 | Accounts, permissions, secrets, dashboard settings, anything that costs money, messages to people outside | Adult owner |
 | Rewriting the visible texts (B6). `TERMINOLOGY.md` wants a separate approval for it: merging #66 is that | Odane |
@@ -28,7 +28,7 @@ Work goes on around these; none of them happens without a clear yes.
 
 **Status:** open, building, in review (pull request open), done (merged and live), waiting (for an approval above), dropped.
 
-**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73 → #74, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58. `supabase/migrations.md` says for each migration whether it or its website comes first, and `ROLLOUT.md` puts everything in one order, with checks and the way back.
+**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73 → #74, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58 and is in `main` since 2026-12-24 (Release 1). `supabase/migrations.md` says for each migration whether it or its website comes first, and `ROLLOUT.md` puts everything in one order, with checks and the way back.
 
 ### A. Before sign-up can open to everybody
 
@@ -40,8 +40,8 @@ Work goes on around these; none of them happens without a clear yes.
 | A4 | What to do in an incident, and with a copyright complaint | Packet 15, 18 | Two checklists in `OPERATIONS.md` that a person can follow without knowing the code | in review (#62) |
 | A5 | Terms of Supabase and Cloudflare | Packet 17 | A summary with links and dates for the adult owner to confirm | in review (#62) |
 | A6 | Self-service account deletion, legal hold, moderation record without names | Packet 11, 12 | Live since 2026-12-23. Item 12 still asks the adult owner whether the internal id of a deleted account may stay in the moderation record | done; one question open |
-| A7 | Somebody is told when a deletion gets stuck (#47); encrypted backups (#51), with a second copy in Google Drive (#75) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | waiting |
-| A8 | Limits and profile rules (#55, #56) | `ROADMAP.md` backlog, "anti-spam" | Merged and applied | waiting |
+| A7 | Somebody is told when a deletion gets stuck (#47); encrypted backups (#51), with a second copy in Google Drive (#75) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | code merged; first backup made and its restore tested on 2026-12-24; the alerts wait for an account and a yes |
+| A8 | Limits and profile rules (#55, #56) | `ROADMAP.md` backlog, "anti-spam" | Merged and applied | done, 2026-12-24 |
 
 ### B. The one workflow
 
