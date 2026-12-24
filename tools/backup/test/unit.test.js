@@ -313,7 +313,6 @@ test("a copy in the cloud counts only once a download of it is the same as here"
 test("the guide believes only a download from Google that is the same as what was sent", { skip: process.platform !== "win32" ? "only Windows has it" : noGpg, timeout: 180_000 }, async () => {
     const google = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://drive.usercontent.google.com/download?id=x\r\n";
     const mark = (file, name, text) => writeFileSync(`${file}:${name}`, text);
-    const until = async test => { for (let i = 0; i < 1200; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 50)); } throw new Error("It never came."); };
     // Does what Google Drive and a person with a browser would do.
     const practise = async (name, { origins, damage = false, wait = 60 }) => {
         const drive = folder(`${name}/drive`), downloads = folder(`${name}/downloads`), data = folder(`${name}/data`);
@@ -321,7 +320,11 @@ test("the guide believes only a download from Google that is the same as what wa
         const guide = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HERE, "guide.ps1"), "-Practice", "-NoBrowser", "-Drive", drive, "-Downloads", downloads, "-Wait", String(wait)], { env: { ...process.env, LOCALAPPDATA: data }, windowsHide: true });
         for (const stream of [guide.stdout, guide.stderr]) stream.on("data", chunk => { shown += chunk; });
         const ended = new Promise(done => guide.on("close", done));
-        await until(() => /Uploading/.test(shown));
+        const until = async expected => {
+            for (let i = 0; i < 1200 && guide.exitCode === null && !expected.test(shown); i++) await new Promise(done => setTimeout(done, 50));
+            assert.match(shown, expected);
+        };
+        await until(/Uploading/);
         const [made] = readdirSync(drive), sent = join(drive, made);
         assert.ok(!/has arrived/.test(shown));
         mark(sent, "user.drive.id", "f".repeat(33));
@@ -330,7 +333,7 @@ test("the guide believes only a download from Google that is the same as what wa
             mark(file, "user.drive.id", "i".repeat(33));
             mark(file, "user.drive.md5", createHash("md5").update(readFileSync(file)).digest("hex"));
         }
-        await until(() => /This window waits/.test(shown));
+        await until(/This window waits/);
         assert.match(shown, /everything has arrived[^]*folders\/f{33}/);
         const copy = folder(`${name}/browser`);
         cpSync(sent, join(copy, made), { recursive: true });

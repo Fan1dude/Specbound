@@ -12,6 +12,7 @@ param(
     [switch]$NoBrowser              # For the test: prints the address instead of opening it.
 )
 $ErrorActionPreference = "Stop"
+$env:PSModulePath = Join-Path $PSHOME "Modules" # Started from PowerShell 7, this one would look in there and fail.
 $base = Join-Path $env:LOCALAPPDATA "Specbound"
 $backupHome = Join-Path $base "backup"
 $script:open = 0
