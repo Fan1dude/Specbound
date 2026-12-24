@@ -10,7 +10,7 @@
         "test": "node run-tests.js"
     },
     "devDependencies": {
-        "@supabase/supabase-js": "2.110.8",
+        "@supabase/supabase-js": "2.120.1",
         "playwright": "^1.48.0"
     }
 }
