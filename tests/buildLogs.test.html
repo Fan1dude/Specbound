@@ -113,6 +113,48 @@
         test("only answered questions are shown", [...document.querySelectorAll("dt")].map(dt => dt.textContent).join() === "Why,What is next");
         test("an answer is shown as text", $("dd").textContent === "<i>Loud</i>" && !$("dd i"));
 
+        // It can come late, when somebody is writing a comment below it.
+        const container = document.getElementById("revisionTimeline");
+        const parent = container.parentElement, next = container.nextSibling;
+        const below = document.createElement("div");
+        below.innerHTML = `<div style="height: 50px"></div><textarea></textarea><div style="height: 3000px"></div>`;
+        document.body.prepend(below);
+        below.prepend(container);
+        container.innerHTML = "";
+        const comment = below.querySelector("textarea");
+        comment.focus();
+        const wasAt = comment.getBoundingClientRect().top;
+        await renderTimeline(revisions, "slug");
+        const moved = Math.abs(comment.getBoundingClientRect().top - wasAt);
+        test("a comment being written stays where it is", moved < 2 && container.offsetHeight > 100 && document.activeElement === comment, `${moved} ${container.offsetHeight}`);
+
+        // After an edit, the focus is on a button of the timeline itself.
+        const redrawn = async (element, scrollY) => {
+            window.scrollTo({ top: scrollY, behavior: "instant" });
+            element().focus({ preventScroll: true });
+            const before = window.scrollY;
+            await renderTimeline(revisions, "slug", { onEdit() {} });
+            return Math.abs(window.scrollY - before);
+        };
+        await renderTimeline(revisions, "slug", { onEdit() {} });
+        const edited1 = await redrawn(() => container.querySelector("[data-edit-log]"), 100);
+        test("drawing it again after an edit does not move the page", edited1 < 2, edited1);
+        below.style.paddingTop = "3000px";
+        container.innerHTML = "";
+        const away = await redrawn(() => comment, 0);
+        test("nor does it for a comment box that is off the screen", away < 2, away);
+        // Room is kept for a picture on its way, but not for one that is broken.
+        below.style.paddingTop = "";
+        const missing = new URL("no-such-picture.png", location.href).href;
+        await renderTimeline([{ ...revisions[0], image_url: missing }], "slug");
+        const broken = container.querySelector(".journal-image");
+        const room = broken.offsetHeight;
+        await new Promise(done => broken.addEventListener("error", done));
+        test("a broken picture leaves no empty box", room > 100 && broken.offsetHeight < 60, `${room} ${broken.offsetHeight}`);
+        parent.insertBefore(container, next);
+        below.remove();
+        window.scrollTo(0, 0);
+
         await renderTimeline(revisions, "slug", { onEdit: chosen => { edited = chosen; } });
         const button = $('[data-edit-log="2"]');
         test("the builder can edit every log", document.querySelectorAll("[data-edit-log]").length === 4);
