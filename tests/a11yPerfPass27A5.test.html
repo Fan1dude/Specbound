@@ -53,6 +53,9 @@
 
         const fixture = document.getElementById("fixture");
 
+        // Safari runs this before the styles are there, and sizes are measured below.
+        if (document.readyState !== "complete") await new Promise(done => window.addEventListener("load", done));
+
         // --- Fix 1: login "Forgot password?" touch target, without overlapping
         // the password field (PR #27 review finding F1: the original negative-
         // margin version pulled the link's padded box 4px into the password
@@ -274,6 +277,8 @@
 
         const hashBeforeActivation = location.hash;
         realSkipLink.click();
+        // Firefox goes there a moment later.
+        for (let i = 0; i < 50 && location.hash !== "#main"; i++) await new Promise(done => setTimeout(done, 20));
 
         test(
             "activating the skip link updates location.hash to #main (Fix 6 regression guard)",

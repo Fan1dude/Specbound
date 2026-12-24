@@ -47,6 +47,10 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 **No Supabase secrets are used or required.** The two test files that reference `../core/supabase.js` (`tests/searchBuilds.test.html`, `tests/legacyImageUrlCompatibility.test.html`) do so through the existing "blob-URL module rewriting" pattern already used elsewhere in the suite: they fetch the real source file under test, rewrite its `"../core/supabase.js"` import string to point at an in-file mock (constructed as a `Blob` URL), and import the rewritten module. No real network call to Supabase happens in any test: the runner blocks every request that is not for its own server.
 
+### `other-browsers` (installs `playwright`, Firefox and WebKit)
+
+The same suite in three more browsers: Firefox, WebKit, and WebKit with the screen, touch and name of an iPhone. WebKit is the engine of Safari, so this finds much of what only goes wrong there. It is **not** Safari, and no phone: the keyboard on the screen, the bars that come and go, saving to the Home Screen, choosing a photo and VoiceOver have to be tried on a real one ([`REAL_DEVICE_CHECK.md`](REAL_DEVICE_CHECK.md)). To run one here: `node tools/ci/run-tests.js webkit`.
+
 ### `edge-function-tests` (installs Deno)
 
 Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site; Deno lets them reach this machine only.
