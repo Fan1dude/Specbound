@@ -10,7 +10,7 @@ How the open pull requests reach production, in three releases that can each be 
 
 ## Before the first step
 
-Every line must be true, before each release. Otherwise wait. The commits, dates and counts in the table are those of Release 1; before Release 2 the ledger must have 61 migrations up to `0060`.
+This is what had to be true before Release 1. Release 2 has its own list below.
 
 | | Check | Who |
 |---|---|---|
@@ -69,7 +69,7 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 **To go back from Release 1**, the website's deployment is `52e5d39f` (commit `58ec5bb`). For Release 2 it is `35209841` (commit `b6e842a`), unless something else was deployed in between.
 
-#50, #52, #55, #56, #57 and #58 are still open on GitHub although `main` holds every one of their commits: GitHub refuses to point a pull request at `main` when it has nothing new for it. They can simply be closed.
+#50, #52, #55, #56, #57 and #58 were closed instead of merged: GitHub refuses to point a pull request at `main` when it has nothing new for it. Checked before closing: `main` holds all of their commits and, except for five lines that #57 replaced, every line they added. Their branches are still there.
 
 **Not part of it**, each with its own yes: the functions of #48 (`account-deletion-recovery` first and alone, then `delete-account`), and the alerts of #47, which need an account in Microsoft 365. The functions that run today go on working.
 
@@ -77,13 +77,52 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 ## Release 2: build logs and sign-up
 
-| | Step | Commit | OK |
-|---|---|---|---|
-| 2.1 | A new backup: `run`, `confirm` with a download from Google Drive, then `status` | | Adult owner |
-| 2.2 | Apply `0061` | `514c439079` (#60) | Odane |
-| 2.3 | Point #61 at `main` and merge it. It contains #60 | `15b48bcd1b` (#61) | Odane |
-| 2.4 | When the new sign-up page is live, apply `0062`. **Never before:** nobody could sign up | `15b48bcd1b` (#61) | Odane |
-| 2.5 | Sign up with an invitation: two rows in `agreements`. Update a test project with a log, and correct the log | | |
+**For people:** updating a project asks what changed, and builders can correct a log. Signing up asks for an age of 13 or older and a home in the U.S. Sign-up stays by invitation, and the legal pages stay "Coming soon".
+
+### Before it starts
+
+Every line must be true on that day. Otherwise wait.
+
+| | Check | Who |
+|---|---|---|
+| 1 | It is later than 2026-12-25, 17:10 UTC | |
+| 2 | A backup made today: `run`, `confirm` with a download from Google Drive, `drill`, and `status` ends with "Everything is in order" | Adult owner |
+| 3 | A clear yes to Release 2 | Odane |
+| 4 | A clear yes to one invitation for one person, valid for a day, and to a test account that is deleted afterwards. No invitation can be used today, so without this step 2.5 has no sign-up | Odane |
+| 5 | Supabase → Project Settings → Integrations → GitHub: "Deploy to production" is still off | Whoever has the dashboard |
+| 6 | The website that runs is still the deployment `35209841` (commit `b6e842a`). That is where a rollback goes | Whoever has the dashboard |
+| 7 | 61 migrations up to `0060`; three scheduled jobs without a failure in 24 hours; no waiting locks; no unfinished account deletion. True on 2026-12-24 at 17:27 UTC | Read-only |
+| 8 | Nothing that `0061` and `0062` create is there yet. True on 2026-12-24 | Read-only |
+| 9 | `main` is `b6e842a`; #60 is `514c439079` and #61 is `15b48bcd1b`, both green | Read-only |
+
+### Steps
+
+Each step only after the one before is as described.
+
+| | Step | Commit | Go on if | OK |
+|---|---|---|---|---|
+| 2.1 | Apply `0061` | `514c439079` (#60) | The dry run lists `0061_build_logs.sql` and nothing else. Then the ledger has 62 rows. Today's website still saves a draft and Settings | Odane |
+| 2.2 | Point #61 at `main` and merge it, with a merge commit. It contains #60 | `15b48bcd1b` (#61) | If `main` was still `b6e842a`, the tree of the merge is `5405be6fcfcd564cf09118e5aaed3b57854f7204`, the one that was tested (`git rev-parse <merge>^{tree}`). CI is green | Odane |
+| 2.3 | Look at the new website | | The sign-up page has two boxes, for age and country. The served files are those of the merge. No new errors in the console. Write down the new deployment | |
+| 2.4 | Apply `0062`. **Never before 2.3 is right:** nobody could sign up | `15b48bcd1b` (#61) | The dry run lists `0062_sign_up_agreements.sql` and nothing else. Then the ledger has 63 rows | Odane |
+| 2.5 | With the test account: sign up with the invitation; publish a project, update it with a log, correct the log; take it offline; Settings; sign out | | Two rows in `agreements`. The corrected words are shown, and the version stays the same | |
+| 2.6 | The smoke test below. Delete the test account through Settings, then its invitation | | Everybody else's counts are as before | |
+
+Somebody who had the old sign-up page open since before 2.2 is told, after 2.4, that the account could not be created. Loading the page again helps.
+
+### Going back from Release 2
+
+| When | What to do | Afterwards |
+|---|---|---|
+| After 2.1 | Nothing has to go back: today's website works with `0061` | |
+| After 2.2, before 2.4 | The website, to `35209841` | Everything works as before. `0061` can stay |
+| After 2.4, only signing up is wrong | Save `agreements`, then roll back `0062`. **The new website stays** | Signing up works, without being recorded |
+| After 2.4, the website is wrong | The website, to `35209841`, **and then `0062` as well, at once** | With `0062` and the old website **nobody can sign up**; everything else works. As soon as `0062` is taken back, signing up works again |
+| `0061` is the cause | First the two above, then `0061`. Save `reason`, `learned` and `next_step` of `build_revisions` first | The title and the text of each log stay |
+
+**Rehearsed on 2026-12-24** with made-up data, a real browser and a complete stack in CI: today's website and the new one, in every state above, forwards, all the way back, and forwards again. Every step passed, both dry runs listed exactly one file, and no project, version, draft or comment was lost. The merge of #61 with `main` was tested too: 2,380 browser checks, the tests of the backup tool and all static checks.
+
+**Wait at least a day before Release 3.**
 
 ## Release 3: Workshop, tags, words, limits
 
@@ -92,10 +131,12 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 | 3.1 | A new backup: `run`, `confirm` with a download from Google Drive, then `status` | | Adult owner |
 | 3.2 | Count the empty values for `0067` again. There must be none | | |
 | 3.3 | Apply `0063` to `0067`. Today's website works with all of them | `5ae36de665` (#73) | Odane |
-| 3.4 | Point the last pull request at `main` and merge it. It contains #64 to #73. **This is also the approval of the new wording** (#66) | `4c7d8655db` (#74) | Odane |
-| 3.5 | Deploy the function `product-metadata`, from the same commit. Never before `0066`: no link would be looked up | `4c7d8655db` (#74) | Odane |
+| 3.4 | Point the last pull request at `main` and merge it. It contains #64 to #74. **This is also the approval of the new wording** (#66) | `5cd504c4a3` (#80) | Odane |
+| 3.5 | Deploy the function `product-metadata`, from the same commit. Never before `0066`: no link would be looked up | `5cd504c4a3` (#80) | Odane |
 | 3.6 | Smoke test. Archive and restore a test project; tag it, publish it, find it by the tag; add a product by its link | | |
 | 3.7 | Merge #63, #59 and #62. #62 conflicts in `SECURITY_AUDIT.md` §6: keep both lines | | Odane |
+
+**After Release 3, one at a time:** #81 (a newer Supabase client, which every page runs), #77 (only for CI), and #79 (the backup guide; after it, the practice has to be done once more).
 
 #63 holds drafts. The legal pages stay "Coming soon" until the adult owner approves the texts, and sign-up stays by invitation.
 
@@ -123,7 +164,7 @@ In a normal browser, signed out and then signed in, on a computer and a phone: t
 | `0065` | | The errors reported so far |
 | `0064` | Website | All tags |
 | `0063` | Website | Which projects were archived; they appear in the main list again |
-| `0062` | | The record of who agreed to what. **Save `agreements` first.** The new sign-up page goes on working |
+| `0062` | | The record of who agreed to what. **Save `agreements` first.** The new sign-up page goes on working. The one from before Release 2 does not work until this is taken back |
 | `0061` | Website | Three of the five answers in every build log. Save them first |
 | `0060` | `0066` | The limits. **View records that are gone stay gone** |
 | `0059`, `0058`, `0057` | | No data, but they close gaps. Prefer a repair |
