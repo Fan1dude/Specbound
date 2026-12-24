@@ -16,7 +16,7 @@ Work goes on around these; none of them happens without a clear yes.
 |---|---|
 | Merging into `main` (the site changes at once), applying a migration, deploying a function | Odane, each time |
 | A fresh backup, and who keeps the recovery code | Adult owner |
-| `0060`, because it deletes old view records | Odane |
+| `0060`, because it deletes old view records | Odane. Approved on 2026-12-23; applying it waits for the backup and the yes to Release 1 |
 | Publishing the Privacy Policy, the Terms and the Affiliate Disclosure | Adult owner (packet, item 20) |
 | Accounts, permissions, secrets, dashboard settings, anything that costs money, messages to people outside | Adult owner |
 | Rewriting the visible texts (B6). `TERMINOLOGY.md` wants a separate approval for it: merging #66 is that | Odane |

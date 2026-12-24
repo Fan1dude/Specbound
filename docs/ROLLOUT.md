@@ -17,14 +17,14 @@ Every line must be true. Otherwise wait.
 | 1 | Supabase → Project Settings → Integrations → GitHub: **"Deploy to production" is off.** The Supabase app is installed on this repository. If the switch is on, a merge applies migrations and deploys functions by itself, in the wrong order | Whoever has the dashboard |
 | 2 | The site opens in a normal browser, signed out, on a computer and a phone, without a "Just a moment…" page. Seen to work on 2026-12-23 in a desktop browser, and in the same browser at the size of a phone; a real phone is still to be tried. Automated requests got that page the same day | Anybody |
 | 3 | A backup made today; `node backup.js drill` passed; `node backup.js status` ends with "Everything is in order"; the recovery code is with the adult owner, in two places | Adult owner |
-| 4 | A clear yes to `0060`, which deletes view records for good (see below) | Odane |
+| 4 | A clear yes to `0060`, which deletes view records for good (see below). **Given on 2026-12-23** | Odane |
 | 5 | A clear yes to this release | Odane |
 | 6 | The address of today's production deployment in Cloudflare is written down: that is where a rollback goes | Whoever has the dashboard |
 | 7 | Health is as on 2026-12-23: 57 migrations up to `0056`, three scheduled jobs without a failure in 24 hours, no waiting locks, no unfinished account deletion | Read-only |
 | 8 | `/js/core/config.js` is served with `max-age=0, must-revalidate`. Then a new page never runs with an old script | Read-only |
 | 9 | The commits below are still the heads of their pull requests, and green | Read-only |
 
-**`0060` deletes something that no rollback brings back:** for each build, who last looked at it and when. There were 61 such records on 2026-12-23, all older than 30 minutes. Afterwards a record goes when somebody next opens that build, unless there is a legal hold. The view counts stay, and nothing on the site shows the records. **A no stops everything after `0059`:** migrations go in by number. The way out would be a changed `0060` that deletes nothing, with its own review.
+**`0060` deletes something that no rollback brings back:** for each build, who last looked at it and when. There were 61 such records on 2026-12-23, all older than 30 minutes. Afterwards a record goes when somebody next opens that build, unless there is a legal hold. The view counts stay, and nothing on the site shows the records. **Odane approved this on 2026-12-23**: the records of single views may be deleted, the total view counts are kept. That is not yet the yes to apply it: the backup (3), the switch (1) and the yes to Release 1 (5) come first. **A no would have stopped everything after `0059`:** migrations go in by number. The way out would have been a changed `0060` that deletes nothing, with its own review.
 
 ---
 
@@ -46,7 +46,7 @@ A migration gives up after five seconds if a table is busy, and changes nothing.
 | | Step | Commit | OK |
 |---|---|---|---|
 | 1.1 | Apply `0057`, `0058`, `0059` | `ca3ab98208` (#55) | Odane |
-| 1.2 | Apply `0060` | `e2c923c794` (#56) | Odane, for this one by itself |
+| 1.2 | Apply `0060` | `e2c923c794` (#56) | Deleting the records: approved on 2026-12-23. Applying it: with the yes to Release 1 |
 | 1.3 | Check with today's website: save something in Settings and change the picture; upload a picture; write a comment; open a build and see its views go up by one, once; the three older builds show their covers signed out | | |
 | 1.4 | Merge `integration/roadmap` into `main` in one pull request, with a merge commit. It holds #46 to #58. Then #51, which has one more commit, for a test | `328c65ed4e`, `4c0321992c` | Odane |
 | 1.5 | Smoke test (below) | | |
