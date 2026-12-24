@@ -10,6 +10,7 @@ import { Problem, rows, run as command, sha256 } from "./util.js";
 
 const DAY = 86_400_000;
 const LATE = { backup: 8, drill: 100 }; // days
+const CONFIRMED = "confirmed.json"; // The backup that last came back from the cloud unchanged.
 const READING = 3_600_000; // milliseconds that reading the files may take in one run
 const HOW_TO = `Encrypted backups of Specbound. Opening one needs the recovery code, which is kept somewhere else on purpose.
 
@@ -50,17 +51,18 @@ function open(home) {
     } catch {
         throw new Problem(`${file} is not valid JSON. ${hint}`);
     }
-    const { source, copies = [], deleteOld = false } = settings;
+    const { source, copies = [], cloud, deleteOld = false } = settings;
     // "D:\backups" is valid JSON, but \b in it is a control character.
     if (!Array.isArray(copies) || copies.some(folder => typeof folder !== "string" || !isAbsolute(folder) || /[\0-\x1f]/.test(folder))) {
         throw new Problem(`${file}: "copies" must be a list of full paths. ${hint}`);
     }
+    if (cloud !== undefined && !copies.includes(cloud)) throw new Problem(`${file}: "cloud" must be one of the folders in "copies", written the same way.`);
     const [main, ...others] = [backupsIn(home), ...copies].map(folder => existsSync(folder) ? realpathSync(folder) : resolve(folder));
     for (const folder of others) {
         if (within(main, folder) || within(folder, main)) throw new Problem("config.json: a second copy needs a folder of its own.");
     }
     [main, ...others].forEach(checkPlace);
-    return { source, main, others, deleteOld: deleteOld === true, publicKey: readFileSync(join(home, "signing-public-key.pem")) };
+    return { source, main, others, cloud: others[copies.indexOf(cloud)], deleteOld: deleteOld === true, publicKey: readFileSync(join(home, "signing-public-key.pem")) };
 }
 
 // Keys are never replaced: without the old ones, the old backups could not be opened.
@@ -191,6 +193,36 @@ export function copyTo(home, main, folder, publicKey, newest) {
     if (!intact(folder).some(b => b.id === newest)) throw new Problem(`${newest} did not arrive. Is something else there under its name?`);
 }
 
+// A folder that a program keeps in step with the cloud looks complete here long before everything has arrived there, and also
+// if nothing ever does. Only what comes back from there proves it. So a person downloads the folder, and this compares it.
+export function confirm(home, from, say) {
+    const { main, others, cloud, publicKey } = open(home);
+    if (!cloud) throw new Problem("config.json names no \"cloud\" folder, so there is nothing to confirm.");
+    if (!existsSync(from)) throw new Problem(`${from} is not there.`);
+    const place = realpathSync(from);
+    if ([main, ...others].some(folder => within(folder, place) || within(place, folder))) throw new Problem("That is a folder of backups on this computer. Download it from the cloud, in a browser.");
+    const newest = list(main, publicKey).backups.filter(b => b.good).at(-1);
+    if (!newest) throw new Problem(`There is no good backup in ${main}.`);
+    const { problem, manifest } = inspect(place, newest.id, publicKey), keys = missingFromKit(home, place);
+    const wrong = [problem ?? (manifest.sha256 === newest.manifest.sha256 ? "" : "it is another backup of the same name"), keys.length && `missing, or not the same as here: ${keys.join(", ")}`].filter(Boolean);
+    if (wrong.length) {
+        say(`PROBLEM: the download of ${newest.id} is not what this computer sent: ${wrong.join("; ")}`);
+        return false;
+    }
+    writeFileSync(join(home, CONFIRMED), JSON.stringify({ id: newest.id, sha256: manifest.sha256, at: new Date().toISOString() }), { flush: true });
+    say(`${newest.id}: came back from the cloud unchanged. SHA-256 ${manifest.sha256}`);
+    return true;
+}
+
+function isConfirmed(home, { id, manifest }) {
+    try {
+        const last = JSON.parse(readFileSync(join(home, CONFIRMED), "utf8"));
+        return last.id === id && last.sha256 === manifest.sha256;
+    } catch {
+        return false;
+    }
+}
+
 export async function prune(home, say, really) {
     const { main, others, publicKey } = open(home);
     return alone(home, say, () => tidy([main, ...others], publicKey, say, really === true));
@@ -217,8 +249,8 @@ function tidy(folders, publicKey, say, really) {
 
 // Checks every backup and says what needs a person. Returns true only if there is nothing.
 export async function status(home, say) {
-    const { main, others, publicKey, deleteOld } = open(home), now = Date.now();
-    let fine = true;
+    const { main, others, cloud, publicKey, deleteOld } = open(home), now = Date.now();
+    let fine = true, newest;
     const problem = text => { fine = false; say(`PROBLEM: ${text}`); };
     const days = time => Math.floor((now - time) / DAY);
     for (const folder of [main, ...others]) {
@@ -229,6 +261,8 @@ export async function status(home, say) {
         for (const { id, problem: why, manifest } of backups.filter(b => !b.good)) {
             problem(`${folder}: ${id}: ${why ?? `made with problems: ${some(manifest.differences, "difference")}, ${some(manifest.unreadable, "unreadable file")}`}`);
         }
+        if (folder === main) newest = good;
+        if (folder === cloud && newest && !isConfirmed(home, newest)) problem(`${folder}: nothing shows that ${newest.id} has arrived in the cloud. Download it from there and run "confirm"`);
         if (unknown.length) problem(`${folder} also contains: ${shorten(unknown)}`);
         const keys = missingFromKit(home, folder);
         if (keys.length) problem(`${folder}: missing, or not the same as in ${home}: ${keys.join(", ")}`);

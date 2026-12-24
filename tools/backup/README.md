@@ -41,8 +41,8 @@ much one person can add in a day, and with it how fast the backups can grow.
 
 1. **Decide two things.** How long backups are kept ([below](#how-long-they-are-kept));
    the privacy policy has to say so too. And where the second copy goes: storage
-   the adult owner controls that is not in this computer, such as a synced
-   OneDrive folder, or a USB drive that is unplugged between backups. If this
+   the adult owner controls that is not in this computer, such as
+   [Google Drive](#google-drive), or a USB drive that is unplugged between backups. If this
    computer is lost or ransomware gets in, that copy is all there is. Ransomware
    could damage a synced folder too; it cannot reach a drive that is unplugged.
 2. **Turn on disk encryption** (BitLocker). Windows can write parts of memory to
@@ -84,7 +84,11 @@ much one person can add in a day, and with it how fast the backups can grow.
    ```json
    { "source": "<project-ref>", "copies": ["D:\\Specbound backups"], "deleteOld": false }
    ```
-7. **Try it:** `node backup.js run`, then `node backup.js drill`, then
+   If a program copies that folder to the cloud, name it a second time, written the
+   same way: `"cloud": "G:\\My Drive\\Specbound backups"`. `status` then reports a
+   problem until a download has shown that the newest backup really is there.
+7. **Try it:** `node backup.js run`, then `node backup.js confirm` for a cloud folder
+   (see [Google Drive](#google-drive)), then `node backup.js drill`, then
    `node backup.js status`, which must end with "Everything is in order".
 8. **Schedule it**, once all of that works. In PowerShell:
 
@@ -101,13 +105,64 @@ much one person can add in a day, and with it how fast the backups can grow.
    window. Leave it open:** closing it ends the run, and so does turning off the
    computer. The next run then says so in a window as soon as it starts.
 
+## Google Drive
+
+It needs only what is there already: Google Drive for desktop, signed in, and a
+browser. No new access, no other program, nothing to pay while the account has
+room. The tool writes the second copy into a folder in **My Drive**, and Google
+Drive uploads it.
+
+**A full folder on this computer does not show that anything was uploaded.** So a
+person downloads the folder in the browser, and `confirm` compares it: the
+signature, the SHA-256 of the encrypted backup, and the key files have to be the same
+as here.
+
+`guide.ps1` leads through all of it, one question at a time. In PowerShell, in this
+folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File guide.ps1 -Practice
+powershell -ExecutionPolicy Bypass -File guide.ps1 -Commit <reviewed commit> -Project <project-ref>
+```
+
+- **`-Practice` comes first.** It sends 3 MB of made-up data to Google Drive, opens
+  its folder in the browser and waits for the download. The one thing to do is to click
+  the folder's name, then **Download**. It needs no Docker, no recovery code and
+  nothing from production, and it removes what it made.
+- **The backup** asks the adult owner to approve the copy and the account before
+  anything is read, and stops at every question that is not answered.
+- It takes only a zip file that Windows has marked as a download from Google, unpacks it
+  (it is still encrypted), compares it, and deletes it.
+
+By hand: download the folder, unpack it, and run
+`node backup.js confirm --from "<unpacked folder>"`. Never copy it from the
+Google Drive folder on this computer: that would prove nothing.
+
+**What the adult owner has to know before approving it:**
+
+- **What Google gets:** the encrypted backups, their dates and sizes, and
+  `private-key.asc`. That key is locked with the recovery code; without it there, a lost
+  computer would mean lost backups. **The recovery code never goes into Google Drive**,
+  nor into the password manager of the same Google account, which is the one in Chrome.
+- **Who can get at it:** whoever gets into that Google account, or this computer. They
+  can delete the copy but not read it. Turn on 2-Step Verification, and keep the
+  folder unshared.
+- **It is not a drive that is unplugged.** Deleting on this computer also deletes in
+  Google Drive, and ransomware here could reach both copies. If the account is closed
+  or locked, its copy is gone.
+- **Deleted files stay in the trash for 30 days**
+  ([Google](https://support.google.com/drive/answer/2375102)) and take up room until
+  then. Someone can empty the trash sooner. This counts for the
+  [privacy policy](#how-long-they-are-kept).
+
 ## Looking after it
 
 - **Every month:** `node backup.js status`. It checks every backup in both places
   and says what needs a person. **If the scheduled task itself stops, nobody is
   told**, so this is the only way to notice. The same goes for a run that ends in
   its first second.
-- **Before any risky change:** `node backup.js run`.
+- **Before any risky change:** `node backup.js run`, and `confirm` if the second copy is
+  in the cloud.
 - **Every three months:** `node backup.js drill`. It opens the newest second copy
   with the recovery code and rebuilds its database, which also shows that the code
   still works. Better still, do this on another computer, with
@@ -126,8 +181,8 @@ deleted after it was made. Old backups are deleted during a run, so with weekly
 runs that are at most three days late, none gets older than **90 days**. That
 holds only while nobody leaves a reported problem unsolved, because some problems
 stop the deleting. Add the time that the place of the second copy keeps deleted
-files: OneDrive's recycle bin keeps them for another 30 days, or 93 in a work
-account.
+files: Google Drive's trash keeps them for another 30 days, so up to **120 days** in
+all. OneDrive's recycle bin keeps them for 30 too, or 93 in a work account.
 
 Nothing is deleted until `deleteOld` is `true` in `config.json`. Until then,
 `node backup.js prune` lists what is due. It deletes nothing if the newest good
@@ -226,7 +281,8 @@ right code. This tool says so if that happens.
 
 ## Tests
 
-- `node --test test/unit.test.js` needs nothing else. CI runs it too, on Windows.
+- `node --test test/unit.test.js` needs nothing else. CI runs it too, on Windows. It
+  practises the guide with a folder that stands in for Google Drive.
 - `node test/rehearsal.mjs <source folder> <target folder>` does all of it on two
   disposable local stacks: it makes a backup, loses a file, damages a table, kills a
   run, tampers with copies, runs a drill, restores into an empty project, and checks
