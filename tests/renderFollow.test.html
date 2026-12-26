@@ -107,6 +107,9 @@
         await renderFollow(otherProfile, null);
 
         test("followers count renders from profile.followers_count", countsEl.textContent.includes("10") && countsEl.textContent.includes("Followers"));
+        await renderFollow({ ...otherProfile, followers_count: 1 }, null);
+        test("one follower is not \"1 Followers\"", /\b1\s+Follower\s/.test(countsEl.textContent), countsEl.textContent);
+        await renderFollow(otherProfile, null);
         test("following count renders from profile.following_count", countsEl.textContent.includes("3") && countsEl.textContent.includes("Following"));
         test("both counts are real links (clicking opens the corresponding list)", countsEl.querySelectorAll("a.profile-follow-count").length === 2);
 

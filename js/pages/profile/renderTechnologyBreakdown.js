@@ -107,6 +107,6 @@ export function renderTechnologyBreakdown(builds) {
 
 function buildBarDescription(segments, total) {
     return segments
-        .map(entry => `${entry.technology.title} ${Math.round((entry.count / total) * 100)}%, ${entry.count} projects`)
+        .map(entry => `${entry.technology.title} ${Math.round((entry.count / total) * 100)}%, ${entry.count} ${entry.count === 1 ? "project" : "projects"}`)
         .join("; ");
 }

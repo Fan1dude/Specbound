@@ -136,6 +136,7 @@ table {
    cue; no separate outline is needed on top of it. The same goes for the
    heading that js/utils/unavailablePage.js moves the focus to. */
 #main:focus,
-.empty-state h1:focus {
+.empty-state h1:focus,
+#resultCount:focus {
     outline: none;
 }

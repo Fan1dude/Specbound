@@ -248,15 +248,25 @@
     font-size: var(--font-size-xs);
 }
 
+/* Each part has room for a dot before it. At the start of a line that room is
+   outside of the card's text and cut off, so no line starts with a dot. */
 .blueprint-card-meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    margin-left: calc(-1 * var(--space-2));
+    clip-path: inset(0 0 0 var(--space-2));
+}
+
+.blueprint-card-meta > span {
+    position: relative;
+    padding-left: var(--space-2);
 }
 
 .blueprint-card-views::before {
     content: "\00b7";
-    margin-right: var(--space-2);
+    position: absolute;
+    left: 6px;
 }
 
 .blueprint-card-link {
@@ -282,28 +292,15 @@
         align-items: flex-start;
         flex-direction: column;
     }
-
-    .blueprint-card-meta {
-        flex-wrap: wrap;
-        gap: 0 var(--space-1);
-    }
-
-    .blueprint-card-views::before {
-        margin-right: var(--space-1);
-    }
 }
 
-/* The date and the views each stay in one piece. Not on a computer: with four
-   cards in a row the link beside them would have no room. */
-@media (max-width: 1000px) {
-    .blueprint-card-meta > span {
-        white-space: nowrap;
-    }
+/* The date and the views each stay in one piece. In a narrow card, such as four
+   in a row, the link goes on the next line. */
+.blueprint-card-meta > span {
+    white-space: nowrap;
 }
 
-/* Two cards beside each other are too narrow for the date, the views and the
-   link in one row. */
-@media (min-width: 701px) and (max-width: 1000px) {
+@media (min-width: 701px) {
     .blueprint-card-footer {
         flex-wrap: wrap;
         gap: var(--space-1) var(--space-2);
