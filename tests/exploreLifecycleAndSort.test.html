@@ -15,8 +15,8 @@
 <body>
     <h1>Findings 03/04 — Explore lifecycle filters, status filter, sort</h1>
     <p>
-        Runs the real js/pages/explore/app.js against a real DOM fixture
-        matching pages/explore.html's own element ids, with only its
+        Runs the real js/pages/explore/app.js against the real &lt;main&gt; of
+        pages/explore.html, with only its
         network-touching dependencies (layout, repositories, BlueprintFeed)
         replaced — matchesLifecycle(), the #statusFilter exact match, and
         sortBuilds() are the real logic under test, exercised against
@@ -58,6 +58,9 @@
         }
 
         const realSrc = await (await fetch("../js/pages/explore/app.js")).text();
+        const realMain = new DOMParser()
+            .parseFromString(await (await fetch("../pages/explore.html")).text(), "text/html")
+            .querySelector("main").outerHTML;
         const exploreOrigin = new URL("../js/pages/explore/", location.href).href;
 
         function makeBuild(overrides) {
@@ -80,41 +83,7 @@
             if (previousContainer) previousContainer.remove();
 
             const container = document.createElement("div");
-            container.innerHTML = `
-                <input id="exploreSearch" type="search">
-                <div id="searchSuggestions" hidden></div>
-
-                <div class="lifecycle-filters">
-                    <button class="lifecycle-filter active" type="button" data-lifecycle="all" aria-pressed="true">All</button>
-                    <button class="lifecycle-filter" type="button" data-lifecycle="planning" aria-pressed="false">Blueprints</button>
-                    <button class="lifecycle-filter" type="button" data-lifecycle="project" aria-pressed="false">Active Projects</button>
-                    <button class="lifecycle-filter" type="button" data-lifecycle="completed" aria-pressed="false">Completed</button>
-                </div>
-
-                <button class="filter-pill active" type="button" data-category="all" aria-pressed="true">All</button>
-                <button class="filter-pill" type="button" data-category="pc_build" aria-pressed="false">PC Builds</button>
-
-                <select id="statusFilter">
-                    <option value="all">All Statuses</option>
-                    <option value="planning">Planning</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="paused">Paused</option>
-                    <option value="completed">Completed</option>
-                </select>
-
-                <select id="sortFilter">
-                    <option value="newest">Newest</option>
-                    <option value="oldest">Oldest</option>
-                    <option value="az">A-Z</option>
-                    <option value="completed">Completed First</option>
-                    <option value="progress">Highest Progress</option>
-                </select>
-
-                <button id="clearFilters" type="button">Clear</button>
-                <div id="technologyFilters"></div>
-                <h2 id="resultCount"></h2>
-                <div id="exploreGrid"></div>
-            `;
+            container.innerHTML = realMain;
             document.body.appendChild(container);
             previousContainer = container;
 
@@ -279,6 +248,36 @@
 
             test("Clear resets the statusFilter select back to 'all'", s.statusFilter.value === "all", s.statusFilter.value);
             test("Clear restores every build to the results", ids(s.feedCalls.at(-1)).length === 6, ids(s.feedCalls.at(-1)).length);
+        }
+
+        // --- Case 9: the filters fold away where they stand above the results ---
+        {
+            const s = await runScenario(varied);
+            const find = id => s.container.querySelector(`#${id}`);
+            const isOpen = () => find("filterPanelBody").classList.contains("is-open");
+
+            test("the filters start folded, and their button says so", !isOpen() && find("filterToggle").getAttribute("aria-expanded") === "false");
+            test("without a filter the button names none", find("filterSummary").textContent === "", find("filterSummary").textContent);
+
+            find("filterToggle").click();
+            test("the button opens them", isOpen() && find("filterToggle").getAttribute("aria-expanded") === "true");
+
+            s.container.querySelector('[data-category="pc_build"]').click();
+            s.statusFilter.value = "completed";
+            s.statusFilter.dispatchEvent(new Event("input", { bubbles: true }));
+            const field = s.container.querySelector("[data-technology-filter]");
+            field.value = " Ryzen ";
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            test("the button names what is set", find("filterSummary").textContent === "PC Builds · Completed · Ryzen", find("filterSummary").textContent);
+
+            field.value = "";
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            test("the last button counts the results", find("filterDone").textContent === "Show 2 results", find("filterDone").textContent);
+            find("filterDone").click();
+            test("and leads to them", !isOpen() && find("filterToggle").getAttribute("aria-expanded") === "false");
+
+            find("clearFilters").click();
+            test("Clear empties the button's words as well", find("filterSummary").textContent === "", find("filterSummary").textContent);
         }
 
         } catch (crashError) {

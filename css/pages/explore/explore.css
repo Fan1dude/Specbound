@@ -129,6 +129,12 @@
     font-size: var(--font-size-xl);
 }
 
+/* Only where the filters stand above the results, below. */
+.filter-toggle,
+.filter-done {
+    display: none;
+}
+
 .filter-eyebrow,
 .catalog-label {
     margin-bottom: 4px;
@@ -244,6 +250,7 @@
 }
 
 .catalog-sort label {
+    margin-bottom: 0;
     color: var(--text-muted);
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-semibold);
@@ -291,6 +298,82 @@
     .filter-panel {
         position: static;
         max-height: none;
+        padding: var(--space-1) var(--space-2);
+    }
+
+    /* Folded: they are longer than a phone, and the results come after them. */
+    .filter-panel-header {
+        align-items: center;
+        padding-bottom: 0;
+    }
+
+    .filter-panel-header > div {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .filter-panel-header .filter-eyebrow,
+    .filter-title {
+        display: none;
+    }
+
+    .filter-toggle {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        padding: 0 var(--space-3) 0 0;
+
+        color: var(--text);
+        background: transparent;
+        border: 0;
+
+        font: inherit;
+        font-size: var(--font-size-md);
+        line-height: 1.4;
+        text-align: left;
+        position: relative;
+    }
+
+    .filter-toggle::after {
+        content: "";
+        position: absolute;
+        top: calc(50% - 6px);
+        right: 6px;
+        width: 8px;
+        height: 8px;
+        border: solid var(--primary);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+
+    .filter-toggle[aria-expanded="true"]::after {
+        top: calc(50% - 2px);
+        transform: rotate(-135deg);
+    }
+
+    .filter-summary {
+        display: block;
+        overflow: hidden;
+
+        color: var(--primary);
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-semibold);
+
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .filter-panel-body:not(.is-open) {
+        display: none;
+    }
+
+    .filter-panel-body {
+        padding: var(--space-1) 0;
+    }
+
+    .filter-done {
+        display: block;
+        width: 100%;
     }
 }
 
@@ -305,13 +388,8 @@
         flex-direction: column;
     }
 
-    .catalog-sort {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
     .catalog-sort select {
-        width: 100%;
+        flex: 1;
     }
 }
 

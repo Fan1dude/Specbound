@@ -85,6 +85,21 @@
             test(`${page}: the text in its fields is at least 16 px`, fields.length > 0 && small.length === 0, `${fields.length} fields, small: ${small.map(field => field.id)}`);
         }
 
+        // --- The filters of Explore ----------------------------------------------
+        for (const [width, height, folds] of [[320, 568, true], [375, 667, true], [768, 900, true], [1280, 800, false]]) {
+            const doc = await show((await mainOf("explore.html")).outerHTML, width, height);
+            const isShown = id => doc.getElementById(id).getClientRects().length > 0;
+            const folded = !isShown("statusFilter") && isShown("filterToggle") && !isShown("filterDone");
+            const beside = isShown("statusFilter") && !isShown("filterToggle") && !isShown("filterDone");
+            test(`Explore, ${width} px: the filters ${folds ? "are folded above the results" : "stand beside the results"}`, folds ? folded : beside);
+            if (!folds) continue;
+
+            doc.getElementById("filterSummary").textContent = "PC Builds · In Progress · ".repeat(6);
+            doc.getElementById("filterPanelBody").classList.add("is-open");
+            test(`Explore, ${width} px: open, they are all there, and many filters do not make the page wider`,
+                isShown("statusFilter") && isShown("filterDone") && doc.documentElement.scrollWidth <= width, doc.documentElement.scrollWidth);
+        }
+
         // --- All tabs of the editor can be seen ----------------------------------
         const tabs = (await show((await mainOf("build/edit.html")).outerHTML)).getElementById("editorTabs");
         // The font of the site is not there in every test run, and what Linux takes instead is a quarter wider.
@@ -167,9 +182,11 @@
 
         // --- A computer keeps what it had ------------------------------------------
         const computer = await show(`<div class="overview-card"><p class="overview-value">12/24/2026</p></div>
-            <div class="blueprint-card-meta"><span>Updated Dec 24, 2026</span></div>`, 1280, 800);
-        test("with four cards in a row the date gives way to the link, and a date in the overview is never broken",
-            styleOf(computer.querySelector(".blueprint-card-meta span")).whiteSpace === "normal" && styleOf(computer.querySelector(".overview-value")).overflowWrap === "normal");
+            <div style="width:230px"><div class="blueprint-card-footer"><div class="blueprint-card-meta"><span>Updated Dec 24, 2026</span><span class="blueprint-card-views">1,234,567 views</span></div><a class="blueprint-card-link" href="#">View Project</a></div></div>`, 1280, 800);
+        const link = computer.querySelector(".blueprint-card-link").getBoundingClientRect();
+        test("in a narrow card the date is one line and the link goes below it; a date in the overview is never broken",
+            [...computer.querySelectorAll(".blueprint-card-meta span")].every(part => part.getBoundingClientRect().height < 24 && part.getBoundingClientRect().right <= computer.querySelector(".blueprint-card-footer").getBoundingClientRect().right && part.getBoundingClientRect().bottom <= link.top + 1)
+            && styleOf(computer.querySelector(".overview-value")).overflowWrap === "normal");
 
         // --- Report -------------------------------------------------------------------
         document.querySelectorAll("iframe").forEach(frame => frame.remove());

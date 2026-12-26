@@ -119,7 +119,22 @@
                 <div class="filter-panel-header">
                     <div>
                         <p class="filter-eyebrow">Refine</p>
-                        <h2>Filters</h2>
+                        <!-- css/pages/explore/explore.css shows one of the two:
+                             the words beside the results, the button above them. -->
+                        <h2>
+                            <span class="filter-title">Filters</span>
+
+                            <button
+                                id="filterToggle"
+                                class="filter-toggle"
+                                type="button"
+                                aria-expanded="false"
+                                aria-controls="filterPanelBody"
+                            >
+                                Filters
+                                <span id="filterSummary" class="filter-summary"></span>
+                            </button>
+                        </h2>
                     </div>
 
                     <button
@@ -131,6 +146,7 @@
                     </button>
                 </div>
 
+                <div class="filter-panel-body" id="filterPanelBody">
                 <div class="filter-section">
                     <h3>Technology</h3>
 
@@ -223,13 +239,16 @@
                         </p>
                     </div>
                 </div>
+
+                <button id="filterDone" class="btn btn-primary filter-done" type="button">Show results</button>
+                </div>
             </div>
 
             <section class="catalog">
                 <div class="catalog-toolbar">
                     <div>
                         <p class="catalog-label">Discovery Feed</p>
-                        <h2 id="resultCount">Loading projects...</h2>
+                        <h2 id="resultCount" tabindex="-1">Loading projects...</h2>
                     </div>
 
                     <div class="catalog-sort">
