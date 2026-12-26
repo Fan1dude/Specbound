@@ -2276,7 +2276,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0057_account_deletion_gaps
 
-- **Status**: **PROPOSED — not applied.**
+- **Status**: **APPLIED to production on 2026-12-24**, from `ca3ab98208`.
 - **File**: `migrations/0057_account_deletion_gaps.sql`
 - **Rollback**: `rollbacks/0057_account_deletion_gaps_rollback.sql`
 - Deleting an account now also removes its view history (when it last viewed
@@ -2305,7 +2305,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0058_build_cover_access
 
-- **Status**: **PROPOSED — not applied.** Apply `0057` first, or together.
+- **Status**: **APPLIED to production on 2026-12-24**, from `ca3ab98208`. Apply `0057` first, or together.
 - **File**: `migrations/0058_build_cover_access.sql`
 - **Rollback**: `rollbacks/0058_build_cover_access_rollback.sql` (the bucket
   stays private)
@@ -2335,7 +2335,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0059_profile_integrity
 
-- **Status**: **PROPOSED — not applied.** Apply `0057` and `0058` first, or
+- **Status**: **APPLIED to production on 2026-12-24**, from `ca3ab98208`. Apply `0057` and `0058` first, or
   together.
 - **File**: `migrations/0059_profile_integrity.sql`
 - **Rollback**: `rollbacks/0059_profile_integrity_rollback.sql`
@@ -2376,7 +2376,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0060_abuse_limits
 
-- **Status**: **PROPOSED — not applied.** Apply `0057` to `0059` first, or
+- **Status**: **APPLIED to production on 2026-12-24**, from `e2c923c794`. Apply `0057` to `0059` first, or
   together.
 - **File**: `migrations/0060_abuse_limits.sql`
 - **Rollback**: `rollbacks/0060_abuse_limits_rollback.sql`
