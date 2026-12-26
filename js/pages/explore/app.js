@@ -42,6 +42,8 @@ const searchSuggestions =
     document.getElementById("searchSuggestions");
 
 let allBuilds = [];
+// Until the projects are there, "0 results" would not be true.
+let isLoaded = false;
 let activeCategory = "all";
 let activeLifecycle = "all";
 let activeTechnologyFilterValues = {};
@@ -60,6 +62,7 @@ if (categoryParam) {
     if (matchingButton) {
         activeCategory = categoryParam;
         setActiveButton(categoryButtons, matchingButton);
+        updateFilterSummary();
     }
 }
 
@@ -67,6 +70,7 @@ async function initExplore() {
     try {
         const newest = await getNewestBuilds(100) || [];
         allBuilds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
+        isLoaded = true;
         renderTechnologyFilters();
         render();
     } catch (error) {
@@ -186,6 +190,9 @@ function renderFilterField(filter) {
 }
 
 function render() {
+    updateFilterSummary();
+    if (!isLoaded) return;
+
     let builds = [...allBuilds];
 
     const search = searchInput.value.toLowerCase().trim();
@@ -219,7 +226,6 @@ function render() {
         sortBuilds(builds);
     }
     updateResultCount(builds.length);
-    updateFilterSummary();
     updateSearchSuggestions(search, builds.length);
 
     BlueprintFeed({

@@ -188,6 +188,11 @@
             [...computer.querySelectorAll(".blueprint-card-meta span")].every(part => part.getBoundingClientRect().height < 24 && part.getBoundingClientRect().right <= computer.querySelector(".blueprint-card-footer").getBoundingClientRect().right && part.getBoundingClientRect().bottom <= link.top + 1)
             && styleOf(computer.querySelector(".overview-value")).overflowWrap === "normal");
 
+        const wrapped = (await show(`<div style="width:150px"><div class="blueprint-card-meta"><span>Updated Dec 24, 2026</span><span class="blueprint-card-views">1,234,567 views</span></div></div>`, 1280, 800)).querySelector(".blueprint-card-meta");
+        const [date, views] = [...wrapped.children].map(part => part.getBoundingClientRect());
+        const cut = parseFloat(styleOf(wrapped).clipPath.match(/ ([\d.]+)px\)/)?.[1]);
+        test("a second line does not start with a dot: its place is cut off", views.top > date.top && cut === 16 && parseFloat(styleOf(wrapped.lastElementChild).paddingLeft) === cut, `${styleOf(wrapped).clipPath}`);
+
         // --- Report -------------------------------------------------------------------
         document.querySelectorAll("iframe").forEach(frame => frame.remove());
         const passCount = results.filter(result => result.pass).length;

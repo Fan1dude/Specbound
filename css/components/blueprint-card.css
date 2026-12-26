@@ -248,16 +248,25 @@
     font-size: var(--font-size-xs);
 }
 
+/* Each part has room for a dot before it. At the start of a line that room is
+   outside of the card's text and cut off, so no line starts with a dot. */
 .blueprint-card-meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--space-1);
+    margin-left: calc(-1 * var(--space-2));
+    clip-path: inset(0 0 0 var(--space-2));
+}
+
+.blueprint-card-meta > span {
+    position: relative;
+    padding-left: var(--space-2);
 }
 
 .blueprint-card-views::before {
     content: "\00b7";
-    margin-right: var(--space-1);
+    position: absolute;
+    left: 6px;
 }
 
 .blueprint-card-link {

@@ -79,7 +79,7 @@
 
         let previousContainer = null;
 
-        async function runScenario(testBuilds) {
+        async function runScenario(testBuilds, { search = "", answer } = {}) {
             if (previousContainer) previousContainer.remove();
 
             const container = document.createElement("div");
@@ -89,10 +89,10 @@
 
             const feedCalls = [];
 
-            globalThis.__mock = { testBuilds, feedCalls };
+            globalThis.__mock = { testBuilds, feedCalls, answer };
 
             const layoutSrc = `export function loadNavbar() {} export function loadFooter() {}`;
-            const buildRepoSrc = `export async function getNewestBuilds() { return globalThis.__mock.testBuilds; }`;
+            const buildRepoSrc = `export async function getNewestBuilds() { return await globalThis.__mock.answer ?? globalThis.__mock.testBuilds; }`;
             const profileRepoSrc = `export async function attachBuildProfiles(builds) { return builds; }`;
             const mediaRepoSrc = `export async function resolveBuildImageUrls(builds) { return builds; }`;
             const feedSrc = `export function BlueprintFeed(args) { globalThis.__mock.feedCalls.push(args.builds); }`;
@@ -118,8 +118,10 @@
                 rewritten = rewritten.replaceAll(from, `"${to}"`);
             }
 
+            rewritten = rewritten.replaceAll("window.location.search", JSON.stringify(search));
+
             await import(blobUrl(rewritten));
-            await waitFor(() => feedCalls.length > 0);
+            if (!answer) await waitFor(() => feedCalls.length > 0);
 
             return {
                 container,
@@ -278,6 +280,26 @@
 
             find("clearFilters").click();
             test("Clear empties the button's words as well", find("filterSummary").textContent === "", find("filterSummary").textContent);
+        }
+
+        // --- Case 10: before the projects are there, and when they never come ---
+        {
+            let give, fail;
+            const waiting = await runScenario(varied, { search: "?category=pc_build", answer: new Promise(done => { give = done; }) });
+            const text = (s, id) => s.container.querySelector(`#${id}`).textContent.trim();
+            test("a technology from the address is named before the projects are there", text(waiting, "filterSummary") === "PC Builds", text(waiting, "filterSummary"));
+            waiting.container.querySelector('[data-category="robotics"]').click();
+            test("a filter used before that does not say that there is nothing",
+                waiting.feedCalls.length === 0 && text(waiting, "resultCount") === "Loading projects..." && text(waiting, "filterDone") === "Show results", text(waiting, "resultCount"));
+            give(varied);
+            await waitFor(() => waiting.feedCalls.length > 0);
+            test("and it counts once they are", waiting.feedCalls.at(-1).length === 0 && text(waiting, "filterSummary") === "Robotics", text(waiting, "filterSummary"));
+
+            const failed = await runScenario(varied, { answer: new Promise((_, no) => { fail = no; }) });
+            fail(new Error("made-up failure"));
+            await waitFor(() => failed.feedCalls.length > 0);
+            failed.container.querySelector('[data-category="pc_build"]').click();
+            test("after a failure a filter does not turn it into an empty result", failed.feedCalls.length === 1 && text(failed, "resultCount") === "Unable to load results", text(failed, "resultCount"));
         }
 
         } catch (crashError) {
