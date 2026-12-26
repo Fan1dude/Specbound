@@ -28,7 +28,7 @@ Work goes on around these; none of them happens without a clear yes.
 
 **Status:** open, building, in review (pull request open), done (merged and live), waiting (for an approval above), dropped.
 
-**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73 → #74 → #80 → #82, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58 and is in `main` since 2026-12-24 (Release 1). `supabase/migrations.md` says for each migration whether it or its website comes first, and `ROLLOUT.md` puts everything in one order, with checks and the way back.
+**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73 → #74 → #80 → #82 → #83, each on top of the one before; #59, #62 and #63 on their own. All of them start from `integration/roadmap`, which holds #46 to #58 and is in `main` since 2026-12-24 (Release 1). `supabase/migrations.md` says for each migration whether it or its website comes first, and `ROLLOUT.md` puts everything in one order, with checks and the way back.
 
 ### A. Before sign-up can open to everybody
 
@@ -71,7 +71,7 @@ Create Project → Add Build Logs → Track Progress → Finish or Archive → R
 | | What | From | Done when | Status |
 |---|---|---|---|---|
 | D1 | ~~The homepage logo lights up tile by tile~~ | Odane, 2026-08-22 | Not built. Hours after that request, a repeating animation was removed on purpose (`e4b62d0`, "Keep homepage logo static after entrance"). The later decision stands | dropped |
-| D2 | Every page on a phone, with a keyboard and with a screen reader | `ENGINEERING_STANDARDS.md` | No page wider than 360 px; axe finds nothing serious; whole journeys work with the keyboard | in review (#70, #74, #80, #82). On 2026-12-24 all pages, menus and dialogs were looked at on screenshots from 320 to 768 px, with the longest texts possible; what was wrong is in #82. Every browser test now also runs in Firefox, WebKit and an emulated iPhone. A real iPhone, Android phone, Safari on a Mac and a screen reader are still to be tried by a person |
+| D2 | Every page on a phone, with a keyboard and with a screen reader | `ENGINEERING_STANDARDS.md` | No page wider than 360 px; axe finds nothing serious; whole journeys work with the keyboard | in review (#70, #74, #80, #82, #83). On 2026-12-24 all pages, menus and dialogs were looked at on screenshots from 320 to 768 px, with the longest texts possible; what was wrong is in #82, and the filters on Explore in #83. Every browser test now also runs in Firefox, WebKit and an emulated iPhone. A real iPhone, Android phone, Safari on a Mac and a screen reader are still to be tried by a person |
 | D3 | Speed | Master prompt, §13 | No page waits for requests one after another that could run together; pictures have sizes; no layout shift | in review (#70, #71) |
 | D4 | Documents say what is true | | README, `ARCHITECTURE.md`, `LEGAL.md`; the status lines of 27B and `ROADMAP.md` once those things are live | in review (#72); the status lines wait for the merges |
 

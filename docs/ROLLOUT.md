@@ -85,15 +85,15 @@ Every line must be true on that day. Otherwise wait.
 
 | | Check | Who |
 |---|---|---|
-| 1 | It is later than 2026-12-25, 17:10 UTC | |
-| 2 | A backup made today: `run`, `confirm` with a download from Google Drive, `drill`, and `status` ends with "Everything is in order" | Adult owner |
+| 1 | It is later than 2026-12-25, 17:10 UTC. True since then | |
+| 2 | A backup made today (the one of 2026-12-24 does not count): `run`, `confirm` with a download from Google Drive, `drill`, and `status` ends with "Everything is in order" | Adult owner |
 | 3 | A clear yes to Release 2 | Odane |
 | 4 | A clear yes to one invitation for one person, valid for a day, and to a test account that is deleted afterwards. No invitation can be used today, so without this step 2.5 has no sign-up | Odane |
 | 5 | Supabase → Project Settings → Integrations → GitHub: "Deploy to production" is still off | Whoever has the dashboard |
-| 6 | The website that runs is still the deployment `35209841` (commit `b6e842a`). That is where a rollback goes | Whoever has the dashboard |
-| 7 | 61 migrations up to `0060`; three scheduled jobs without a failure in 24 hours; no waiting locks; no unfinished account deletion. True on 2026-12-24 at 17:27 UTC | Read-only |
-| 8 | Nothing that `0061` and `0062` create is there yet. True on 2026-12-24 | Read-only |
-| 9 | `main` is `b6e842a`; #60 is `514c439079` and #61 is `15b48bcd1b`, both green | Read-only |
+| 6 | The website that runs is still the deployment `35209841` (commit `b6e842a`). That is where a rollback goes. On 2026-12-26 at 04:08 UTC all 222 style and script files served were those of `b6e842a`, and GitHub names this deployment for it; the dashboard itself still has to be looked at | Whoever has the dashboard |
+| 7 | 61 migrations up to `0060`; three scheduled jobs without a failure in 24 hours; no waiting locks; no unfinished account deletion. True on 2026-12-26 at 04:08 UTC; look again on the day | Read-only |
+| 8 | Nothing that `0061` and `0062` create is there yet. True on 2026-12-26 at 04:08 UTC; look again on the day | Read-only |
+| 9 | `main` is `b6e842a`; #60 is `514c439079` and #61 is `15b48bcd1b`, both green. True on 2026-12-26 at 04:08 UTC | Read-only |
 
 ### Steps
 
@@ -136,7 +136,11 @@ Somebody who had the old sign-up page open since before 2.2 is told, after 2.4, 
 | 3.6 | Smoke test. Archive and restore a test project; tag it, publish it, find it by the tag; add a product by its link | | |
 | 3.7 | Merge #63, #59 and #62. #62 conflicts in `SECURITY_AUDIT.md` §6: keep both lines | | Odane |
 
-**Proposed, not yet decided: #82** (phone layout, and two links on a profile that lead nowhere: "Sign In to Follow", also wrong on the live site, and "Edit your profile"). It stands on #80, changes no database and is one step to take back. Either it becomes the last step of Release 3 (then 3.4 and 3.5 name its commit instead of #80's), or it is a step of its own right after Release 3. It is **not** part of Release 2; the defects are the same with and without Release 2.
+**Recommended by the assistant, waiting for Odane's approval of Release 3; nothing here is decided.**
+
+- **#82 becomes the last step of Release 3** (phone layout, and two links on a profile that lead nowhere: "Sign In to Follow", also wrong on the live site, and "Edit your profile"). It stands on #80, changes no database and is one step to take back. If approved, 3.4 and 3.5 name its commit `944a83a73d` instead of #80's. It is **not** part of Release 2; the defects are the same with and without Release 2.
+- **Short dialogs on phones stay small and centred**, as they are in #82. They fit from 320 px on, and nothing in them is cut off.
+- **#83 is a small step of its own right after Release 3** (Explore's filters fold away on phones and tablets, "1 Follower", the date on a card stays on one line). It stands on #82 and changes no database.
 
 **After Release 3, one at a time:** #81 (a newer Supabase client, which every page runs), #77 (only for CI), and #79 (the backup guide; after it, the practice has to be done once more).
 
