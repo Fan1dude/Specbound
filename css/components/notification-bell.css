@@ -163,6 +163,11 @@
     font-family: var(--font-family-mono);
 }
 
+/* On the tinted ground of an unread one, the muted colour is too faint (3.98:1). */
+.notification-item.is-unread .notification-item-time {
+    color: var(--text);
+}
+
 .notification-dropdown-viewall {
     display: block;
     padding: var(--space-0-5);

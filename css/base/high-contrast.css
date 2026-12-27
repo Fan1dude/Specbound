@@ -1,0 +1,26 @@
+/* Windows high contrast takes away backgrounds and shadows. What the page shows
+   only with those needs another sign there. !important, because many parts have
+   their own, more specific rule for their normal look. */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid Highlight !important;
+        outline-offset: 2px !important;
+    }
+
+    .btn {
+        border: 1px solid ButtonBorder;
+    }
+
+    /* The chosen tab, filter or suggestion. */
+    [aria-selected="true"],
+    [aria-pressed="true"] {
+        forced-color-adjust: none;
+        background: Highlight !important;
+        color: HighlightText !important;
+    }
+
+    [aria-selected="true"] *,
+    [aria-pressed="true"] * {
+        color: inherit !important;
+    }
+}

@@ -57,8 +57,10 @@
 }
 
 .notification-row-text {
+    min-width: 0;
     color: var(--text);
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .notification-row-time {

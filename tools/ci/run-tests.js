@@ -11,13 +11,12 @@
 //
 // Serves the repo over plain HTTP itself (no dependency on the dev-only
 // .claude/nocache_server.py) so this can run unattended in CI.
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
 import { readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, extname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, devices, firefox, webkit } from "playwright";
+import { startServer } from "./lib/serve.js";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SCRIPT_DIR, "..", "..");
@@ -39,50 +38,12 @@ const [browserType, device] = ENGINES[engine];
 // generate-page-manifest.js for the discovery rules.
 execFileSync(process.execPath, [join(SCRIPT_DIR, "generate-page-manifest.js")], { stdio: "inherit" });
 
-const MIME_TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".mjs": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webmanifest": "application/manifest+json",
-    ".json": "application/json",
-    ".xml": "application/xml",
-    ".txt": "text/plain; charset=utf-8",
-    ".ico": "image/x-icon"
-};
-
 // Safari starts a module before the styles of the page are there, and many tests
 // look at sizes and colours. So each test waits until its page has loaded.
 const MODULE = '<script type="module">';
 const WAIT = 'if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));';
 
-function startServer() {
-    const server = createServer(async (req, res) => {
-        try {
-            const urlPath = decodeURIComponent(req.url.split("?")[0]);
-            const filePath = join(ROOT, urlPath);
-            if (!filePath.startsWith(ROOT)) {
-                res.writeHead(403);
-                res.end();
-                return;
-            }
-            let data = await readFile(filePath);
-            if (filePath.endsWith(".test.html")) data = data.toString().replaceAll(MODULE, () => `${MODULE} ${WAIT}`);
-            res.writeHead(200, { "Content-Type": MIME_TYPES[extname(filePath)] ?? "application/octet-stream" });
-            res.end(data);
-        } catch {
-            res.writeHead(404);
-            res.end("Not found");
-        }
-    });
-    return new Promise((resolve) => server.listen(0, () => resolve(server)));
-}
-
-const server = await startServer();
+const server = await startServer(ROOT, (path, data) => path.endsWith(".test.html") ? data.toString().replaceAll(MODULE, () => `${MODULE} ${WAIT}`) : data);
 const origin = `http://localhost:${server.address().port}`;
 const testDir = join(ROOT, "tests");
 const testFiles = readdirSync(testDir).filter((f) => f.endsWith(".test.html")).sort();

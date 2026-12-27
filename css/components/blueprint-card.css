@@ -138,6 +138,11 @@
     gap: var(--space-1);
 }
 
+.blueprint-card-topline .badge {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .blueprint-card-body h3 {
     margin: var(--space-2) 0 var(--space-1);
     font-size: var(--font-size-xl);
@@ -294,12 +299,8 @@
     }
 }
 
-/* The date and the views each stay in one piece. In a narrow card, such as four
-   in a row, the link goes on the next line. */
-.blueprint-card-meta > span {
-    white-space: nowrap;
-}
-
+/* The date and the views each stay in one piece as long as they fit on a line.
+   In a narrow card, such as four in a row, the link goes on the next line. */
 @media (min-width: 701px) {
     .blueprint-card-footer {
         flex-wrap: wrap;
