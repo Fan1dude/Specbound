@@ -81,6 +81,7 @@ const VIEWS = {
     "new project": ["/pages/upload.html", ana],
     "editor": [EDITOR, ana],
     "editor, specifications": [EDITOR, ana, click('[data-section="specifications"]')],
+    "editor, suggestions": [EDITOR, ana, async (page) => { await page.click('[data-section="specifications"]'); await page.fill("#spec-monitor", "view"); await page.locator(".component-autocomplete-option").first().waitFor(); await page.press("#spec-monitor", "ArrowDown"); }],
     "editor, gallery": [EDITOR, ana, click('[data-section="gallery"]')],
     "editor, resources": [EDITOR, ana, click('[data-section="resources"]')],
     "editor, publish": [EDITOR, ana, click("#editorPublishBtn")],
@@ -136,7 +137,12 @@ function findLost() {
 function findUnmarked(highContrast) {
     const unmarked = [];
     const name = (element) => `${element.localName}${element.id ? `#${element.id}` : element.className && typeof element.className === "string" ? `.${element.className.trim().split(/\s+/)[0]}` : ""}`;
-    const looks = (element) => { const { outlineStyle, outlineWidth, boxShadow, borderColor, backgroundColor } = getComputedStyle(element); return highContrast ? `${outlineStyle} ${outlineWidth}` : [outlineStyle, outlineWidth, boxShadow, borderColor, backgroundColor].join(" "); };
+    // A transparent outline is there for high contrast, which gives it a colour.
+    const looks = (element) => {
+        const { outlineStyle, outlineWidth, outlineColor, boxShadow, borderColor, backgroundColor } = getComputedStyle(element);
+        const outline = outlineStyle === "none" || (!highContrast && /, 0\)$|\/ 0\)$/.test(outlineColor)) ? "none" : `${outlineStyle} ${outlineWidth}`;
+        return highContrast ? outline : [outline, boxShadow, borderColor, backgroundColor].join(" ");
+    };
     const top = document.querySelector("dialog[open]") ?? document;
     for (const element of top.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex='0']")) {
         if (element.disabled || !element.checkVisibility({ visibilityProperty: true })) continue;
@@ -160,6 +166,10 @@ const wanted = process.argv.slice(2);
 const sizes = Object.keys(SIZES).filter((size) => !wanted.some((word) => word in SIZES) || wanted.includes(size));
 const only = wanted.find((word) => !(word in SIZES));
 const names = Object.keys(VIEWS).filter((name) => !only || name.includes(only));
+if (!names.length) {
+    console.error(`No view has "${only}" in its name.`);
+    process.exit(2);
+}
 const pages = execFileSync("git", ["ls-files", "*.html", ":!tests", ":!docs"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n");
 const problems = pages.filter((page) => !Object.values(VIEWS).some(([path]) => path.split("?")[0] === `/${page}`)).map((page) => `${page}: no view of it in check-pages.js`);
 
@@ -190,8 +200,22 @@ async function look(name, size) {
         page.on("pageerror", (error) => found.push(`error: ${error.message}`));
         page.on("console", (message) => { if (message.type() === "error") found.push(`console: ${message.text().slice(0, 200)} ${message.location().url}`); });
 
+        // "networkidle" is of no use after a click: it was reached before.
+        let waiting = 0;
+        let lastChange = Date.now();
+        const count = (by) => () => { waiting += by; lastChange = Date.now(); };
+        page.on("request", count(1));
+        page.on("requestfinished", count(-1));
+        page.on("requestfailed", count(-1));
+        const settle = async () => {
+            const start = lastChange = Date.now();
+            while (waiting > 0 || Date.now() - lastChange < 400) {
+                if (Date.now() - start > 20000) throw new Error(`still loading after 20 seconds (${waiting} requests)`);
+                await page.waitForTimeout(50);
+            }
+        };
+
         await page.goto(origin + path);
-        const settle = async () => { await page.waitForLoadState("networkidle"); await page.waitForTimeout(250); };
         await settle();
         if (act) { await act(page); await settle(); }
         if (process.env.PICTURES) {
@@ -209,8 +233,9 @@ async function look(name, size) {
             if (nodes.length) found.push(`axe ${impact} ${id}: ${help} — ${nodes.slice(0, 3).map((node) => [node.target.join(" "), node.any[0]?.data?.contrastRatio && `${node.any[0].data.contrastRatio}:1, ${node.any[0].data.fgColor} on ${node.any[0].data.bgColor}`].filter(Boolean).join(" ")).join(" | ")}${nodes.length > 3 ? ` and ${nodes.length - 3} more` : ""}`);
         }
 
+        const before = await page.evaluate(findLost);
+        found.push(...before);
         for (const [what, css] of [["with wide text spacing", SPACING], ["with text twice as large", LARGE_TEXT]]) {
-            const before = await page.evaluate(findLost);
             const style = await page.addStyleTag({ content: css });
             await page.waitForTimeout(60);
             for (const lost of (await page.evaluate(findLost)).filter((one) => !before.includes(one))) found.push(`${what}: ${lost}`);

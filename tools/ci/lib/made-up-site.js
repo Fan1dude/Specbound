@@ -121,7 +121,7 @@ const TABLES = {
     social_connections: [],
     saved_setup_categories: [{ id: id(15, 1), user_id: ana.id, name: "Cables", normalized_name: "cables", created_at: ago(5), updated_at: ago(5) }],
     agreements: Object.values(PEOPLE).flatMap((who) => ["age_13", "us_resident"].map((document) => ({ user_id: who.id, document, version: "2026-12-23", agreed_at: ago(3) }))),
-    components: [{ id: id(16, 1), canonical_name: "AMD Ryzen 7 9800X3D", manufacturer: "AMD", technology_id: "pc_build", field_key: "cpu" }],
+    components: [{ id: id(16, 1), canonical_name: "AMD Ryzen 7 9800X3D", manufacturer: "AMD", technology_id: "pc_build", field_key: "cpu" }, ...["Example View 27", "Example View 32 Ultrawide"].map((canonical_name, n) => ({ id: id(16, n + 2), canonical_name, manufacturer: "Example Displays", technology_id: "setup", field_key: "monitor" }))],
     component_aliases: []
 };
 
@@ -215,8 +215,11 @@ export function answer(request, who) {
     }
     // The welcome dialog notes that it was seen. Nothing is stored here.
     if (area === "rest" && method === "PATCH" && rest[0] === "profiles") return { status: 204, headers: HEADERS };
-    if (area !== "rest" || !["GET", "HEAD"].includes(method)) throw new Error(`no made-up answer for ${method} ${url.pathname}`);
+    // The editor saves by itself, and wants the saved draft back.
+    const saves = method === "PATCH" && rest[0] === "project_drafts";
+    if (area !== "rest" || !(saves || ["GET", "HEAD"].includes(method))) throw new Error(`no made-up answer for ${method} ${url.pathname}`);
     const { rows, total } = readTable(rest[0], url.searchParams);
+    if (saves) rows.forEach((row, n) => { rows[n] = { ...row, ...request.postDataJSON() }; });
     const headers = { "content-range": `${rows.length ? `0-${rows.length - 1}` : "*"}/${total}` };
     if (!/pgrst\.object/.test(request.headers().accept ?? "")) return json(rows, 200, headers);
     return rows.length === 1 ? json(rows[0], 200, headers) : json({ code: "PGRST116", message: "not one row", details: `The result contains ${rows.length} rows` }, 406);

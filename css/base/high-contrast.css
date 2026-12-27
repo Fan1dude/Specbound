@@ -18,4 +18,9 @@
         background: Highlight !important;
         color: HighlightText !important;
     }
+
+    [aria-selected="true"] *,
+    [aria-pressed="true"] * {
+        color: inherit !important;
+    }
 }

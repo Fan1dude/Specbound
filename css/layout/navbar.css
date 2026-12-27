@@ -297,8 +297,8 @@
 }
 
 /* From here on everything stands in one row. If it gets too tight, on a tablet or
-   with very large text, a long name gives way first, then the search field, which
-   must stay usable. */
+   with very large text, the search field gives way until it is only just usable,
+   then a long name is cut short. */
 @media (min-width: 701px) {
     .navbar-search {
         flex: 1 0 120px;
