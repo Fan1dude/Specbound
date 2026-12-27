@@ -112,7 +112,9 @@
 .technology-form-accent {
     margin-bottom: 6px;
 
-    color: var(--technology-accent);
+    /* As a fill the accents stay as they are. As small text the darkest of them is
+       too faint (4.22:1), so here they are a little lighter. */
+    color: color-mix(in srgb, var(--technology-accent) 75%, white);
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-extrabold);
     letter-spacing: .08em;

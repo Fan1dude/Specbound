@@ -296,13 +296,10 @@
     }
 }
 
-/* Between a phone and a computer everything stands in one row. A long name gives
-   way first, then the search field, which must stay usable. */
-@media (min-width: 701px) and (max-width: 1000px) {
-    .navbar-inner {
-        gap: var(--space-2);
-    }
-
+/* From here on everything stands in one row. If it gets too tight, on a tablet or
+   with very large text, a long name gives way first, then the search field, which
+   must stay usable. */
+@media (min-width: 701px) {
     .navbar-search {
         flex: 1 0 120px;
     }
@@ -311,10 +308,6 @@
     .builder-menu,
     .builder-button {
         min-width: 0;
-    }
-
-    .nav-links {
-        gap: var(--space-0-5);
     }
 
     .builder-button {
@@ -326,9 +319,22 @@
     }
 
     .builder-button-name {
-        max-width: 130px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+}
+
+@media (min-width: 701px) and (max-width: 1000px) {
+    .navbar-inner {
+        gap: var(--space-2);
+    }
+
+    .nav-links {
+        gap: var(--space-0-5);
+    }
+
+    .builder-button-name {
+        max-width: 130px;
     }
 }

@@ -60,8 +60,9 @@
 .badge {
     padding: 10px 16px;
     border-radius: 999px;
-    background: rgba(183, 154, 230,.14);
-    color: var(--primary);
+    background: var(--color-primary-soft);
+    /* On a card, --primary has too little contrast for text this small. */
+    color: var(--primary-hover);
     border: 1px solid rgba(183, 154, 230,.28);
     font-weight: 800;
     font-size: .85rem;

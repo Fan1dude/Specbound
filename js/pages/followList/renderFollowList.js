@@ -207,7 +207,7 @@ export async function renderFollowList(type, profileUserId, currentUser) {
                     ? `
                         <button
                             type="button"
-                            class="btn btn-small follow-row-btn ${row.isFollowedByViewer ? "is-following" : ""}"
+                            class="btn btn-secondary btn-small follow-row-btn ${row.isFollowedByViewer ? "is-following" : ""}"
                             data-id="${escapeAttribute(row.id)}"
                         >
                             ${row.isFollowedByViewer ? "Following" : "Follow"}
