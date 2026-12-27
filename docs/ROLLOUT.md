@@ -141,10 +141,31 @@ Somebody who had the old sign-up page open since before 2.2 is told, after 2.4, 
 - **#82 becomes the last step of Release 3** (phone layout, and two links on a profile that lead nowhere: "Sign In to Follow", also wrong on the live site, and "Edit your profile"). It stands on #80, changes no database and is one step to take back. If approved, 3.4 and 3.5 name its commit `944a83a73d` instead of #80's. It is **not** part of Release 2; the defects are the same with and without Release 2.
 - **Short dialogs on phones stay small and centred**, as they are in #82. They fit from 320 px on, and nothing in them is cut off.
 - **#83 is a small step of its own right after Release 3** (Explore's filters fold away on phones and tablets, "1 Follower", the date on a card stays on one line). It stands on #82 and changes no database.
+- **#84 follows #83** (a check of every page as a whole, and what it found: a Follow button in black on grey, a bell that did not tell screen readers its number, focus that could not be seen in high contrast, parts lost with large text). It changes no database.
 
 **After Release 3, one at a time:** #81 (a newer Supabase client, which every page runs), #77 (only for CI), and #79 (the backup guide; after it, the practice has to be done once more).
 
 #63 holds drafts. The legal pages stay "Coming soon" until the adult owner approves the texts, and sign-up stays by invitation.
+
+## Opening sign-up to everybody
+
+Not planned for a date. The adult owner decides it, after everything here is done. The first three are the adult owner's decision of 2026-08-29 (packet, item 9); the others come from `OPERATIONS.md` and this plan.
+
+| | What has to be true | State on 2026-12-26 |
+|---|---|---|
+| 1 | The Privacy Policy, the Terms and the Affiliate Disclosure are published | Drafts in #63. The adult owner has not approved them |
+| 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | #61, part of Release 2 |
+| 3 | People can delete their own account | Live since 2026-12-23 |
+| 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the weekly check in `OPERATIONS.md` §9 |
+| 5 | Emails go out through a mail service of our own. Supabase's own service sends only a few an hour, and without the email nobody can confirm an account | **Not known.** Only the Supabase dashboard shows it (Authentication → Emails → SMTP Settings) |
+| 6 | Backups are made regularly, not only before a release | One backup so far, of 2026-12-24 |
+| 7 | A person has gone through `REAL_DEVICE_CHECK.md` (it comes with Release 3) on an iPhone and an Android phone | Not done |
+
+**The step itself** is one line in `js/pages/signup/app.js`: `BETA_INVITE_REQUIRED = false`. The field for the code and the sentence about the closed beta then stay hidden, and no migration is needed.
+
+**The code is a question of the page only.** The database never asks for it, so somebody who calls the API directly can sign up without one already today. Once Release 2 is live, also they have to give the statements of row 2.
+
+**To close it again,** set the line back. That does not stop somebody who calls the API. The switch that stops every new account is in the Supabase dashboard (Authentication → "Allow new users to sign up"); it also stops people with a code.
 
 ## Smoke test
 
