@@ -65,6 +65,7 @@
                 }
                 return { id: "draft-1" };
             }
+            export async function editBuildLog() { throw new Error("not used"); }
         `;
 
         const toastSrc = `
@@ -99,6 +100,7 @@
             // module-resolution error on every run, so this file silently
             // produced zero results while looking like a normal test.
             '"../../repositories/viewRepository.js"': blobUrl(viewRepoSrc),
+            '"../../components/BuildLogDialog.js"': new URL("../js/components/BuildLogDialog.js", location.href).href,
             '"../../core/auth.js"': blobUrl(authSrc),
             '"../../core/toast.js"': blobUrl(toastSrc),
             // Real, unmocked sibling modules — harmless pure-DOM render

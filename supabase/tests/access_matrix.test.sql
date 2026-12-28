@@ -41,7 +41,9 @@ insert into tables values
     ('build_view_cooldowns',             null,                                   '',     '',     '',     '',     '',     ''),
     ('catalog_moderators',               null,                                   '',     '',     '',     '',     '',     ''),
     ('legal_holds',                      null,                                   '',     '',     '',     '',     '',     ''),
+    ('required_agreements',              null,                                   '',     '',     '',     '',     '',     ''),
     ('write_counts',                     null,                                   '',     '',     '',     '',     '',     ''),
+    ('agreements',                       null,                                   '',     '',     'r',    '',     '',     ''),
 
     ('profiles',                         null,                                   'r',    'r',    'rw',   'r',    'r',    'r'),
     ('follows',                          null,                                   'r',    'r',    'r',    'r',    'r',    'r'),
@@ -99,6 +101,12 @@ insert into calls values
         '(select count(*) = 2 from public.builds)', '', '', 'yes', '', '', ''),
     ('publish_draft: again', null, 'select public.publish_draft(#12)',
         '(select count(*) = 2 from public.build_revisions)', '', '', 'yes', '', '', ''),
+    ('publish_draft_with_log', null, 'select public.publish_draft_with_log(#12, ''Quieter'')',
+        'exists (select 1 from public.build_revisions where title = ''Quieter'')', '', '', 'yes', '', '', ''),
+    ('edit_build_log: private build', null, 'select public.edit_build_log(#11, ''Quieter'')',
+        '(select title = ''Quieter'' from public.build_revisions)', '', '', 'yes', '', '', ''),
+    ('edit_build_log: public build', 'select pg_temp.publish()', 'select public.edit_build_log(#11, ''Quieter'')',
+        '(select title = ''Quieter'' from public.build_revisions)', '', '', 'yes', '', '', ''),
     ('restore_revision_to_draft: over a draft', 'update public.project_drafts set updated_at = ''2026-01-01''', 'select public.restore_revision_to_draft(#11, ''2026-01-01'')',
         '(select title = ''Older'' from public.project_drafts)', '', '', 'yes', '', '', ''),
     ('restore_revision_to_draft: as a new draft', 'delete from public.project_drafts', 'select public.restore_revision_to_draft(#11)',
@@ -152,6 +160,8 @@ insert into calls values
     ('is_platform_moderator', null, 'select 1 where public.is_platform_moderator(#03)', null, '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('is_platform_staff', null, 'select 1 where public.is_platform_staff(#04)', null, '', 'yes', 'yes', 'yes', 'yes', 'yes'),
 
+    ('agree', 'delete from public.agreements', 'select public.agree(''{"terms": "2026-01-01"}'')',
+        'exists (select 1 from public.agreements)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('report_content', 'delete from public.content_reports', 'select public.report_content(''profile'', #02, ''x'')',
         'exists (select 1 from public.content_reports)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('resolve_report', null, 'select public.resolve_report(#19, ''reviewed'')',
@@ -215,11 +225,13 @@ insert into public.account_deletion_jobs (former_user_id) values (pg_temp.uid(1)
 insert into public.beta_invites (code, created_by) values ('access', pg_temp.uid(1));
 insert into public.legal_holds (user_id, placed_by) values (pg_temp.uid(1), pg_temp.uid(1));
 insert into public.write_counts (user_id, kind, since, writes) values (pg_temp.uid(1), 'comments', now(), 1);
+insert into public.required_agreements (document, version) values ('terms', '2026-01-01');
+insert into public.agreements (user_id, document, version) values (pg_temp.uid(1), 'terms', '2026-01-01');
 insert into public.profiles (id, username, featured_build_id) values (pg_temp.uid(1), 'access_owner', pg_temp.uid(10));
 insert into public.follows (follower_id, following_id) values (pg_temp.uid(1), pg_temp.uid(2)), (pg_temp.uid(2), pg_temp.uid(1));
 insert into public.social_connections (user_id, provider, provider_user_id, provider_username, is_public) values (pg_temp.uid(1), 'discord', '1', 'x', false);
 insert into public.builds (id, user_id, title, slug, category, visibility, featured, status, progress) values (pg_temp.uid(10), pg_temp.uid(1), 'x', 'access', 'workstation', 'private', true, 'completed', 100);
-insert into public.build_revisions (id, build_id, user_id, title, update_type, snapshot_title, snapshot_description, category) values (pg_temp.uid(11), pg_temp.uid(10), pg_temp.uid(1), 'x', 'update', 'Older', '', 'workstation');
+insert into public.build_revisions (id, build_id, user_id, title, update_type, snapshot_title, snapshot_description, category, created_at) values (pg_temp.uid(11), pg_temp.uid(10), pg_temp.uid(1), 'x', 'update', 'Older', '', 'workstation', now() - interval '1 day');
 insert into public.revision_media (revision_id, storage_path) values (pg_temp.uid(11), 'projects/' || pg_temp.uid(12) || '/version.jpg');
 insert into public.project_drafts (id, user_id, title, description, category, published_build_id, cover_media_id) values (pg_temp.uid(12), pg_temp.uid(1), 'Draft', repeat('x', 20), 'workstation', pg_temp.uid(10), pg_temp.uid(17));
 insert into public.project_media (id, draft_id, storage_path) values (pg_temp.uid(17), pg_temp.uid(12), 'projects/' || pg_temp.uid(12) || '/draft.jpg');

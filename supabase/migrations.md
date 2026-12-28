@@ -2428,3 +2428,56 @@ not reapply it. Roll back `0056` and `0055` in either order.
 - **Testing**: `migration_0060_abuse_limits.test.sql`, and
   `integration/abuse_limits.integration.mjs` (real uploads and requests, also
   several at once).
+
+## 0061_build_logs
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0060`.
+- **File**: `migrations/0061_build_logs.sql`
+- **Rollback**: `rollbacks/0061_build_logs_rollback.sql`. It deletes three of the
+  five answers; read them out first.
+- A Build Log has room for all of its questions: what changed (`title`), why
+  (`reason`), what happened (`description`), what was learned (`learned`) and
+  what is next (`next_step`).
+- `publish_draft_with_log()` publishes and writes the log, or does neither.
+  `edit_build_log()` changes the text of a published log, for the builder only.
+  What a version contains still never changes.
+- **Order**: apply it before the website that asks for logs goes live. The
+  website of today works with it as before.
+- **After applying**: update a test project with a log, then correct the log.
+- **Testing**: `migration_0061_build_logs.test.sql`, `access_matrix.test.sql`,
+  `tests/buildLogs.test.html`.
+
+## 0062_sign_up_agreements
+
+- **Status**: **PROPOSED — not applied.** Needs `0054`, and none of `0057` to
+  `0061`.
+- **File**: `migrations/0062_sign_up_agreements.sql`
+- **Rollback**: `rollbacks/0062_sign_up_agreements_rollback.sql`. It deletes the
+  record of what people agreed to; save `agreements` first.
+- A new account needs a confirmed age of 13 or older and a home in the United
+  States, also through the API. `agreements` keeps what each person agreed to,
+  which version and when. It goes with the account.
+- **Order**: the website that asks first, then this. The other way round nobody
+  can sign up in between.
+- **Accounts that somebody creates in the Supabase dashboard** need it too, and
+  the dashboard has no field for it. Let people sign up themselves.
+- **Accounts from before** are not asked about age and country. Nobody decided
+  that they should be.
+- **When the adult owner publishes the Terms and the Privacy Policy**: set both
+  versions in `js/config/agreements.js` to the date of the texts and deploy.
+  That date must not be in the future. Then, with approval as for a migration:
+
+  ```sql
+  insert into public.required_agreements (document, version)
+  values ('terms', '<date>'), ('privacy', '<date>');
+  ```
+
+  From then on it is asked for when signing up, and once of everybody else
+  before they publish or comment. For a later change that matters, use the new
+  date in both places; for a change of the wording alone, in neither. Always the
+  website first: the database accepts a newer version than the one it asks for,
+  so nobody is stopped in between. The other way round nobody can sign up.
+- **After applying**: sign up with an invitation and see two rows in
+  `agreements`.
+- **Testing**: `integration/sign_up_agreements.integration.mjs`,
+  `access_matrix.test.sql`, `tests/signUpAgreements.test.html`.

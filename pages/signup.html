@@ -91,6 +91,35 @@
                     </p>
                 </div>
 
+                <fieldset class="auth-agreements">
+                    <legend>Before you start</legend>
+
+                    <label class="guidelines-accept-row">
+                        <input type="checkbox" id="agreeAge" required>
+                        <span>I am 13 or older.</span>
+                    </label>
+
+                    <label class="guidelines-accept-row">
+                        <input type="checkbox" id="agreeCountry" required>
+                        <span>I live in the United States.</span>
+                    </label>
+
+                    <label class="guidelines-accept-row" id="agreePoliciesRow" hidden>
+                        <input type="checkbox" id="agreePolicies">
+                        <span>
+                            I agree to the
+                            <a class="guidelines-link" href="legal/terms.html" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+                            and the
+                            <a class="guidelines-link" href="legal/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                        </span>
+                    </label>
+
+                    <p class="text-muted">
+                        Anyone can see your profile, who you follow, the projects
+                        you publish and your comments. Drafts stay private.
+                    </p>
+                </fieldset>
+
                 <button type="submit" class="btn btn-primary" id="signupSubmit">
                     Create Account
                 </button>

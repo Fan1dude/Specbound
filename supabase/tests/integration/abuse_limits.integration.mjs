@@ -39,7 +39,7 @@ async function http(path, token, body, headers = {}, method = "POST") {
     return { status: response.status, ok: response.ok, json: JSON.parse(text), text };
 }
 async function newUser() {
-    const { json } = await http("/auth/v1/signup", ANON_KEY, { email: `limits-${crypto.randomUUID()}@example.test`, password: "Synthetic-Test-1!" });
+    const { json } = await http("/auth/v1/signup", ANON_KEY, { email: `limits-${crypto.randomUUID()}@example.test`, password: "Synthetic-Test-1!", data: { agreed: { age_13: "2026-12-23", us_resident: "2026-12-23" } } });
     const { access_token: token, user: { id } } = json;
     const draft = (await http("/rest/v1/project_drafts", token, { user_id: id, title: "Synthetic", category: "workstation" }, { prefer: "return=representation" })).json[0].id;
     return {

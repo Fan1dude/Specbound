@@ -21,6 +21,7 @@ import { confirmDialog } from "../../utils/modal.js";
 import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 import { showFirstPublishDialog } from "../../components/FirstPublishDialog.js";
 import { requireGuidelinesAcceptance } from "../../components/GuidelinesGate.js";
+import { showBuildLogDialog } from "../../components/BuildLogDialog.js";
 
 loadNavbar("../../");
 loadFooter("../../");
@@ -86,6 +87,7 @@ async function initEditor(id) {
     let mediaCount = 0;
     let isReady = false;
     let isPublishing = false;
+    let isPublishOpen = false;
     let isUnpublishing = false;
     let visibility = "public";
 
@@ -210,8 +212,42 @@ async function initEditor(id) {
             });
     }
 
+    // `log`: the text of the Build Log. Throws if anything fails.
+    async function publish(log) {
+        isPublishing = true;
+        updatePublishBtn();
+
+        try {
+            // Milestone 21: must be read BEFORE publishDraft() below, never
+            // after — counting published builds once the new one already
+            // exists would always return >=1, making "was this the first
+            // publish?" permanently unanswerable that way. `null` (query
+            // failed) is kept distinct from `0` so a failure fails closed
+            // (no celebration) rather than guessing.
+            const publishedCountBeforePublish = await getMyPublishedBuildCount(user.id).catch(error => {
+                console.error("Could not check prior publish count:", error);
+                return null;
+            });
+
+            // Publish reads project_drafts server-side, so anything still
+            // only in the local autosave buffer or debounce window has to
+            // reach the server first, or publishing could snapshot stale
+            // content.
+            await autosave.flushNow();
+
+            const build = await publishDraft(draft.id, { log });
+
+            showPublished(build);
+
+            return { build, publishedCountBeforePublish };
+        } finally {
+            isPublishing = false;
+            updatePublishBtn();
+        }
+    }
+
     publishBtn?.addEventListener("click", async () => {
-        if (isPublishing) return;
+        if (isPublishing || isPublishOpen) return;
 
         if (!isReady) {
             // A disabled button shouldn't dispatch a click at all, so
@@ -222,37 +258,33 @@ async function initEditor(id) {
             return;
         }
 
-        // Milestone 22 §7 — the first of two possible first-time gates
-        // (publishing or commenting, whichever a builder does first);
-        // resolves immediately (true) for every account that's already
-        // accepted, so this is a no-op read on every publish after the
-        // first.
-        if (!(await requireGuidelinesAcceptance(user.id, "../../"))) return;
-
-        isPublishing = true;
-        updatePublishBtn();
-
-        // Milestone 21: must be read BEFORE publishDraft() below, never
-        // after — counting published builds once the new one already
-        // exists would always return >=1, making "was this the first
-        // publish?" permanently unanswerable that way. `null` (query
-        // failed) is kept distinct from `0` so a failure fails closed
-        // (no celebration) rather than guessing.
-        const publishedCountBeforePublish = await getMyPublishedBuildCount(user.id).catch(error => {
-            console.error("Could not check prior publish count:", error);
-            return null;
-        });
+        isPublishOpen = true;
 
         try {
-            // Publish reads project_drafts server-side, so anything still
-            // only in the local autosave buffer or debounce window has to
-            // reach the server first, or publishing could snapshot stale
-            // content.
-            await autosave.flushNow();
+            // Milestone 22 §7 — the first of two possible first-time gates
+            // (publishing or commenting, whichever a builder does first);
+            // resolves immediately (true) for every account that's already
+            // accepted, so this is a no-op read on every publish after the
+            // first.
+            if (!(await requireGuidelinesAcceptance(user.id, "../../"))) return;
 
-            const build = await publishDraft(draft.id);
+            // The first version speaks for itself. Every later one is a
+            // step in the project, so ask what it was. The dialog shows
+            // what went wrong itself, and keeps the text.
+            const published = draft.published_build_id
+                ? await showBuildLogDialog({
+                    heading: "Add a Build Log",
+                    message: "This becomes the next entry in your project's timeline. You can leave it empty and write it later.",
+                    submitLabel: "Publish update",
+                    bufferId: `log:${draft.id}`,
+                    save: publish
+                })
+                : await publish();
 
-            showPublished(build);
+            if (!published) return;
+
+            const { build, publishedCountBeforePublish } = published;
+
             showToast("Project published.", "success");
 
             // Strictly === 0, not falsy — a failed pre-count (null) must
@@ -275,8 +307,7 @@ async function initEditor(id) {
             console.error("Publish error:", error);
             showToast(error?.message || "Could not publish this project. Check the console for details.", "error");
         } finally {
-            isPublishing = false;
-            updatePublishBtn();
+            isPublishOpen = false;
         }
     });
 
