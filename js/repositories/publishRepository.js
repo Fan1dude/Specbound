@@ -5,16 +5,42 @@ import { supabase } from "../core/supabase.js";
 // supabase/migrations/0002_publish_draft_and_visibility.sql). Ownership
 // and readiness are re-validated server-side; a rejected publish surfaces
 // here as a thrown Postgres error with a human-readable message.
-export async function publishDraft(draftId, { versionLabel = null, publishNotes = null } = {}) {
-    const { data, error } = await supabase.rpc("publish_draft", {
-        p_draft_id: draftId,
-        p_version_label: versionLabel,
-        p_publish_notes: publishNotes
+//
+// `log` is the text of the Build Log, named as in build_revisions. With any,
+// both are saved together or not at all (supabase/migrations/0061_build_logs.sql).
+export async function publishDraft(draftId, { log = null } = {}) {
+    const hasLog = Object.values(log || {}).some(Boolean);
+
+    const { data, error } = hasLog
+        ? await supabase.rpc("publish_draft_with_log", { p_draft_id: draftId, ...toLogArguments(log) })
+        : await supabase.rpc("publish_draft", { p_draft_id: draftId });
+
+    if (error) throw error;
+
+    return data;
+}
+
+// Changes the text of a published Build Log, and nothing else in that version.
+// Ownership is re-validated server-side. Returns the changed revision.
+export async function editBuildLog(revisionId, log) {
+    const { data, error } = await supabase.rpc("edit_build_log", {
+        p_revision_id: revisionId,
+        ...toLogArguments(log)
     });
 
     if (error) throw error;
 
     return data;
+}
+
+function toLogArguments(log) {
+    return {
+        p_title: log.title || null,
+        p_description: log.description || null,
+        p_reason: log.reason || null,
+        p_learned: log.learned || null,
+        p_next_step: log.next_step || null
+    };
 }
 
 // Calls the SECURITY DEFINER restore_revision_to_draft() function (see
