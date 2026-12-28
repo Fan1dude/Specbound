@@ -1,6 +1,6 @@
 # Rollout
 
-Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24** (see "What happened" under it). Releases 2 and 3 have not been started. Each step marked **OK** needs a clear yes from the person named, at that time.
+Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28** (see "What happened" under each). Release 3 has not been started. Each step marked **OK** needs a clear yes from the person named, at that time.
 
 How the open pull requests reach production, in three releases that can each be undone. Notes and check queries for every migration are in `supabase/migrations.md`; the general rules are in `OPERATIONS.md` §12. Delete this file when the last release is done.
 
@@ -122,7 +122,25 @@ Somebody who had the old sign-up page open since before 2.2 is told, after 2.4, 
 
 **Rehearsed on 2026-12-24** with made-up data, a real browser and a complete stack in CI: today's website and the new one, in every state above, forwards, all the way back, and forwards again. Every step passed, both dry runs listed exactly one file, and no project, version, draft or comment was lost. The merge of #61 with `main` was tested too: 2,380 browser checks, the tests of the backup tool and all static checks.
 
-**Wait at least a day before Release 3.**
+**What happened on 2026-12-28 (times in UTC):**
+
+| Step | Result |
+|---|---|
+| Before | A backup from the same day (16:59), confirmed by a download from Google Drive, drill passed. Odane confirmed that the adult owner made or approved it, that "Deploy to production" is off and that `35209841` is running, and gave the yes to Release 2, to one invitation and to one test account. The read-only checks were as in the list |
+| 2.1 | 17:14, `0061` applied after a dry run that listed only it. 62 migrations; every project, version, draft, comment, profile and file as before |
+| 2.2 | 17:14, #61 merged as `8414bde8c1`; its tree is the tested one |
+| 2.3 | Deployment `7d97efa9`, live at 17:15. All 224 script and style files served are those of the merge; the two boxes are there; no error that `35209841` does not show too. All CI checks on the merge passed. The merge changed nothing in the database |
+| 2.4 | 17:17, `0062` applied after a dry run that listed only it. 63 migrations, the last one is `0062` |
+| 2.5 | Passed in desktop Chrome: without the boxes nothing is sent; with them there is an account with two rows in `agreements`; project published, updated with a log, the log corrected while the version stayed; comment, Settings, taken offline, signed out |
+| 2.6 | Passed at 1280 and 390 pixels. The test account was deleted through Settings, and its invitation removed. Everybody else's data is as before the release. Two entries stay on purpose: the deletion job and the line in the moderation record |
+
+Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare's rollback button.
+
+**To go back from Release 2**, see the table above. For Release 3 the website to go back to is `7d97efa9` (commit `8414bde8c1`), unless something else was deployed in between.
+
+#60 is contained in `main`, but still open: GitHub closes it only if it points at `main`.
+
+**Wait at least a day before Release 3**, so not before 17:18 UTC on 2026-12-29. It needs a backup from its own day and its own yes.
 
 ## Release 3: Workshop, tags, words, limits
 
@@ -151,10 +169,10 @@ Somebody who had the old sign-up page open since before 2.2 is told, after 2.4, 
 
 Not planned for a date. The adult owner decides it, after everything here is done. The first three are the adult owner's decision of 2026-08-29 (packet, item 9); the others come from `OPERATIONS.md` and this plan.
 
-| | What has to be true | State on 2026-12-26 |
+| | What has to be true | State on 2026-12-28 |
 |---|---|---|
 | 1 | The Privacy Policy, the Terms and the Affiliate Disclosure are published | Drafts in #63. The adult owner has not approved them |
-| 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | #61, part of Release 2 |
+| 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | Age and home: live since 2026-12-28 (#61). The policies are asked for once they are published (row 1) |
 | 3 | People can delete their own account | Live since 2026-12-23 |
 | 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the weekly check in `OPERATIONS.md` §9 |
 | 5 | Emails go out through a mail service of our own. Supabase's own service sends only a few an hour, and without the email nobody can confirm an account | **Not known.** Only the Supabase dashboard shows it (Authentication → Emails → SMTP Settings) |
@@ -163,7 +181,7 @@ Not planned for a date. The adult owner decides it, after everything here is don
 
 **The step itself** is one line in `js/pages/signup/app.js`: `BETA_INVITE_REQUIRED = false`. The field for the code and the sentence about the closed beta then stay hidden, and no migration is needed.
 
-**The code is a question of the page only.** The database never asks for it, so somebody who calls the API directly can sign up without one already today. Once Release 2 is live, also they have to give the statements of row 2.
+**The code is a question of the page only.** The database never asks for it, so somebody who calls the API directly can sign up without one already today. Since Release 2, also they have to give the statements of row 2.
 
 **To close it again,** set the line back. That does not stop somebody who calls the API. The switch that stops every new account is in the Supabase dashboard (Authentication → "Allow new users to sign up"); it also stops people with a code.
 

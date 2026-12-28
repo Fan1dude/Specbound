@@ -2431,7 +2431,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0061_build_logs
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0060`.
+- **Status**: **APPLIED to production on 2026-12-28**, from `514c439079`.
+  Needs none of `0057` to `0060`.
 - **File**: `migrations/0061_build_logs.sql`
 - **Rollback**: `rollbacks/0061_build_logs_rollback.sql`. It deletes three of the
   five answers; read them out first.
@@ -2449,8 +2450,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0062_sign_up_agreements
 
-- **Status**: **PROPOSED — not applied.** Needs `0054`, and none of `0057` to
-  `0061`.
+- **Status**: **APPLIED to production on 2026-12-28**, from `15b48bcd1b`. Needs
+  `0054`, and none of `0057` to `0061`.
 - **File**: `migrations/0062_sign_up_agreements.sql`
 - **Rollback**: `rollbacks/0062_sign_up_agreements_rollback.sql`. It deletes the
   record of what people agreed to; save `agreements` first.
