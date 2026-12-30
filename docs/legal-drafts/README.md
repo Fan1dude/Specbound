@@ -41,11 +41,11 @@ Checked against the code on 2026-12-23.
 | Drafts, saved projects and likes are only for the person; nobody sees who liked or saved | `0001`, `0008`, `0009`; same test |
 | A deleted comment is hidden, and its text stays | `0007`, `delete_comment()` |
 | A picture's address works for up to 7 days after a project is hidden | `docs/STORAGE_ARCHITECTURE.md` §6 |
-| A view is remembered until somebody opens the project again after 30 minutes. Nothing else removes it, so for a project that nobody opens it stays | `0060`. **Until then: for ever** |
+| A view is remembered until somebody opens the project again after 30 minutes. Nothing else removes it, so for a project that nobody opens it stays | `0060`, live since 2026-12-24 |
 | An error report does not say who, and goes after 30 days | `0065`, `js/core/errorMonitoring.js`. Old ones go when the next one arrives |
 | There is no button to delete a draft | `docs/ROADMAP.md`, "Recoverable project Trash" |
 | Supabase keeps the internet address and the browser of each sign-in | The columns `ip` and `user_agent` of `auth.sessions` in production |
-| A view goes with the account | `0057`. **Until then it stays** |
+| A view goes with the account | `0057`, live since 2026-12-24 |
 | Unfinished text, a random number and the sign-in stay in the browser | `draftRecovery.js`, `anonViewerId.js`, Supabase's library |
 | The site sets no cookies; Cloudflare can set one | Specification §11 |
 | The font comes from Google | Every page's `<head>` |
@@ -54,4 +54,4 @@ Checked against the code on 2026-12-23.
 | Discord accounts cannot be linked now | `js/core/featureFlags.js` |
 | No advertising, no sale, no other tracking | Specification §3; decision 16 |
 
-**Depends on:** #49 (`0057`), #56 (`0060`), #60 (`0061`, changing Build Logs), #61 (`0062`: age, country and agreements), #64 (`0063`, the archive), #67 (`0065`, error reports), #68 (`0066`, counting product lookups), #51 (backups).
+**Depends on:** #64 (`0063`, the archive), #67 (`0065`, error reports) and #68 (`0066`, counting product lookups), all in Release 3. Already live: #49 (`0057`), #51 (backups) and #56 (`0060`) since 2026-12-24, #60 (`0061`, changing Build Logs) and #61 (`0062`: age, country and agreements) since 2026-12-28.
