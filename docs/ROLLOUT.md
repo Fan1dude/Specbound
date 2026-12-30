@@ -1,6 +1,6 @@
 # Rollout
 
-Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28** (see "What happened" under each). Release 3 has not been started. Each step marked **OK** needs a clear yes from the person named, at that time.
+Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28** (see "What happened" under each). Release 3 is approved, but has not been started: it waits for a backup from its own day. Each step marked **OK** needs a clear yes from the person named, at that time.
 
 How the open pull requests reach production, in three releases that can each be undone. Notes and check queries for every migration are in `supabase/migrations.md`; the general rules are in `OPERATIONS.md` §12. Delete this file when the last release is done.
 
@@ -144,24 +144,67 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 ## Release 3: Workshop, tags, words, limits
 
-| | Step | Commit | OK |
-|---|---|---|---|
-| 3.1 | A new backup: `run`, `confirm` with a download from Google Drive, then `status` | | Adult owner |
-| 3.2 | Count the empty values for `0067` again. There must be none | | |
-| 3.3 | Apply `0063` to `0067`. Today's website works with all of them | `5ae36de665` (#73) | Odane |
-| 3.4 | Point the last pull request at `main` and merge it. It contains #64 to #74. **This is also the approval of the new wording** (#66) | `5cd504c4a3` (#80) | Odane |
-| 3.5 | Deploy the function `product-metadata`, from the same commit. Never before `0066`: no link would be looked up | `5cd504c4a3` (#80) | Odane |
-| 3.6 | Smoke test. Archive and restore a test project; tag it, publish it, find it by the tag; add a product by its link | | |
-| 3.7 | Merge #63, #59 and #62. #62 conflicts in `SECURITY_AUDIT.md` §6: keep both lines | | Odane |
+**For people:** the Workshop says what to continue, projects can be archived and have tags, and the pages speak of projects, versions and builders. Behind that: errors are recorded without anything about the person, lookups of product links are limited, and lists load faster. Sign-up stays by invitation, and the legal pages stay "Coming soon".
 
-**Recommended by the assistant, waiting for Odane's approval of Release 3; nothing here is decided.**
+Odane approved Release 3 on 2026-12-29. **It has not started: there was no backup from that day, and there is none from 2026-12-30.**
 
-- **#82 becomes the last step of Release 3** (phone layout, and two links on a profile that lead nowhere: "Sign In to Follow", also wrong on the live site, and "Edit your profile"). It stands on #80, changes no database and is one step to take back. If approved, 3.4 and 3.5 name its commit `944a83a73d` instead of #80's. It is **not** part of Release 2; the defects are the same with and without Release 2.
-- **Short dialogs on phones stay small and centred**, as they are in #82. They fit from 320 px on, and nothing in them is cut off.
-- **#83 is a small step of its own right after Release 3** (Explore's filters fold away on phones and tablets, "1 Follower", the date on a card stays on one line). It stands on #82 and changes no database.
-- **#84 follows #83** (a check of every page as a whole, and what it found: a Follow button in black on grey, a bell that did not tell screen readers its number, focus that could not be seen in high contrast, parts lost with large text). It changes no database.
+### Before it starts
 
-**After Release 3, one at a time:** #81 (a newer Supabase client, which every page runs), #77 (only for CI), and #79 (the backup guide; after it, the practice has to be done once more).
+Every line must be true on that day. Otherwise wait.
+
+| | Check | Who |
+|---|---|---|
+| 1 | It is later than 2026-12-29, 17:18 UTC. True since then | |
+| 2 | A backup made today (those of 2026-12-24 and 2026-12-28 do not count): `run`, `confirm` with a download from Google Drive, `drill`, and `status` ends with "Everything is in order" | Adult owner |
+| 3 | A clear yes to Release 3. **Given on 2026-12-29** | Odane |
+| 4 | Is #82 part of it? Not answered yet. Without an answer, Release 3 ends with #80 | Odane |
+| 5 | A clear yes to one invitation for one person, valid for a day, and to a test account that is deleted afterwards. The ones for Release 2 are used up. Without this, 3.6 is done signed out only | Odane |
+| 6 | Supabase → Project Settings → Integrations → GitHub: "Deploy to production" is still off | Whoever has the dashboard |
+| 7 | The website that runs is still the deployment `7d97efa9` (commit `8414bde8c1`). That is where a rollback goes. True on 2026-12-30 at 16:31 UTC, as far as GitHub names it | Whoever has the dashboard |
+| 8 | 63 migrations up to `0062`; three scheduled jobs without a failure in 24 hours; no waiting locks; no unfinished account deletion. True on 2026-12-30 at 16:31 UTC; look again on the day | Read-only |
+| 9 | `main` is `8414bde8c1`; the commits below are still the heads of their pull requests, and green | Read-only |
+
+### Steps
+
+Each step only after the one before is as described.
+
+| | Step | Commit | Go on if | OK |
+|---|---|---|---|---|
+| 3.1 | Count the empty values for `0067` again (`supabase/migrations.md`) | | There are none | |
+| 3.2 | Apply `0063` to `0067`, together | `5ae36de665` (#73) | The dry run lists these five files and nothing else. Then the ledger has 68 rows, and today's website works as before | Odane |
+| 3.3 | Point the last pull request at `main` and merge it, with a merge commit. It contains #64 to #74. **This is also the approval of the new wording** (#66) | With #82: `944a83a73d`. Without: `5cd504c4a3` (#80) | If `main` was still `8414bde8c1`, the tree of the merge is `f8308bae1aa9324902a50a606150400d407842cf` with #82, and `5aabb87c98f6f8ea908883aeefce62b7a2d5db59` without (`git rev-parse <merge>^{tree}`). CI is green | Odane |
+| 3.4 | Look at the new website | | The served files are those of the merge. No new errors in the console. Write down the new deployment | |
+| 3.5 | Deploy the function `product-metadata`, and no other: `supabase functions deploy product-metadata --remote=<project>`. **Never before 3.2:** no link would be looked up | The commit of 3.3 | It answers a visitor with 401 | Odane |
+| 3.6 | With the test account: publish a project with tags and find it by one; archive it and restore it; add a product by its link; then the smoke test below. Delete the account through Settings, then its invitation | | One lookup is counted in `write_counts`. Everybody else's counts are as before | |
+| 3.7 | Merge #63, #59 and #62, one after the other. Point #62 at `main` first | The heads on that day | No conflict | Odane |
+
+**The function changes more than its limit.** The one that runs in production is still the first version, of commit `58ec5bb` (read back and compared on 2026-12-30). With 3.5 it also gets #48's change to Supabase's current keys, and falls back to the old key if there is no current one. Its log says `LEGACY_API_KEY` in that case. The two functions for account deletion are not touched; #48 needs its own yes for them.
+
+### Going back from Release 3
+
+| When | What to do | Afterwards |
+|---|---|---|
+| After 3.2 | Nothing has to go back: today's website and function work with all five | |
+| After 3.3, the website is wrong | The website, to `7d97efa9`. **The database and the function stay** | Everything works as before. Tags and what is archived are kept, but not shown |
+| Only product links are wrong | Deploy `product-metadata` from `58ec5bb` | Links work, without the new limit |
+| A migration is the cause | First the website, then the function from `58ec5bb`, then `0067`, `0066`, `0065`, `0064`, `0063`, only as far as needed. Save `tags` and `archived_at` first | Tags and archives are gone. Everything else is as before |
+
+**Rehearsed on 2026-12-30** with made-up data, a real browser and a complete throwaway stack that started like production: `0062`, production's own column types, today's website, and the function of `58ec5bb`. Forwards through every state above, with a computer and a phone's screen; back with the website alone; back with everything; and forwards again. All 100 steps passed. With each version of the website and of the database, somebody new signed up, a project was updated with a log, an old version was brought back, and a visitor found the project. Both dry runs listed exactly the five files, and after applying and after taking back, every row that existed before was the same. The new function without `0066` looks nothing up, as expected. **Not rehearsed:** Cloudflare's rollback button, deploying the function to the real project, and a link to a real shop.
+
+**All later merges were simulated too,** in the order below: no conflict is left. The result passed 2,653 browser tests in each of Chrome, Firefox, WebKit and an emulated iPhone, and the check of all 122 views.
+
+### After Release 3
+
+Recommended by the assistant; nothing here is decided. No step changes the database.
+
+| | What | Go back to |
+|---|---|---|
+| 1 | After a day without trouble: #83, #84, #85 and #86 in one merge. Point #86 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86) | The deployment of 3.4 |
+| 2 | #81, a newer Supabase client, which every page runs. Alone, because it touches everything. Point it at `main` first | The deployment of 1 |
+| 3 | #79, the backup guide. Afterwards the practice has to be done once more | Not on the website |
+| 4 | #77, only for CI. Dependabot brings it up to date by itself. #78 can be closed: #81 replaces it | Not on the website |
+
+**Why #82 should be the last step of Release 3:** it repairs the phone layout and two links on a profile that lead nowhere ("Sign In to Follow", also wrong on the live site, and "Edit your profile"). It changes no database and is one step to take back. Short dialogs on phones stay small and centred in it: they fit from 320 px on, and nothing in them is cut off.
 
 #63 holds drafts. The legal pages stay "Coming soon" until the adult owner approves the texts, and sign-up stays by invitation.
 
@@ -169,15 +212,16 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 Not planned for a date. The adult owner decides it, after everything here is done. The first three are the adult owner's decision of 2026-08-29 (packet, item 9); the others come from `OPERATIONS.md` and this plan.
 
-| | What has to be true | State on 2026-12-28 |
+| | What has to be true | State on 2026-12-30 |
 |---|---|---|
 | 1 | The Privacy Policy, the Terms and the Affiliate Disclosure are published | Drafts in #63. The adult owner has not approved them |
 | 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | Age and home: live since 2026-12-28 (#61). The policies are asked for once they are published (row 1) |
 | 3 | People can delete their own account | Live since 2026-12-23 |
 | 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the weekly check in `OPERATIONS.md` §9 |
-| 5 | Emails go out through a mail service of our own. Supabase's own service sends only a few an hour, and without the email nobody can confirm an account | **Not known.** Only the Supabase dashboard shows it (Authentication → Emails → SMTP Settings) |
-| 6 | Backups are made regularly, not only before a release | One backup so far, of 2026-12-24 |
+| 5 | Emails go out through a mail service of our own. Supabase's own service sends only a few an hour, and without the email nobody can confirm an account | **Not known.** The Supabase dashboard shows it (Authentication → Emails → SMTP Settings). Quicker: look at the sender of the email that confirmed the test account on 2026-12-28. If the address ends in `supabase.io`, it is Supabase's own service |
+| 6 | Backups are made regularly, not only before a release | Two so far, of 2026-12-24 and 2026-12-28, each before a release |
 | 7 | A person has gone through `REAL_DEVICE_CHECK.md` (it comes with Release 3) on an iPhone and an Android phone | Not done |
+| 8 | A decision about bots. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. Nothing is built yet |
 
 **The step itself** is one line in `js/pages/signup/app.js`: `BETA_INVITE_REQUIRED = false`. The field for the code and the sentence about the closed beta then stay hidden, and no migration is needed.
 
@@ -205,7 +249,7 @@ In a normal browser, signed out and then signed in, on a computer and a phone: t
 | Migration | Put back first | What going back costs |
 |---|---|---|
 | `0067` | | Nothing. The new column types stay |
-| `0066` | The function `product-metadata` from before | The limit on looking up links |
+| `0066` | The function `product-metadata`, from commit `58ec5bb` | The limit on looking up links |
 | `0065` | | The errors reported so far |
 | `0064` | Website | All tags |
 | `0063` | Website | Which projects were archived; they appear in the main list again |
