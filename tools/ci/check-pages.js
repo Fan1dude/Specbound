@@ -48,7 +48,7 @@ const VIEWS = {
     "home, notifications": ["/index.html", ana, async (page) => { await menu(page); await page.click("#notificationBellButton"); }],
     "explore": ["/pages/explore.html"],
     "explore, filters": ["/pages/explore.html?category=pc_build", null, async (page) => { if (await page.locator("#filterToggle").isVisible()) await page.click("#filterToggle"); }],
-    "explore, nothing found": ["/pages/explore.html", null, (page) => page.fill("#exploreSearch", "zzqqxx")],
+    "explore, nothing found": ["/pages/explore.html", null, async (page) => { await page.fill("#exploreSearch", "zzqqxx"); await page.getByText("Nothing matches yet").waitFor(); }],
     "search": ["/pages/search.html?q=desk"],
     "search, nothing found": ["/pages/search.html?q=zzqqxx"],
     "login": ["/pages/login.html"],

@@ -66,7 +66,7 @@ export function getRelevanceScore(value, query) {
         if (
             valueTokens.some(valueToken =>
                 valueToken.startsWith(queryToken) ||
-                queryToken.startsWith(valueToken)
+                (queryToken.startsWith(valueToken) && isMostOf(valueToken, queryToken))
             )
         ) {
             score += 12;
@@ -168,9 +168,16 @@ function normalizeCompact(value) {
         .replace(/[^a-z0-9]/g, "");
 }
 
-function wordsAreSimilar(first, second) {
-    const a = normalizeCompact(first);
-    const b = normalizeCompact(second);
+// Is this word nearly the whole of a longer one, as "walnut" is of "walnuts"?
+// Without this, "a" would be found in "arduino" and "and" in "android", and
+// almost every text would match almost every search.
+function isMostOf(word, longer) {
+    return longer.includes(word) && word.length > longer.length * 0.6;
+}
+
+function wordsAreSimilar(valueToken, searchToken) {
+    const a = normalizeCompact(valueToken);
+    const b = normalizeCompact(searchToken);
 
     if (!a || !b) return false;
 
@@ -178,31 +185,36 @@ function wordsAreSimilar(first, second) {
         return a === b;
     }
 
-    if (a.includes(b) || b.includes(a)) return true;
+    if (a.includes(b) || isMostOf(a, b)) return true;
 
+    const longest = Math.max(a.length, b.length);
+
+    // Three letters are too few for a typing error: a CPU is not a GPU.
     const allowedDistance =
-        Math.max(a.length, b.length) <= 5
-            ? 1
-            : Math.max(a.length, b.length) <= 10
-                ? 2
-                : 3;
+        longest <= 3
+            ? 0
+            : longest <= 5
+                ? 1
+                : longest <= 10
+                    ? 2
+                    : 3;
 
     return levenshteinDistance(a, b) <= allowedDistance;
 }
 
-function similarityScore(first, second) {
-    if (first.includes(second) || second.includes(first)) {
+function similarityScore(query, choice) {
+    if (choice.includes(query) || isMostOf(choice, query)) {
         return 0.95;
     }
 
     const longestLength = Math.max(
-        first.length,
-        second.length
+        query.length,
+        choice.length
     );
 
     if (!longestLength) return 1;
 
-    const distance = levenshteinDistance(first, second);
+    const distance = levenshteinDistance(query, choice);
 
     return 1 - distance / longestLength;
 }
