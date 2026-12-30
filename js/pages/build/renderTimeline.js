@@ -5,17 +5,27 @@ import { icon } from "../../utils/icons.js";
 
 const INITIAL_REVISION_COUNT = 3;
 
-export async function renderTimeline(revisions, slug) {
+// Shown under what happened. The columns are those of 0061_build_logs.sql.
+const LOG_ANSWERS = [
+    ["reason", "Why"],
+    ["learned", "What I learned"],
+    ["next_step", "What is next"]
+];
+
+// onEdit(revision): only for the builder, who can correct the text of a log.
+export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
     const container = document.getElementById("revisionTimeline");
 
     if (!container) return;
+
+    const wasExpanded = document.getElementById("toggleRevisionsBtn")?.getAttribute("aria-expanded") === "true";
 
     if (!revisions?.length) {
         container.innerHTML = `
             <div class="empty-state">
                 <div class="empty-state-icon">${icon("document", 32)}</div>
-                <h3>Start Your Project Log</h3>
-                <p>Document the first step of this project to begin recording its progress.</p>
+                <h3>No Build Logs yet</h3>
+                <p>The first step of this project will show up here.</p>
             </div>
         `;
         return;
@@ -35,12 +45,19 @@ export async function renderTimeline(revisions, slug) {
 
     const hasMore = newestFirst.length > INITIAL_REVISION_COUNT;
 
+    // The comments below can be in use already. Whatever has the focus there
+    // stays where it is, if it is on the screen.
+    const inUse = document.activeElement;
+    const top = inUse?.getBoundingClientRect().top;
+    const keepInPlace = Boolean(inUse) && !container.contains(inUse) && top >= 0 && top < window.innerHeight
+        && Boolean(container.compareDocumentPosition(inUse) & Node.DOCUMENT_POSITION_FOLLOWING);
+
     container.innerHTML = `
         <div
             id="revisionList"
             class="journal-list ${hasMore ? "journal-list-collapsed" : ""}"
         >
-            ${newestFirst.map((revision, index) => renderJournalEntry(revision, imageUrls[index], slug)).join("")}
+            ${newestFirst.map((revision, index) => renderJournalEntry(revision, imageUrls[index], slug, Boolean(onEdit))).join("")}
         </div>
 
         ${
@@ -57,7 +74,7 @@ export async function renderTimeline(revisions, slug) {
                             type="button"
                             aria-expanded="false"
                         >
-                            View Complete Journey (${newestFirst.length})
+                            Show all Build Logs (${newestFirst.length})
                         </button>
                     </div>
                 `
@@ -67,14 +84,30 @@ export async function renderTimeline(revisions, slug) {
 
     if (hasMore) {
         setupRevisionToggle(newestFirst.length);
+        if (wasExpanded) document.getElementById("toggleRevisionsBtn").click();
     }
+
+    if (keepInPlace) window.scrollBy({ top: inUse.getBoundingClientRect().top - top, behavior: "instant" });
+
+    // No room is kept for a picture that will not come. Safari keeps it until
+    // the height is set as well.
+    container.querySelectorAll(".journal-image").forEach(image => {
+        image.addEventListener("error", () => { Object.assign(image.style, { aspectRatio: "auto", height: "fit-content" }); });
+    });
+
+    container.querySelectorAll("[data-edit-log]").forEach(button => {
+        button.addEventListener("click", () => {
+            onEdit(newestFirst.find(revision => String(revision.id) === button.dataset.editLog));
+        });
+    });
 }
 
-function renderJournalEntry(revision, image, slug) {
+function renderJournalEntry(revision, image, slug, canEdit) {
     const attachments = revision.attachments || {};
     const timeSpent = attachments.time_spent;
     const updateType = formatUpdateType(revision.update_type);
     const username = revision.profiles?.username;
+    const answers = LOG_ANSWERS.filter(([name]) => revision[name]);
     const revisionUrl = `build.html?slug=${encodeURIComponent(slug || "")}&revision=${encodeURIComponent(revision.id)}`;
 
     return `
@@ -113,13 +146,28 @@ function renderJournalEntry(revision, image, slug) {
                 }
 
                 ${
+                    answers.length
+                        ? `
+                            <dl class="journal-answers">
+                                ${answers.map(([name, label]) => `
+                                    <div>
+                                        <dt>${label}</dt>
+                                        <dd>${escapeHtml(revision[name])}</dd>
+                                    </div>
+                                `).join("")}
+                            </dl>
+                        `
+                        : ""
+                }
+
+                ${
                     image
                         ? `
                             <img
                                 class="journal-image"
                                 src="${escapeAttribute(image)}"
                                 alt="${escapeHtml(
-                                    revision.title || "Blueprint update"
+                                    revision.title || "Build Log"
                                 )}"
                                 loading="lazy"
                             >
@@ -129,12 +177,6 @@ function renderJournalEntry(revision, image, slug) {
             </div>
 
             <footer class="journal-metadata">
-                ${
-                    updateType
-                        ? `<span class="journal-chip">${updateType}</span>`
-                        : ""
-                }
-
                 ${
                     timeSpent
                         ? `
@@ -158,6 +200,21 @@ function renderJournalEntry(revision, image, slug) {
                         `
                         : ""
                 }
+
+                ${
+                    canEdit
+                        ? `
+                            <button
+                                type="button"
+                                class="journal-edit"
+                                data-edit-log="${escapeAttribute(revision.id)}"
+                                aria-label="Edit Build Log ${escapeAttribute(revision.version || "")}"
+                            >
+                                Edit log
+                            </button>
+                        `
+                        : ""
+                }
             </footer>
         </article>
     `;
@@ -178,8 +235,8 @@ function setupRevisionToggle(totalRevisions) {
         button.setAttribute("aria-expanded", String(!isExpanded));
 
         button.textContent = isExpanded
-            ? `View Complete Journey (${totalRevisions})`
-            : "Collapse Journey";
+            ? `Show all Build Logs (${totalRevisions})`
+            : "Show fewer Build Logs";
 
         summary.textContent = isExpanded
             ? `Showing ${INITIAL_REVISION_COUNT} of ${totalRevisions} updates`

@@ -1,3 +1,10 @@
+/* While the draft loads, nothing in the form can be used yet (edit.html keeps it
+   inert), so only the title is shown, which says that it is loading. */
+.editor-page[inert] > :not(.editor-header),
+.editor-page[inert] .editor-header-actions {
+    visibility: hidden;
+}
+
 .editor-page {
     width: min(1200px, 92%);
     margin: 0 auto;

@@ -10,11 +10,10 @@ export function BlueprintCard(build, pathPrefix = "", options = {}) {
     const username =
         build.profiles?.username ||
         build.creator?.username ||
-        "Unknown Creator";
+        "Unknown Builder";
 
     const profileId = build.user_id || build.profiles?.id;
     const progress = clampProgress(build.progress);
-    const version = normalizeVersion(build.version);
     const stage = getBuildStage(build.status);
 
     const buildUrl =
@@ -63,11 +62,11 @@ export function BlueprintCard(build, pathPrefix = "", options = {}) {
             <a
                 class="blueprint-card-image"
                 href="${buildUrl}"
-                aria-label="View ${escapeHtml(build.title || "Untitled Blueprint")} — ${escapeHtml(stage.label)}"
+                aria-label="View ${escapeHtml(build.title || "Untitled project")} — ${escapeHtml(stage.label)}"
             >
                 <img
                     src="${escapeAttribute(imageUrl)}"
-                    alt="${escapeAttribute(build.title || "Blueprint cover")}"
+                    alt="${escapeAttribute(build.title || "Project cover")}"
                     loading="lazy"
                 >
 
@@ -81,15 +80,11 @@ export function BlueprintCard(build, pathPrefix = "", options = {}) {
                     <span class="badge">
                         ${formatCategory(build.category)}
                     </span>
-
-                    <span class="blueprint-card-version">
-                        ${escapeHtml(version)}
-                    </span>
                 </div>
 
                 <h3 class="blueprint-card-title">
                     <a href="${buildUrl}">
-                        ${escapeHtml(build.title || "Untitled Blueprint")}
+                        ${escapeHtml(build.title || "Untitled project")}
                     </a>
                 </h3>
 
@@ -156,13 +151,13 @@ export function BlueprintCard(build, pathPrefix = "", options = {}) {
                         variant === "workspace"
                             ? `
                                 <a href="${continueUrl}" class="blueprint-card-link">
-                                    ${hasLinkedDraft ? "Continue Editing" : "View Blueprint"}
+                                    ${hasLinkedDraft ? "Continue Editing" : "View Project"}
                                     ${icon("arrow-right", 16)}
                                 </a>
                             `
                             : `
                                 <a href="${buildUrl}" class="blueprint-card-link">
-                                    View Blueprint
+                                    View Project
                                     ${icon("arrow-right", 16)}
                                 </a>
                             `
@@ -224,15 +219,6 @@ function getSpecificationItems(category, specs) {
             label,
             value: getSpecDisplayName(value)
         }));
-}
-
-function normalizeVersion(version) {
-    if (!version) return "v1.0";
-
-    const value = String(version);
-    return value.toLowerCase().startsWith("v")
-        ? value
-        : `v${value}`;
 }
 
 function clampProgress(value) {

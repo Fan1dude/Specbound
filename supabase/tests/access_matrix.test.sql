@@ -41,7 +41,10 @@ insert into tables values
     ('build_view_cooldowns',             null,                                   '',     '',     '',     '',     '',     ''),
     ('catalog_moderators',               null,                                   '',     '',     '',     '',     '',     ''),
     ('legal_holds',                      null,                                   '',     '',     '',     '',     '',     ''),
+    ('required_agreements',              null,                                   '',     '',     '',     '',     '',     ''),
     ('write_counts',                     null,                                   '',     '',     '',     '',     '',     ''),
+    ('client_errors',                    null,                                   '',     '',     '',     '',     '',     ''),
+    ('agreements',                       null,                                   '',     '',     'r',    '',     '',     ''),
 
     ('profiles',                         null,                                   'r',    'r',    'rw',   'r',    'r',    'r'),
     ('follows',                          null,                                   'r',    'r',    'r',    'r',    'r',    'r'),
@@ -57,10 +60,13 @@ insert into tables values
     ('builds: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('builds: public',                   'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('build_revisions: private',         null,                                   '',     '',     'r',    '',     '',     ''),
+    ('build_revisions: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('build_revisions: public',          'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('revision_media: private',          null,                                   '',     '',     'r',    '',     '',     ''),
+    ('revision_media: private, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('revision_media: public',           'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('comments: private build',          null,                                   '',     '',     'r',    '',     '',     ''),
+    ('comments: private build, liked and saved by the stranger', 'insert into public.likes (build_id, user_id) values (#10, #02); insert into public.saved_builds (build_id, user_id) values (#10, #02)', '', '', 'r', '', '', ''),
     ('comments: public build',           'select pg_temp.publish()',             'r',    'r',    'r',    'r',    'r',    'r'),
     ('comments: deleted',                'select pg_temp.publish(); update public.comments set deleted_at = now()', '', '', '', '', '', ''),
     ('comments: somebody else''s, deleted', 'select pg_temp.publish(); update public.comments set user_id = #09, deleted_at = now()', '', '', '', '', '', ''),
@@ -99,12 +105,22 @@ insert into calls values
         '(select count(*) = 2 from public.builds)', '', '', 'yes', '', '', ''),
     ('publish_draft: again', null, 'select public.publish_draft(#12)',
         '(select count(*) = 2 from public.build_revisions)', '', '', 'yes', '', '', ''),
+    ('publish_draft_with_log', null, 'select public.publish_draft_with_log(#12, ''Quieter'')',
+        'exists (select 1 from public.build_revisions where title = ''Quieter'')', '', '', 'yes', '', '', ''),
+    ('edit_build_log: private build', null, 'select public.edit_build_log(#11, ''Quieter'')',
+        '(select title = ''Quieter'' from public.build_revisions)', '', '', 'yes', '', '', ''),
+    ('edit_build_log: public build', 'select pg_temp.publish()', 'select public.edit_build_log(#11, ''Quieter'')',
+        '(select title = ''Quieter'' from public.build_revisions)', '', '', 'yes', '', '', ''),
     ('restore_revision_to_draft: over a draft', 'update public.project_drafts set updated_at = ''2026-01-01''', 'select public.restore_revision_to_draft(#11, ''2026-01-01'')',
         '(select title = ''Older'' from public.project_drafts)', '', '', 'yes', '', '', ''),
     ('restore_revision_to_draft: as a new draft', 'delete from public.project_drafts', 'select public.restore_revision_to_draft(#11)',
         'exists (select 1 from public.project_drafts)', '', '', 'yes', '', '', ''),
     ('set_build_visibility', null, 'select public.set_build_visibility(#10, ''public'')',
         '(select visibility = ''public'' from public.builds)', '', '', 'yes', '', '', ''),
+    ('set_build_archived: private build', null, 'select public.set_build_archived(#10, true)',
+        '(select archived_at is not null from public.builds)', '', '', 'yes', '', '', ''),
+    ('set_build_archived: public build', 'select pg_temp.publish()', 'select public.set_build_archived(#10, true)',
+        '(select archived_at is not null from public.builds)', '', '', 'yes', '', '', ''),
     ('delete_build', 'select pg_temp.publish()', 'select public.delete_build(#10)',
         'not exists (select 1 from public.builds)', '', '', 'yes', '', '', ''),
 
@@ -152,6 +168,12 @@ insert into calls values
     ('is_platform_moderator', null, 'select 1 where public.is_platform_moderator(#03)', null, '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('is_platform_staff', null, 'select 1 where public.is_platform_staff(#04)', null, '', 'yes', 'yes', 'yes', 'yes', 'yes'),
 
+    ('agree', 'delete from public.agreements', 'select public.agree(''{"terms": "2026-01-01"}'')',
+        'exists (select 1 from public.agreements)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
+    ('count_product_lookup', null, 'select public.count_product_lookup()',
+        'exists (select 1 from public.write_counts where kind = ''product_lookup'')', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
+    ('report_client_error', null, 'select public.report_client_error(''/'', ''new'')',
+        'exists (select 1 from public.client_errors where message = ''new'')', 'yes', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('report_content', 'delete from public.content_reports', 'select public.report_content(''profile'', #02, ''x'')',
         'exists (select 1 from public.content_reports)', '', 'yes', 'yes', 'yes', 'yes', 'yes'),
     ('resolve_report', null, 'select public.resolve_report(#19, ''reviewed'')',
@@ -194,7 +216,7 @@ insert into calls values
     ('self_delete_account: with the owner''s code', 'delete from public.legal_holds; delete from public.account_deletion_jobs', 'select public.self_delete_account(#32)',
         'exists (select 1 from public.account_deletion_jobs)', '', '', 'yes', '', '', '');
 
--- One row of the owner (1) in every table, and nothing else. 2 is a stranger, 3 a
+-- One row of the owner (1) in every table, and nothing but what a role needs. 2 is a stranger, 3 a
 -- moderator, 4 staff, 5 a catalog moderator, 9 somebody else. The build is private, but in all else
 -- as open as it can be: it is featured, and the draft belongs to it.
 insert into auth.users (id, email) select pg_temp.uid(n), 'access-' || n || '@example.test' from generate_series(1, 5) as n;
@@ -209,17 +231,20 @@ begin
 end;
 $$;
 insert into public.profile_roles (user_id, role, granted_by) values (pg_temp.uid(1), 'community_builder', pg_temp.uid(1)), (pg_temp.uid(3), 'moderator', null), (pg_temp.uid(4), 'staff', null);
-insert into public.catalog_moderators (user_id, granted_by) values (pg_temp.uid(5), pg_temp.uid(1));
+insert into public.catalog_moderators (user_id, granted_by) values (pg_temp.uid(5), pg_temp.uid(1)), (pg_temp.uid(9), pg_temp.uid(1));
 insert into public.account_deletion_challenges (user_id, token, expires_at) values (pg_temp.uid(1), pg_temp.uid(32), now() + interval '1 hour');
 insert into public.account_deletion_jobs (former_user_id) values (pg_temp.uid(1));
 insert into public.beta_invites (code, created_by) values ('access', pg_temp.uid(1));
 insert into public.legal_holds (user_id, placed_by) values (pg_temp.uid(1), pg_temp.uid(1));
 insert into public.write_counts (user_id, kind, since, writes) values (pg_temp.uid(1), 'comments', now(), 1);
+insert into public.client_errors (signed_in, page, message, stack, user_agent) values (true, '/', 'x', '', '');
+insert into public.required_agreements (document, version) values ('terms', '2026-01-01');
+insert into public.agreements (user_id, document, version) values (pg_temp.uid(1), 'terms', '2026-01-01');
 insert into public.profiles (id, username, featured_build_id) values (pg_temp.uid(1), 'access_owner', pg_temp.uid(10));
 insert into public.follows (follower_id, following_id) values (pg_temp.uid(1), pg_temp.uid(2)), (pg_temp.uid(2), pg_temp.uid(1));
 insert into public.social_connections (user_id, provider, provider_user_id, provider_username, is_public) values (pg_temp.uid(1), 'discord', '1', 'x', false);
 insert into public.builds (id, user_id, title, slug, category, visibility, featured, status, progress) values (pg_temp.uid(10), pg_temp.uid(1), 'x', 'access', 'workstation', 'private', true, 'completed', 100);
-insert into public.build_revisions (id, build_id, user_id, title, update_type, snapshot_title, snapshot_description, category) values (pg_temp.uid(11), pg_temp.uid(10), pg_temp.uid(1), 'x', 'update', 'Older', '', 'workstation');
+insert into public.build_revisions (id, build_id, user_id, title, update_type, snapshot_title, snapshot_description, category, created_at) values (pg_temp.uid(11), pg_temp.uid(10), pg_temp.uid(1), 'x', 'update', 'Older', '', 'workstation', now() - interval '1 day');
 insert into public.revision_media (revision_id, storage_path) values (pg_temp.uid(11), 'projects/' || pg_temp.uid(12) || '/version.jpg');
 insert into public.project_drafts (id, user_id, title, description, category, published_build_id, cover_media_id) values (pg_temp.uid(12), pg_temp.uid(1), 'Draft', repeat('x', 20), 'workstation', pg_temp.uid(10), pg_temp.uid(17));
 insert into public.project_media (id, draft_id, storage_path) values (pg_temp.uid(17), pg_temp.uid(12), 'projects/' || pg_temp.uid(12) || '/draft.jpg');
@@ -272,7 +297,10 @@ begin
     if p_prepare is not null then
         execute pg_temp.with_ids(p_prepare);
     end if;
-    execute format('select to_jsonb(t) from %s as t %s limit 1', p_table, case p_table when 'public.profile_roles' then 'order by user_id' else '' end) into strict v_row;
+    execute format('select to_jsonb(t) from %s as t %s limit 1', p_table, case p_table
+        when 'public.profile_roles' then 'order by user_id'
+        when 'public.catalog_moderators' then 'order by user_id desc' -- Somebody else's, also for the catalog moderator.
+        else '' end) into strict v_row;
     select string_agg(quote_ident(attname), ', ') into v_columns
         from pg_attribute where attrelid = p_table::regclass and attnum > 0 and not attisdropped and attgenerated = '';
 
@@ -291,12 +319,15 @@ begin
         v_row := v_row || jsonb_build_object('owner_id', pg_temp.uid(p_user));
     end if;
 
-    -- Each column to what it is, and then the whole row to one's own.
+    -- Each column to what it is, then the whole row to one's own, and then only
+    -- the signature.
     select array_agg(format('(%1$s) = (select %1$s from jsonb_populate_record(null::%2$s, %3$L))', change.columns, p_table, change.value)) into v_changes
     from (
         select name as columns, v_row as value from unnest(string_to_array(v_columns, ', ')) as name
         union all
         select string_agg(quote_ident(key), ', '), v_mine from jsonb_each(v_mine) where v_row -> key <> value and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0
+        union all
+        select string_agg(quote_ident(key), ', '), v_signed from jsonb_each(v_signed) where v_row -> key <> value and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0
     ) as change;
     select format('(%1$s) = (select %1$s from jsonb_populate_record(null::%2$s, %3$L))', string_agg(quote_ident(key), ', '), p_table, v_given) into v_gift
         from jsonb_each(v_given) where v_row -> key <> value and key <> 'owner_id' and quote_ident(key) = any (string_to_array(v_columns, ', ')) having count(*) > 0;
@@ -417,7 +448,7 @@ begin
     end loop;
 
     for v_missing in
-        select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'f')
+        select relname::text from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'f')
             and relname not in (select split_part(what, ':', 1) from tables)
         union all
         select proname || '()' from pg_proc as p where pronamespace = 'public'::regnamespace and prorettype <> 'trigger'::regtype
@@ -426,7 +457,26 @@ begin
         union all
         select 'bucket ' || id from storage.buckets where id <> 'project-images' or public
         union all
-        select 'rule for files "' || policyname || '"' from pg_policies where schemaname = 'storage' and concat(qual, with_check) not like '%''project-images''%'
+        -- By name and content, too: a rule for a folder that no row above is in
+        -- changes no result. After changing a rule on purpose, check that the
+        -- rows above cover it, and copy its new fingerprint from the message.
+        select format('rule for files "%s" (%s)', policyname, print) from (
+            select policyname, tablename, concat(qual, with_check) as rule,
+                md5(concat_ws('|', cmd, roles::text, permissive, qual, with_check)) as print
+            from pg_policies where schemaname = 'storage'
+        ) as rules
+        where tablename <> 'objects' or rule not like '%''project-images''%' or (policyname, print) not in (values
+            ('Anyone can read avatar files', '55b14c094100cd99150a603564cf937e'),
+            ('Build covers are readable with the build', 'c00e45d58ade1a037e7fff03bbc743ed'),
+            ('Owners can delete their draft media files', 'e4c735d10bf807a22a4168c056986b03'),
+            ('Owners can insert their draft media files', 'e8451e1d6866fae61af5f091ec67d4a5'),
+            ('Owners can read their revision media', 'd17da35a0223045575ec19f26920b053'),
+            ('Owners can select their draft media files', '1e239bcdb67edd6b2ffcfc4c64f4c96e'),
+            ('Owners can update their draft media files', '1d1e80de21567a7d6a1bc9f0705d03b9'),
+            ('Owners can update their own avatar files', '8da1d3516e9c7d965bae6c591cbe7838'),
+            ('Owners can upload their own avatar files', 'ec6c60db9ac569a1a2a68c45745544f4'),
+            ('Public can read revision media for public builds', '2a5b42bd405429f97894bab6c60b82f6')
+        )
     loop
         v_bad := v_bad + 1;
         raise warning 'FAIL: % has no line here', v_missing;

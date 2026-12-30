@@ -49,7 +49,7 @@ const image = (size = 900) => Buffer.concat([Buffer.from("ffd8ffe000104a46494600
 const text = s => `'${s.replaceAll("'", "''")}'`;
 async function person(name) {
     const one = { name, email: `${name}-${randomUUID().slice(0, 8)}@example.test`, password: randomUUID(), files: {} };
-    one.id = (await (await from.api("/auth/v1/admin/users", from.server, { method: "POST", body: JSON.stringify({ email: one.email, password: one.password, email_confirm: true }) })).json()).id;
+    one.id = (await (await from.api("/auth/v1/admin/users", from.server, { method: "POST", body: JSON.stringify({ email: one.email, password: one.password, email_confirm: true, user_metadata: { agreed: { age_13: "2026-12-23", us_resident: "2026-12-23" } } }) })).json()).id;
     one.token = await from.signIn(one);
     from.sql(`insert into public.profiles (id, username) values ('${one.id}', '${name}_${one.id.slice(0, 8)}') on conflict (id) do nothing`);
     one.draft = from.sql(`insert into public.project_drafts (user_id, title, category) values ('${one.id}', 'Draft', 'gaming') returning id`);

@@ -130,7 +130,7 @@
 
         // --- Case 7: pre-existing null/empty behavior is unaffected. -----
         renderSpecifications(null);
-        test("null specifications (not recorded for this revision) still shows its own message", container.textContent.includes("not recorded"));
+        test("null specifications (not recorded for this version) still shows its own message", container.textContent.includes("not recorded"));
 
         renderSpecifications({});
         test("empty specifications still shows \"no specifications\" message", container.textContent.includes("No specifications added"));

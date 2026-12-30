@@ -316,27 +316,7 @@ begin
 end $$;
 rollback to savepoint test_9;
 
--- ---------------------------------------------------------------------
--- Test 10: build_revisions.progress's actual column type after
--- migration is unchanged from what the fixture set it to (smallint) --
--- 0042 never alters it, confirming the smallint-vs-integer agnosticism
--- claim against a REAL smallint column, not just integer.
--- ---------------------------------------------------------------------
-savepoint test_10;
-do $$
-declare
-    v_data_type text;
-begin
-    select data_type into v_data_type
-    from information_schema.columns
-    where table_schema = 'public' and table_name = 'build_revisions' and column_name = 'progress';
-
-    if v_data_type <> 'smallint' then
-        raise exception 'FAIL (test 10): build_revisions.progress''s type changed to % -- 0042 must never alter this column''s existing type', v_data_type using errcode = 'M0042L';
-    end if;
-
-    raise notice 'PASS (test 10): build_revisions.progress remains smallint (its fixture-set, production-matching type) -- 0042 never touched it';
-end $$;
-rollback to savepoint test_10;
+-- build_revisions.progress is smallint in the fixture, as it was in production
+-- when 0042 was applied there. 0067 makes it an integer.
 
 rollback;

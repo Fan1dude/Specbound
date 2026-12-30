@@ -70,3 +70,9 @@ export async function updateDraft(draftId, fields) {
 
     return data;
 }
+
+// For a draft that was never published. A published project is archived with
+// publishRepository.setBuildArchived().
+export function setDraftArchived(draftId, archived) {
+    return updateDraft(draftId, { archived_at: archived ? new Date().toISOString() : null });
+}

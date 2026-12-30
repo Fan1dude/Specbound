@@ -173,11 +173,12 @@
     .navbar {
         /* Wrapped mobile layout is taller than desktop's single row — see the base
            .navbar rule above for why this reservation exists at all. */
-        min-height: 171px;
+        min-height: 147px;
     }
 
     .navbar-inner {
         flex-wrap: wrap;
+        row-gap: var(--space-0-5);
     }
 
     .nav-toggle {
@@ -199,6 +200,8 @@
         align-items: stretch;
         gap: var(--space-0);
         max-height: 0;
+        /* Closed, it is still a row of its own: takes back the gap above it. */
+        margin-top: calc(-1 * var(--space-0-5));
         overflow: hidden;
         transition: max-height var(--duration-normal) var(--ease-standard);
     }
@@ -224,6 +227,7 @@
        value above it — this is why the safe unit comes second, not
        instead of the first. */
     .nav-links.show-nav-links {
+        margin-top: 0;
         max-height: calc(100vh - 96px);
         max-height: calc(100dvh - 96px);
         overflow-y: auto;

@@ -74,19 +74,22 @@ Google Fonts and the Supabase project's own API/Storage/Auth endpoints are the o
 
 ## 7. Error monitoring
 
-This app has no error-tracking/monitoring service today — production errors are only visible to whichever single user hits them, in their own browser console, with no automatic notification. Tracked as **L10** in the original Milestone 9 audit. This section documents the recommended fix; it hasn't been implemented yet (no new table, no new client code shipped as part of this entry — a deliberate, separate follow-up).
+An error that nothing on the page caught is reported to the database (`0065_client_errors.sql`, `js/core/errorMonitoring.js`). There is no other service and no other key. Not reported: a page whose scripts do not start at all, because one of them is missing or broken after a deploy. The reporter is one of them, so open the site after every deploy (§9).
 
-**Recommended approach: log to a Supabase table, not a new vendor.** This app already has exactly one backend dependency (Supabase) and an explicit preference for not adding new external services where an existing one covers the need (§6). The lightest path that actually closes the L10 gap:
+**What is kept:** one row for each error and page: how often and when it happened, the message, up to ten places in our own files, the page without anything after the `?`, the browser, and whether anybody signed in was among them. Who it was is not kept.
 
-1. **A new `client_errors` table**, migration-tracked like everything else in `supabase/migrations/`: `id`, `created_at`, `message`, `stack` (truncated), `url`, `user_id` (nullable — anonymous visitors hit errors too), `user_agent`. RLS: **INSERT-only for `anon`/`authenticated`, no SELECT policy for either** — the same "write-only from the client, read only via the dashboard" shape already used correctly elsewhere in this schema. Only the project owner (via the Supabase dashboard's table editor or SQL editor) can read it.
-2. **A single global handler**, added once to `js/core/layout.js` (already loaded on every page via `loadNavbar()`/`loadFooter()`) or as its own small `js/core/errorMonitoring.js` module:
-   ```js
-   window.addEventListener("error", (e) => reportError(e.error ?? e.message));
-   window.addEventListener("unhandledrejection", (e) => reportError(e.reason));
-   ```
-   `reportError()` writes one row via the existing `supabase` client — the same publishable key already used for everything else, no new credential. Debounce/dedupe identical messages within a short window (e.g. per page load) so a loop-shaped bug can't flood the table.
-3. **Deliberately excluded from this table**: request/response bodies, form field values, anything that could contain user-entered content beyond an error message — this is a debugging aid, not a session replay tool. Keep it to what a developer needs to reproduce the bug (message, stack, URL, rough "was this user signed in" context), nothing more.
-4. **Checking it**: no dashboard needed at first — an occasional `select * from client_errors order by created_at desc limit 50` in the Supabase SQL editor (§9's periodic-checks table already includes this cadence). If error volume ever justifies it, this table is also a normal Supabase data source a lightweight internal dashboard (or a scheduled digest email via Supabase's own cron/Edge Functions) could read from later — not needed at launch.
+**What never gets there** (§13.4): a message can quote what somebody wrote. Only messages that browsers themselves write about code, such as "build is not defined", are sent as they are (the list is in `errorMonitoring.js`). Of any other, only the kind of error and its place in our files are sent, with `[text]` for the rest. Errors of browser extensions are not reported.
+
+**Limits:** five reports for each page somebody opens, and 200 new errors in a day for everybody together. An error is deleted 30 days after it was first seen, when the next report comes in; one that still happens starts again. Whoever wants to can send made-up errors, and with enough of them keep the real ones out. Take them as hints, and an empty table not as proof that all is well.
+
+**Looking at them:** nobody can read the table through the site. In the SQL editor of the Supabase dashboard, weekly and after a deploy (§9):
+
+```sql
+select last_seen, times, page, message, stack, signed_in, user_agent
+from public.client_errors order by last_seen desc limit 50;
+```
+
+Errors that a page catches and shows, such as "Could not load this project", are not in there. They are only in the browser's console.
 
 **Why not a third-party service (Sentry, etc.) instead**: not ruled out permanently — if error volume or team size grows, a dedicated tool's stack-trace grouping and alerting genuinely earns its keep. At today's scale (solo/small-scale, per §3), it's an extra account, an extra script tag to add to the CSP `script-src` (§9's "CSP footprint" item), and a dependency this app doesn't otherwise have, for a problem the existing backend already solves adequately.
 
@@ -109,15 +112,39 @@ Recurring things worth checking periodically, not because anything is currently 
 
 | Item | Frequency | What to check |
 |---|---|---|
-| `client_errors` table (§7, once implemented) | Weekly, or after any deploy touching a high-traffic page | New rows since the last check — anything recurring or new since the last deploy? |
+| `client_errors` table (§7) | Weekly, or after any deploy touching a high-traffic page | New rows since the last check — anything recurring or new since the last deploy? |
 | Supabase JS client (§6) | Occasionally | Is a newer Supabase JS client version available? Worth the upgrade? |
 | Account deletions (§10.16) | Weekly, until alerts are connected | `select * from public.account_deletion_health();` — does anything need a person? |
+| Room and traffic (§9.1) | Monthly | How far are the database, the files and the traffic from what the plan includes? |
 | Backups (§13) | Monthly | How old is the newest backup, is there a copy on another device, and has one been restored as a test? Also whether the project's plan still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
 | SMTP/email provider | Once, before real signup volume | Supabase's default email service has strict rate limits — confirm custom SMTP is configured before relying on password-reset/signup emails at any scale (tracked as **L9**) |
 | Domain/SSL | Rarely (Cloudflare auto-renews) | Spot-check the site is still serving over valid HTTPS |
 | `robots.txt`/`sitemap.xml` accuracy | When new public pages are added | New static pages (e.g. a new category) should be added to `sitemap.xml`; new private/account pages should be added to `robots.txt`'s disallow list, matching the pattern in `docs/DEPLOYMENT.md` §11 |
 | Dead code / duplication | Periodically | Phase 9C found real recurrence of "imported but fully dead" CSS and duplicated utilities even after an earlier (8D) cleanup pass — worth an occasional fresh audit rather than assuming one cleanup pass is permanent |
 | CSP footprint | Whenever a new external resource is added | Any new external script/font/API host must be added to `_headers`' CSP *before* the code that uses it ships, or it will be silently blocked in production (verify via the same meta-tag/temporary-header technique used during Phase 9D implementation — see `docs/DEPLOYMENT.md` §10) |
+
+### 9.1 Room and traffic
+
+The Free plan [includes](https://supabase.com/pricing) 500 MB of database, 1 GB of files and 5 GB of traffic a month (seen on 2026-12-23). In the SQL Editor:
+
+```sql
+select pg_size_pretty(pg_database_size(current_database())) as database,
+    (select pg_size_pretty(coalesce(sum((metadata ->> 'size')::bigint), 0)) from storage.objects) as files;
+```
+
+The traffic is only in the dashboard, under Usage. `supabase/schedules/size-alerts` can send an email at 80 % of the first two; it is not installed.
+
+If it gets tight: find out what takes the room, before deleting anything.
+
+```sql
+select relname, pg_size_pretty(pg_total_relation_size(oid)) as size from pg_class
+where relkind = 'r' order by pg_total_relation_size(oid) desc limit 10;
+
+select owner_id, count(*) as files, pg_size_pretty(sum((metadata ->> 'size')::bigint)) as size
+from storage.objects group by owner_id order by sum((metadata ->> 'size')::bigint) desc limit 10;
+```
+
+One account far above the others: look at what it does (§8). Otherwise the site has grown, and the adult owner decides about a paid plan.
 
 ## 10. Account deletion (manual, staff-run)
 
@@ -285,6 +312,7 @@ A few old files have no recorded owner and no link to any account, so neither th
 | `component_submissions.submitted_by` | Cascade | " |
 | `saved_setup_categories.user_id` | Cascade | " |
 | `account_deletion_challenges.user_id` | Cascade | " |
+| `agreements.user_id` | Cascade | What they agreed to, and when |
 | `notifications.recipient_id` / `.actor_id` | Cascade | Both directions; actor-direction rows removed from OTHER users' history too |
 | `content_reports.reviewed_by` | `SET NULL` (anonymized) | Reports they reviewed survive, attribution removed |
 | `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design. The message and `page_url` stay as they were, and can name the person |
@@ -841,7 +869,7 @@ A deleted account cannot be restored from inside the app, and restoring a whole 
 
 ### 13.3 Error-monitoring provider (not selected in this PR)
 
-- §7 already documents a working, unimplemented design (`client_errors` table, INSERT-only RLS, global error handler) — reused here, not duplicated. A future third-party provider remains an option per §7's own "not ruled out permanently" note, to be selected later.
+- §7 describes what is built (`client_errors`). A future third-party provider remains an option per §7's own "not ruled out permanently" note, to be selected later.
 - **Do not select, sign up for, or configure any provider in this PR.** No DSN, API key, or project identifier — real or placeholder-that-looks-real — belongs in this repository until a provider is actually chosen and authorized.
 - **Required approval**: creating an external monitoring account, or adding any DSN/webhook/API key to the codebase or Cloudflare Pages environment variables, requires explicit adult-owner authorization first.
 

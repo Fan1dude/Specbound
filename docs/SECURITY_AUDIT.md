@@ -6,7 +6,7 @@ What protects Specbound, how each protection is tested, what is still to do, and
 
 **This repository is public.** If something is still open on the live site, it does not belong in here: tell the owner privately, fix it, and only then write down what holds now.
 
-**Keeping it up to date:** a new table or function makes the test behind §4 fail until both are updated, and so does an access rule that changes what its six people can do. That test does not see which single columns may change, nor what triggers refuse; the tests of `0054`, `0055`, `0056`, `0059` and `0060`, among others, do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
+**Keeping it up to date:** a new table, function or rule for files makes the test behind §4 fail until it has a line there, and so does an access rule that changes what its six people can do with the rows it tries. Update §4 at the same time; nothing checks that. The test does not see which single columns may change, nor what triggers refuse; the tests of `0054`, `0055`, `0056`, `0059` and `0060`, among others, do. Go through §5 and §6 at the end of each milestone, and §2 whenever a new service, sign-in method or server function is added.
 
 ---
 
@@ -48,7 +48,7 @@ What protects Specbound, how each protection is tested, what is still to do, and
 | Supabase's API, called directly | Row Level Security, rights per function, limits (`0060`). **Cloudflare never sees these requests**, so nothing that is set up there can protect them |
 | Uploads | Storage policies (`0017`, `0055`), size and number per person (`0060`) |
 | Edge Functions (`supabase/functions/`) | Sign-in is checked first; the recovery function needs its own secret, compared in constant time |
-| Links that people paste, which `product-metadata` opens | Refuses private addresses, checks every redirect again, reads 2 MB at most |
+| Links that people paste, which `product-metadata` opens | Refuses private addresses, checks every redirect again, reads 2 MB at most and for 10 seconds, and 100 links an hour for each person (`0066`) |
 | Pull requests and CI | Read-only rights, no secrets, fixed versions (`docs/CI.md`) |
 | The owner's accounts: GitHub, Supabase, Cloudflare, mail | Their own two-step sign-in. **Whoever gets in there is past everything else in this document** |
 
@@ -93,7 +93,7 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Linked accounts (Discord) | The owner; everybody if shown | The owner: show, hide, remove |
 | Drafts, their pictures, own setup categories | The owner | The owner |
 | Builds, versions, their pictures, comments | Everybody if public, otherwise the owner | Nobody |
-| Likes, saved builds, notifications | The owner | Nobody |
+| Likes, saved builds, notifications, what they agreed to | The owner | Nobody |
 | Reports and feedback | Who sent it, moderators, staff | Nobody |
 | Roles | The person, moderators, staff | Nobody |
 | Moderation record | Moderators, staff | Nobody |
@@ -102,21 +102,22 @@ The rules as they are meant, for direct access to tables and files. `supabase/te
 | Profile pictures | Everybody | The owner adds and replaces |
 | Pictures of drafts | The owner | The owner |
 | Pictures of versions | Everybody if the build is public, otherwise the owner | The owner adds and replaces |
-| Deletion jobs, legal holds, invitations, view counts, write counts | Nobody | Nobody |
+| Deletion jobs, legal holds, invitations, view counts, write counts, which agreements are required, errors in the browser | Nobody | Nobody |
 
 "Nobody" means that it happens only through a database function that checks who is asking. The same test calls each of them as all six people, and with the owner's things:
 
 | What a function does | Who can |
 |---|---|
-| Publish, restore an older version, show or hide, delete a build | The owner |
+| Publish, write and correct a Build Log, restore an older version, show or hide, archive, delete a build | The owner |
 | Comment | Everybody signed in, on public builds; the owner on private ones too |
 | Delete a comment | Who wrote it, and the owner of the build |
-| Like, save, follow, report, send feedback, use an invitation | Everybody signed in, for themselves |
+| Like, save, follow, report, send feedback, use an invitation, agree to the terms | Everybody signed in, for themselves |
 | Mark notifications as read, connect Discord, delete an account | The person, for themselves. Deleting needs the password again |
 | Close reports and feedback, give and take community roles | Moderators, staff |
 | Give and take the roles of moderator and staff, legal holds | Staff. Nobody can give themselves a role |
 | Decide about suggested parts | Catalog moderators |
 | The activity feed, roles shown in profiles, counting a view | Everybody, for public builds |
+| Report an error in the browser | Everybody |
 | Ask whether somebody is a moderator, staff or a catalog moderator | Everybody signed in |
 
 Moderators cannot read private builds; that is on purpose. Nobody can list who liked or saved a build. Its owner only gets a notification.
@@ -158,9 +159,9 @@ Most important first. The second column says what holds once the pull request is
 | Two-step sign-in for GitHub, Supabase, Cloudflare and the mail account behind them, and a second owner in the Supabase organization | These accounts are past every rule in the database, and losing the only one locks everybody out | Owner |
 | Make and test regular backups (#51), and turn on the alerts (#47) | The Free plan has no backups | Owner |
 | Go through the settings in Supabase's dashboard once: at least 8 characters on the server too; the old password or a recent sign-in to change it; email links that expire within an hour; the size and type limits of the picture bucket (`docs/OPERATIONS.md` §14). What the site does not use stays off, such as sign-in without an account and S3 access to Storage | They are not in this repository, so nothing here can check them. Supabase recommends the first three | Owner |
-| Compare the live database with the migrations once, with `supabase db diff --remote --schema public,storage`, and look at Supabase's Security Advisor | §4 is proven for local copies. The oldest migration was written afterwards (`docs/DATABASE.md`) | Owner approves, then code |
+| Look at Supabase's Security Advisor once | It knows settings that no test here sees. The database itself was compared with the migrations on 2026-12-23: the rules about who may do what are the same (`docs/DATABASE.md`) | Owner |
 | Protect `main` on GitHub: only through pull requests, and only when the checks pass | What reaches `main` goes live at once | Owner |
-| An alarm for the size of the database and Storage, and for the traffic | Somebody should hear about it before a quota of the plan is reached | Code, then owner |
+| Turn on the alarm for the size of the database and Storage (`supabase/schedules/size-alerts`), after the alerts of #47. Look at the traffic by hand (`docs/OPERATIONS.md` §9.1) | Somebody should hear about it before a quota of the plan is reached | Owner |
 | Make it easier to report a weakness in private: GitHub's *private vulnerability reporting* and a short `SECURITY.md` | `SECURITY.md` is written: write to support@specboundapp.com, not in a public issue. Left: switch the GitHub feature on ([how](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository)) | Owner |
 
 ### Next
@@ -172,7 +173,6 @@ Most important first. The second column says what holds once the pull request is
 | Know about trouble before people write in: an uptime check, failed background jobs, errors in the browser (`docs/OPERATIONS.md` §7) | The Free plan also pauses a project after a quiet week | Code, then owner |
 | Next step of HTTPS-only (HSTS): one week, then a month, then a year. With it, `base-uri 'none'` | Five minutes was meant as a first try | Owner, then code |
 | Update the Supabase library after #57, through the monthly pull requests | It is several versions behind | Code |
-| Count requests to `product-metadata` in the database, as in `0060`. Give up on slow requests there and in the website | One place for all limits | Code |
 
 ### Later
 

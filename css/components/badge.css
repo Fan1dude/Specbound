@@ -24,6 +24,11 @@
     text-transform: uppercase;
 }
 
+/* Above a title it needs some air. */
+.hero-badge:has(+ h1) {
+    margin-bottom: var(--space-1);
+}
+
 .badge-outline {
     background: transparent;
     border-color: var(--color-border-strong);

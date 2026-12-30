@@ -117,11 +117,14 @@ form.addEventListener("submit", async event => {
         // now-unneeded record is cleared right below instead.
         saveContinuationState({ technology: category, title });
 
-        // requireAuth() only navigates away when there's no user; on that
-        // path this function's own state doesn't matter anymore (the
-        // page is leaving), so nothing past this point needs to run.
         const user = await requireAuth(buildLoginContinuationPath(category));
-        if (!user) return;
+
+        if (!user) {
+            // The page is leaving, or says that it could not find out who is
+            // signed in. Either way, whoever opens it again gets both fields back.
+            window.history.replaceState(null, "", `?technology=${encodeURIComponent(category)}`);
+            return;
+        }
 
         // Already authenticated -- the continuation record written above
         // was never needed for this attempt, so it's cleared here rather

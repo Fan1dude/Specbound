@@ -63,6 +63,10 @@
     white-space: nowrap;
 }
 
+.notification-row.is-unread .notification-row-time {
+    color: var(--text);
+}
+
 .notifications-load-more-wrap {
     display: flex;
     justify-content: center;

@@ -1,6 +1,6 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
-import { searchBuilds, searchBuildsByTitle, searchBuildsByCategoryIds } from "../../repositories/buildRepository.js";
-import { searchProfiles, getProfilesByIds } from "../../repositories/profileRepository.js";
+import { searchBuilds, searchBuildsByTitle, searchBuildsByCategoryIds, searchBuildsByTag } from "../../repositories/buildRepository.js";
+import { searchProfiles, attachBuildProfiles } from "../../repositories/profileRepository.js";
 import { resolveBuildImageUrls, resolveAvatarUrls } from "../../repositories/mediaRepository.js";
 import { searchTechnologies } from "../../config/technologies/index.js";
 import { BlueprintFeed } from "../../components/BlueprintFeed.js";
@@ -9,7 +9,7 @@ import { escapeHtml } from "../../utils/escapeHtml.js";
 
 const DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
-const VALID_SCOPES = new Set(["all", "build", "creator", "category"]);
+const VALID_SCOPES = new Set(["all", "build", "creator", "category", "tag"]);
 
 loadNavbar("../");
 loadFooter("../");
@@ -59,8 +59,9 @@ function normalizeScope(value) {
     return VALID_SCOPES.has(value) ? value : "all";
 }
 
-function isActiveQuery(value) {
-    return value.trim().length >= MIN_QUERY_LENGTH;
+// A tag can be one letter, such as "C", and links here.
+function isActiveQuery(value, scope) {
+    return value.trim().length >= (scope === "tag" ? 1 : MIN_QUERY_LENGTH);
 }
 
 function updateUrlParams(trimmed, scope) {
@@ -91,16 +92,16 @@ function runQuery(rawValue, rawScope, { updateUrl }) {
     // "All" shows two distinct sections (Builders, Blueprints) — never
     // mixed into one ambiguous list. Every other scope shows exactly one.
     const showBuilders = scope === "all" || scope === "creator";
-    const showBlueprints = scope === "all" || scope === "build" || scope === "category";
+    const showBlueprints = scope === "all" || scope === "build" || scope === "category" || scope === "tag";
 
     buildersSection.hidden = !showBuilders;
     blueprintsSection.hidden = !showBlueprints;
 
-    if (!isActiveQuery(trimmed)) {
+    if (!isActiveQuery(trimmed, scope)) {
         latestRequestId += 1;
 
         if (showBuilders) showMessage(buildersList, "Type at least 2 characters to search for builders.");
-        if (showBlueprints) showBlueprintsMessage("Type at least 2 characters to search.");
+        if (showBlueprints) showBlueprintsMessage(scope === "tag" ? "Type a tag to search." : "Type at least 2 characters to search.");
         return;
     }
 
@@ -166,6 +167,8 @@ async function loadBlueprints(query, scope, requestId) {
         } else if (scope === "category") {
             const matchedTechnologyIds = searchTechnologies(query).map(technology => technology.id);
             results = await searchBuildsByCategoryIds(matchedTechnologyIds);
+        } else if (scope === "tag") {
+            results = await searchBuildsByTag(query);
         } else {
             results = await searchBuilds(query);
         }
@@ -180,7 +183,7 @@ async function loadBlueprints(query, scope, requestId) {
     if (requestId !== latestRequestId) return;
 
     try {
-        results = await attachCreators(await resolveBuildImageUrls(results));
+        results = await attachBuildProfiles(results, resolveBuildImageUrls(results));
     } catch (error) {
         if (requestId !== latestRequestId) return;
 
@@ -197,23 +200,6 @@ async function loadBlueprints(query, scope, requestId) {
         `Nothing matched "${query}" — try a different term or browse by category.`,
         "search"
     );
-}
-
-// Every user_id across the *result* builds needs a profile attached for
-// the card (creator name/avatar) — not just the ones that matched via
-// username, since a build can match on title/description/category with
-// a completely different author. One batch lookup, not N+1.
-async function attachCreators(builds) {
-    if (!builds.length) return builds;
-
-    const uniqueUserIds = [...new Set(builds.map(build => build.user_id).filter(Boolean))];
-    const profiles = await getProfilesByIds(uniqueUserIds);
-    const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
-
-    return builds.map(build => ({
-        ...build,
-        profiles: profilesById.get(build.user_id) || null
-    }));
 }
 
 function renderBlueprintFeed(builds, emptyTitle, emptyDescription, emptyIcon) {

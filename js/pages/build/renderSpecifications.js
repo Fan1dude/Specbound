@@ -13,7 +13,7 @@ export function renderSpecifications(specifications) {
     if (!container) return;
 
     if (specifications === null) {
-        container.innerHTML = `<p>Specifications were not recorded for this revision.</p>`;
+        container.innerHTML = `<p>Specifications were not recorded for this version.</p>`;
         return;
     }
 

@@ -102,6 +102,7 @@
 
 .feedback-card-category-badge {
     flex: 0 0 auto;
+    color: var(--text);
 }
 
 .feedback-card-submitter-link {

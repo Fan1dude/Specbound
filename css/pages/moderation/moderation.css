@@ -70,6 +70,7 @@
 
 .report-card-type-badge {
     flex: 0 0 auto;
+    color: var(--text);
 }
 
 .report-card-target-link,

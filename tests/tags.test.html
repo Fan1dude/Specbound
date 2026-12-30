@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tags</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <h1>Tags</h1>
+    <ul id="buildTags" class="build-tags" aria-label="Tags" hidden></ul>
+
+    <h2 id="editorTitle"></h2>
+    <input id="fieldTitle"><textarea id="fieldDescription"></textarea><select id="fieldCategory"></select>
+    <input id="fieldTags"><p id="fieldTagsProblem" hidden></p>
+    <select id="fieldStatus"><option value="planning"></option></select>
+    <input id="fieldProgress" type="range"><output id="fieldProgressValue"></output>
+
+    <script type="module">
+        import { areTagsValid, parseTags, toTagText } from "../js/services/draftValidation.js";
+        import { renderTags } from "../js/pages/build/renderTags.js";
+        import { renderOverviewSection } from "../js/pages/editor/renderOverviewSection.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const text = value => toTagText(parseTags(value));
+
+        // --- What is saved ----------------------------------------------------
+        const eleven = "a,b,c,d,e,f,g,h,i,j,k";
+        test("spaces, # and capitals do not matter", text(" #ESP32 ,  Raspberry \n Pi,, # quiet ") === "esp32,raspberry pi,quiet", text(" #ESP32 ,  Raspberry \n Pi,, # quiet "));
+        test("the same tag is saved once", text("Oak, oak") === "oak");
+        test("nothing stays nothing", text(" , #, ") === "" && text(null) === "");
+        test("c# keeps its #", text("C#") === "c#");
+        test("no more than ten", !areTagsValid(parseTags(eleven)) && text(eleven) === "a,b,c,d,e,f,g,h,i,j");
+        test("none that is too long", !areTagsValid(parseTags(`${"x".repeat(31)}, oak`)) && text(`${"x".repeat(31)}, oak`) === "oak");
+        test("thirty characters are fine", areTagsValid(parseTags("x".repeat(30))));
+
+        // --- In the editor -------------------------------------------------------
+        const saves = [];
+        const field = document.getElementById("fieldTags");
+        const problem = document.getElementById("fieldTagsProblem");
+        const type = value => { field.value = value; field.dispatchEvent(new Event("input")); };
+        const leave = () => field.dispatchEvent(new Event("change"));
+        const overview = renderOverviewSection({ tags: "oak,esp32" }, { scheduleSave: fields => saves.push(fields) });
+
+        test("the editor shows the saved tags", field.value === "oak, esp32", field.value);
+        type("oak, esp32, ");
+        test("a comma alone saves nothing", saves.length === 0);
+        type("oak, esp32, Quiet ");
+        test("a new tag is saved", saves.at(-1)?.tags === "oak,esp32,quiet", JSON.stringify(saves));
+        test("the field is left alone while typing", field.value === "oak, esp32, Quiet ");
+        leave();
+        test("and tidied up afterwards", field.value === "oak, esp32, quiet", field.value);
+        type(eleven); leave();
+        test("too many: the builder is told, and nothing they typed is gone", !problem.hidden && field.value === eleven);
+        type("oak"); 
+        test("and the note goes when it fits", problem.hidden && saves.at(-1).tags === "oak");
+        overview.applyFields({ tags: "ash,<b>" });
+        test("restored text is shown", field.value === "ash, <b>");
+        overview.applyFields({ title: "x" });
+        test("another field leaves the tags alone", field.value === "ash, <b>");
+
+        // --- On the project page ---------------------------------------------------
+        const list = document.getElementById("buildTags");
+        renderTags("raspberry pi,<img src=x>,c#");
+        const links = [...list.querySelectorAll("a")];
+        test("every tag is a link to its search", !list.hidden && links.length === 3
+            && links[0].getAttribute("href") === "../search.html?scope=tag&q=raspberry%20pi"
+            && links[2].getAttribute("href").endsWith("q=c%23"), list.innerHTML);
+        test("a tag is shown as text", links[1].textContent === "<img src=x>" && !list.querySelector("img"));
+        test("large enough to touch", links.every(link => link.getBoundingClientRect().height >= 24));
+        for (const none of ["", null, undefined]) {
+            renderTags(none);
+            test(`no tags (${none}): nothing is shown`, list.hidden && getComputedStyle(list).display === "none" && !list.children.length);
+        }
+
+        // --- Report -----------------------------------------------------------
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`tags.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

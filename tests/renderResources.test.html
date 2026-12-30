@@ -50,7 +50,7 @@
         // --- Case 1: revision-snapshot null vs. empty-array conventions,
         // unrelated to this fix but must remain correct. -----------------------
         renderResources(null);
-        test("resources === null shows the \"not recorded for this revision\" message", container.textContent.includes("not recorded for this revision"));
+        test("resources === null shows the \"not recorded for this version\" message", container.textContent.includes("not recorded for this version"));
 
         renderResources([]);
         test("an empty array shows \"No resources added yet.\"", container.textContent.includes("No resources added yet."));

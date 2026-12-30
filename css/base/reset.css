@@ -8,8 +8,21 @@
     box-sizing: border-box;
 }
 
+/* What gets the focus must not end up behind the navbar, which stays on top. */
 html {
-    scroll-behavior: smooth;
+    scroll-padding-top: 95px;
+}
+
+@media (max-width: 700px) {
+    html {
+        scroll-padding-top: 160px;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
 }
 
 body {

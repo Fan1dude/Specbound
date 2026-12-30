@@ -7,8 +7,13 @@
 }
 
 .empty-state h1,
+.empty-state h2,
 .empty-state h3 {
     margin-bottom: 12px;
+}
+
+.empty-state h2 {
+    font-size: 1.4rem;
 }
 
 .empty-state p {

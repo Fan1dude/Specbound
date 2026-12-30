@@ -3,7 +3,9 @@ import { formatCategory } from "../../utils/formatCategory.js";
 import { avatarInitial } from "../../utils/avatarInitial.js";
 import { hydrateProgressBars } from "../../utils/progressBar.js";
 
-export async function renderBuild(build, latestRevision = null, { editDraftId = null } = {}) {
+// Throws if the page can't be drawn. Returns when the picture is there: its
+// address takes a request, and nothing else should wait for it.
+export function renderBuild(build, latestRevision = null, { editDraftId = null } = {}) {
     const username =
         build.profiles?.username || "Specbound Member";
 
@@ -33,9 +35,10 @@ export async function renderBuild(build, latestRevision = null, { editDraftId = 
 
     renderHero(build, username, updatedDate);
     renderCreator(build, username);
-    await renderCoverImage(build);
     renderOverview(build, formatStatus(build.status), version, progress, updatedDate);
     renderActions(editDraftId);
+
+    return renderCoverImage(build);
 }
 
 // Renders build.html from a specific historical build_revisions row
@@ -58,13 +61,13 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
     const username = build.profiles?.username || "Specbound Member";
     const hasSnapshot = Boolean(revision.snapshot_title);
 
-    setText("buildTitle", hasSnapshot ? revision.snapshot_title : (build.title || "Untitled Blueprint"));
-    setText("buildCategory", hasSnapshot ? formatCategory(revision.category) : "Not recorded for this revision");
+    setText("buildTitle", hasSnapshot ? revision.snapshot_title : (build.title || "Untitled project"));
+    setText("buildCategory", hasSnapshot ? formatCategory(revision.category) : "Not recorded for this version");
     setText(
         "buildDescription",
         hasSnapshot
-            ? (revision.snapshot_description || "No description was recorded for this revision.")
-            : "This revision was published before per-revision snapshots were captured — the project's content at that point wasn't recorded."
+            ? (revision.snapshot_description || "No description was recorded for this version.")
+            : "This version is from before the content of versions was kept. What the project said then was not recorded."
     );
     // The revision's OWN historical status, not the current build's --
     // these can legitimately differ (a build reopened to In Progress
@@ -87,7 +90,7 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
     renderCreator(build, username);
 
     const cover = revisionMedia.find(media => media.is_cover) || revisionMedia[0] || null;
-    await renderCoverImageFromPath(cover?.storage_path, revision.snapshot_title || build.title);
+    const coverShown = renderCoverImageFromPath(cover?.storage_path, revision.snapshot_title || build.title);
 
     renderOverview(
         build,
@@ -151,7 +154,9 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
         // recorded" for this one field rather than a misleading empty
         // inventory.
         setupInventory: hasSnapshot && revision.setup_inventory ? revision.setup_inventory : null,
-        hasSnapshot
+        hasSnapshot,
+        // A promise: nothing else should wait for the address of the picture.
+        coverShown
     };
 }
 
@@ -170,19 +175,22 @@ async function renderCoverImageFromPath(storagePath, altSource) {
 
     if (url) {
         image.src = url;
-        image.alt = `${altSource || "Blueprint"} cover image`;
+        image.alt = `${altSource || "Project"} cover image`;
     } else {
         image.src = "../../assets/placeholders/default-cover.svg";
-        image.alt = "Default Blueprint cover";
+        image.alt = "Default project cover";
     }
 
     image.style.display = "block";
 }
 
 function renderHero(build, username, updatedDate) {
+    const archivedBadge = document.getElementById("buildArchived");
+    if (archivedBadge) archivedBadge.hidden = !build.archived_at;
+
     setText(
         "buildTitle",
-        build.title || "Untitled Blueprint"
+        build.title || "Untitled project"
     );
 
     setText(
@@ -265,11 +273,11 @@ async function renderCoverImage(build) {
     if (url) {
         image.src = url;
         image.alt =
-            `${build.title || "Blueprint"} cover image`;
+            `${build.title || "Project"} cover image`;
     } else {
         image.src =
             "../../assets/placeholders/default-cover.svg";
-        image.alt = "Default Blueprint cover";
+        image.alt = "Default project cover";
     }
 
     image.style.display = "block";
@@ -402,27 +410,27 @@ function normalizeVersion(version) {
 function formatStatus(status) {
     switch (status) {
         case "planning":
-            return "Blueprint";
+            return "Planning";
 
         case "building":
         case "in_progress":
-            return "Project";
+            return "In Progress";
 
         case "completed":
-            return "Completed Build";
+            return "Completed";
 
         case "paused":
             return "Paused";
 
         default:
-            return "Blueprint";
+            return "Planning";
     }
 }
 
 // A historical revision's status is null when it was published before
 // migration 0042 added build_revisions.status -- "not recorded," not
 // "planning." formatStatus()'s own default case falls back to
-// "Blueprint" (a display label for a real, current, unknown status),
+// "Planning" (a display label for a real, current, unknown status),
 // which would misrepresent a genuinely-missing historical value as a
 // specific one, so this is a distinct null-check rather than reusing
 // that default.

@@ -77,6 +77,14 @@
     line-height: 1;
     letter-spacing: -.04em;
     margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Until the profile is there: its name says "Loading...", and grey cards stand
+   where the sections come. */
+.profile-page.is-loading > :not(.profile-hero, .profile-loading),
+.profile-page:not(.is-loading) > .profile-loading {
+    display: none;
 }
 
 /* Milestone 22 §5 — the one additive item this milestone adds to the
@@ -142,6 +150,18 @@
     font-size: 1rem;
     line-height: 1;
     padding: 0;
+    min-width: 24px;
+    min-height: 24px;
+    align-items: center;
+    justify-content: center;
+}
+
+.manage-roles-grant select {
+    min-width: 0;
+}
+
+.manage-roles-item {
+    color: var(--text);
 }
 
 .manage-roles-grant {
