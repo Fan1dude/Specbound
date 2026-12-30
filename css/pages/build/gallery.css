@@ -27,6 +27,7 @@
 
 .gallery-item-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-1);
     padding: var(--space-1) var(--space-2);

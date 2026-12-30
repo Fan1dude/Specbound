@@ -1,3 +1,10 @@
+/* While the draft loads, nothing in the form can be used yet (edit.html keeps it
+   inert), so only the title is shown, which says that it is loading. */
+.editor-page[inert] > :not(.editor-header),
+.editor-page[inert] .editor-header-actions {
+    visibility: hidden;
+}
+
 .editor-page {
     width: min(1200px, 92%);
     margin: 0 auto;
@@ -10,6 +17,7 @@
 
 .editor-header-status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
     margin-bottom: var(--space-1);
@@ -30,6 +38,7 @@
 
 .editor-header-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
 }
@@ -296,4 +305,21 @@
 
 .editor-danger-zone-action p {
     max-width: 46ch;
+}
+
+.editor-header h1 {
+    min-width: 0;
+}
+
+/* All four tabs fit, so that nobody has to find out that the row scrolls. */
+@media (max-width: 700px) {
+    #editorTabs {
+        justify-content: space-between;
+        gap: 0;
+    }
+
+    #editorTabs .tab {
+        margin-right: 0;
+        font-size: clamp(.8rem, 3.9vw, 1rem);
+    }
 }

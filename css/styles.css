@@ -3,6 +3,7 @@
 @import url("./base/foundation.css");
 @import url("./base/typography.css");
 @import url("./base/animations.css");
+@import url("./base/high-contrast.css");
 
 @import url("./layout/navbar.css");
 @import url("./layout/footer.css");
@@ -52,3 +53,4 @@
 @import url("./pages/build/setup-inventory.css");
 @import url("./pages/search/search.css");
 @import url("./pages/moderation/moderation.css");
+@import url("./components/small-links.css");

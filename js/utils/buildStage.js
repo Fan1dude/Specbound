@@ -5,28 +5,27 @@
 // copy of this mapping. Must stay in sync with
 // js/services/draftValidation.js's CANONICAL_STATUSES (the four values a
 // client can ever WRITE) — "building" is kept here only as a defensive,
-// read-only legacy alias for "in_progress" (grouped as "Project", same as
-// BlueprintCard has always done), for any not-yet-migrated historical
+// read-only legacy alias for "in_progress" (grouped the same way BlueprintCard has always done), for any not-yet-migrated historical
 // revision snapshot; nothing should ever write it again (see
 // draftValidation.js's own comment on this exact point).
 export function getBuildStage(status) {
     switch (status) {
         case "planning":
             return {
-                label: "Blueprint",
+                label: "Planning",
                 className: "is-planning"
             };
 
         case "building":
         case "in_progress":
             return {
-                label: "Project",
+                label: "In Progress",
                 className: "is-project"
             };
 
         case "completed":
             return {
-                label: "Completed Build",
+                label: "Completed",
                 className: "is-completed"
             };
 
@@ -38,7 +37,7 @@ export function getBuildStage(status) {
 
         default:
             return {
-                label: "Blueprint",
+                label: "Planning",
                 className: "is-planning"
             };
     }

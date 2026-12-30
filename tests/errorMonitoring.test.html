@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Error monitoring</title>
+</head>
+<body>
+    <h1>Error monitoring</h1>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const blobUrl = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+
+        window.__sent = [];
+        const source = await (await fetch("../js/core/errorMonitoring.js")).text();
+        const load = () => import(blobUrl(source.replace(
+            '"../repositories/errorRepository.js"',
+            `"${blobUrl("export async function reportClientError(report) { window.__sent.push(report); throw new Error('offline'); }")}"`
+        )));
+        const { redact } = await load();
+
+        // --- What a report must not say -------------------------------------
+        const keeps = (text, expected) => test(`"${text.slice(0, 60)}"`, redact(text) === expected, redact(text));
+        for (const harmless of [
+            "Cannot read properties of null (reading 'title')",
+            "Cannot read properties of undefined (reading '0')",
+            "Can't find variable: loadBuild",
+            "undefined is not an object (evaluating 'build.title')",
+            'can\'t access property "title", build is null',
+            "renderSetupInventorySection is not a function",
+            "Failed to fetch"
+        ]) keeps(harmless, harmless);
+        keeps("Uncaught TypeError: a.b is not a function", "a.b is not a function");
+        for (const secret of [
+            `Unexpected token 'M', "My secret "... is not valid JSON`,
+            `invalid input syntax for type uuid: "Ann's desk at 12 Elm St"`,
+            "URL constructor: my private words is not a valid URL.",
+            "my private words is not a function",
+            "Failed to fetch /pages/updatePassword.html?token_hash=abcdefghijklmnop",
+            "Cannot read properties of null (reading 'my secret')",
+            "my secret\nFailed to fetch",
+            "Cannot read properties of null (reading '555.123.4567')",
+            "q7Zk2vRt9LmXw4Bn8Hs3Yd6Pf1Gc5Jt0Ka2Ve7Uo9 is not defined",
+            "No access for ann@example.test",
+            "JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_def expired"
+        ]) keeps(secret, "[text]");
+        test("a very long text does not take long", (() => {
+            const start = performance.now();
+            redact("a".repeat(5_000_000));
+            return performance.now() - start < 200;
+        })());
+
+        // --- What is reported -------------------------------------------------
+        // Listeners of this page would show these errors as its own.
+        const send = (type, detail) => window.dispatchEvent(Object.assign(new Event(type), detail));
+        const makeError = (message, stack) => Object.assign(new Error(message), { stack });
+        const own = `at loadBuild (${location.origin}/js/pages/build/loadBuild.js?v=secret:42:13)`;
+
+        history.replaceState(null, "", "?user=ann");
+        send("error", { error: makeError("One", `Error: One "secret"\n    ${own}\n    at x (chrome-extension://abc/y.js:1:1)\nsave@${location.origin}/js/a.js:7:1`) });
+        const [first] = window.__sent;
+        test("the page, without what comes after the ?", first?.page === location.pathname && !JSON.stringify(first).includes("ann"), JSON.stringify(first));
+        test("our own places in the code, from Chrome and from Firefox, and nothing else",
+            first?.stack === "at loadBuild (/js/pages/build/loadBuild.js:42:13)\nat save (/js/a.js:7:1)", first?.stack);
+        test("the kind of error, and its place where the text could be private",
+            first?.message === "Error: [text] at loadBuild (/js/pages/build/loadBuild.js:42:13)", first?.message);
+
+        send("error", { error: makeError("One", own) });
+        test("the same error is reported once", window.__sent.length === 1);
+        send("error", { error: makeError("Extension", "at x (chrome-extension://abc/y.js:1:1)") });
+        send("error", { message: "Script error." });
+        send("error", {});
+        test("nothing for extensions, or where nothing is known", window.__sent.length === 1, JSON.stringify(window.__sent));
+
+        send("unhandledrejection", { reason: { message: "Load failed" } });
+        send("unhandledrejection", { reason: "Just text" });
+        send("unhandledrejection", { reason: undefined });
+        test("promises count too, whatever they were rejected with", window.__sent.slice(1).map(sent => sent.message).join() === "Load failed,[text]", JSON.stringify(window.__sent));
+
+        send("error", { error: Object.assign(makeError("One", own), { name: "Ann" }) });
+        test("a kind that no browser has is left out", window.__sent.at(-1).message.startsWith("[text] at loadBuild"), window.__sent.at(-1).message);
+
+        for (let n = 0; n < 20; n++) send("error", { error: makeError(`loop${n} is not defined`, own) });
+        await new Promise(done => setTimeout(done, 50));
+        test("a page sends five at most, also when they cannot be delivered", window.__sent.length === 5, window.__sent.length);
+
+        // --- Report -----------------------------------------------------------
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`errorMonitoring.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

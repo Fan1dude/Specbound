@@ -34,7 +34,7 @@ export async function renderFollow(profile, currentUser) {
         button.setAttribute("aria-pressed", "false");
         button.textContent = "Sign In to Follow";
         button.onclick = () => {
-            window.location.href = "../login.html";
+            window.location.href = "/pages/login.html";
         };
         return;
     }
@@ -102,7 +102,7 @@ function renderCounts(followersCount, followingCount) {
 
     el.innerHTML = `
         <a href="followers.html?user=${encodeURIComponent(userId)}" class="profile-follow-count">
-            <strong>${formatCount(followersCount)}</strong> Followers
+            <strong>${formatCount(followersCount)}</strong> ${Number(followersCount) === 1 ? "Follower" : "Followers"}
         </a>
 
         <a href="following.html?user=${encodeURIComponent(userId)}" class="profile-follow-count">

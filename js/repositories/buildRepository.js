@@ -101,7 +101,7 @@ export async function getNewestBuilds(limit = 12) {
 
 const SEARCH_RESULT_LIMIT = 60;
 
-// Public builds only, matched against title/description/category directly,
+// Public builds only, matched against title/description/category/tags directly,
 // or against the builder's username via a separate profiles lookup first
 // (builds.user_id references auth.users, not profiles — there's no FK for
 // PostgREST to embed a join through, same reasoning as
@@ -127,7 +127,8 @@ export async function searchBuilds(query) {
     const orConditions = [
         `title.ilike.${quotedPattern}`,
         `description.ilike.${quotedPattern}`,
-        `category.ilike.${quotedPattern}`
+        `category.ilike.${quotedPattern}`,
+        `tags.ilike.${quotedPattern}`
     ];
 
     if (matchingUserIds.length) {
@@ -163,6 +164,30 @@ export async function searchBuildsByTitle(query) {
         .select("*")
         .eq("visibility", "public")
         .ilike("title", likePattern)
+        .order("created_at", { ascending: false })
+        .limit(SEARCH_RESULT_LIMIT);
+
+    if (error) throw error;
+
+    return data || [];
+}
+
+export async function searchBuildsByTag(query) {
+    const tag = query.trim().replace(/^#+/, "");
+
+    if (!tag) return [];
+
+    const builds = supabase
+        .from("builds")
+        .select("*")
+        .eq("visibility", "public");
+
+    // One letter is part of nearly every tag, so only a tag of its own counts.
+    const found = [...tag].length === 1
+        ? builds.filter("tags", "imatch", `(^|,)${tag.replace(/[\\^$.|?*+()[\]{}]/, "\\$&")}(,|$)`)
+        : builds.ilike("tags", `%${escapeLikeSpecialChars(tag)}%`);
+
+    const { data, error } = await found
         .order("created_at", { ascending: false })
         .limit(SEARCH_RESULT_LIMIT);
 

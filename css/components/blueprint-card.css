@@ -100,6 +100,7 @@
     background: rgba(9, 11, 17, 0.76);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: var(--radius-pill);
+    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
 
     font-size: var(--font-size-xs);
@@ -137,20 +138,16 @@
     gap: var(--space-1);
 }
 
-/* Technical/numeric data — see docs/MILESTONE_10_BRAND_REFRESH_ARCHITECTURE.md
-   §2. A version number is exactly the kind of value this typeface is
-   reserved for. */
-.blueprint-card-version {
-    color: var(--text-muted);
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-mono);
-    font-weight: var(--font-weight-medium);
+.blueprint-card-topline .badge {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .blueprint-card-body h3 {
     margin: var(--space-2) 0 var(--space-1);
     font-size: var(--font-size-xl);
     line-height: var(--line-height-heading);
+    overflow-wrap: anywhere;
 }
 
 .blueprint-card-body h3 a {
@@ -256,15 +253,25 @@
     font-size: var(--font-size-xs);
 }
 
+/* Each part has room for a dot before it. At the start of a line that room is
+   outside of the card's text and cut off, so no line starts with a dot. */
 .blueprint-card-meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    margin-left: calc(-1 * var(--space-2));
+    clip-path: inset(0 0 0 var(--space-2));
+}
+
+.blueprint-card-meta > span {
+    position: relative;
+    padding-left: var(--space-2);
 }
 
 .blueprint-card-views::before {
     content: "\00b7";
-    margin-right: var(--space-2);
+    position: absolute;
+    left: 6px;
 }
 
 .blueprint-card-link {
@@ -289,5 +296,14 @@
     .blueprint-card-footer {
         align-items: flex-start;
         flex-direction: column;
+    }
+}
+
+/* The date and the views each stay in one piece as long as they fit on a line.
+   In a narrow card, such as four in a row, the link goes on the next line. */
+@media (min-width: 701px) {
+    .blueprint-card-footer {
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-2);
     }
 }

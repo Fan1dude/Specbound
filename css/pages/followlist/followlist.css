@@ -79,7 +79,9 @@
 }
 
 .follow-row-username {
+    min-width: 0;
     font-weight: 700;
+    overflow-wrap: anywhere;
 }
 
 .follow-row-btn {
@@ -104,9 +106,17 @@
         align-items: flex-start;
     }
 
+    .follow-list-back {
+        white-space: normal;
+    }
+
     .follow-row {
         flex-direction: column;
         align-items: flex-start;
         gap: 12px;
+    }
+
+    .follow-row-profile {
+        max-width: 100%;
     }
 }

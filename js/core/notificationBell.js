@@ -122,8 +122,12 @@ export async function initNotificationBell(container, { user, pathPrefix = "" })
             if (count > 0) {
                 badge.textContent = count > 99 ? "99+" : String(count);
                 badge.hidden = false;
+                // The label replaces what is inside the button, so without the
+                // number in it a screen reader never says that there is news.
+                bellButton.setAttribute("aria-label", `Notifications, ${badge.textContent} unread`);
             } else {
                 badge.hidden = true;
+                bellButton.setAttribute("aria-label", "Notifications");
             }
         } catch (error) {
             console.error("Unread notification count error:", error);

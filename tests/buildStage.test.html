@@ -32,15 +32,15 @@
         const { getBuildStage } = await import("../js/utils/buildStage.js");
 
         const expected = {
-            planning: { label: "Blueprint", className: "is-planning" },
-            in_progress: { label: "Project", className: "is-project" },
+            planning: { label: "Planning", className: "is-planning" },
+            in_progress: { label: "In Progress", className: "is-project" },
             paused: { label: "Paused", className: "is-paused" },
-            completed: { label: "Completed Build", className: "is-completed" },
+            completed: { label: "Completed", className: "is-completed" },
             // Legacy, read-only-alias values -- must never be written
             // again (see draftValidation.js's CANONICAL_STATUSES comment),
             // but a not-yet-migrated historical snapshot could still carry
             // one.
-            building: { label: "Project", className: "is-project" }
+            building: { label: "In Progress", className: "is-project" }
         };
 
         for (const [status, expectation] of Object.entries(expected)) {
@@ -65,7 +65,7 @@
 
             test(
                 `unrecognized status (${JSON.stringify(status)}) falls back to Blueprint/is-planning`,
-                result.label === "Blueprint" && result.className === "is-planning",
+                result.label === "Planning" && result.className === "is-planning",
                 JSON.stringify(result)
             );
         }

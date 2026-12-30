@@ -8,49 +8,49 @@ import { getSavedBuildRefs } from "../../repositories/savedRepository.js";
 import { resolveBuildImageUrls } from "../../repositories/mediaRepository.js";
 import { renderWorkshop } from "./renderWorkshop.js";
 import { renderErrorState } from "../../utils/listState.js";
+import { chooseNext, listProjects } from "./chooseNext.js";
+
+let latestLoad = 0;
 
 export async function loadWorkshop() {
+    // Archiving loads the page again. If two of these overlap, the older answer
+    // must not replace the newer one.
+    const load = ++latestLoad;
+
+    try {
+        await showLatest(load);
+    } catch (error) {
+        console.error("Workshop error:", error);
+        if (load === latestLoad) showWorkshopUnavailable();
+    }
+}
+
+async function showLatest(load) {
     const user = await requireAuth("login.html");
 
     if (!user) return;
 
-    // Primary: My Projects and Continue Building are both derived from
+    // None of these needs another's answer, so all are asked at once. The
+    // projects are primary: My Projects and Continue Building are both derived from
     // this — unlike drafts/saved (genuinely independent sections), a
     // failure here means there's no primary content to show at all, so
     // it gets a real page-level error state instead of a per-section
     // fallback that would misleadingly look like "you have no projects."
-    let rawBuilds;
-
-    try {
-        rawBuilds = await getMyBuilds(user.id);
-    } catch (error) {
-        console.error("Workshop projects load error:", error);
-        showWorkshopUnavailable();
-        return;
-    }
-
-    // Secondary: only used for the greeting text ("Welcome back, {name}")
-    // — the profile-link href below uses user.id directly, not this.
-    let profile = null;
-
-    try {
-        profile = await getProfile(user.id);
-    } catch (error) {
-        console.error("Workshop profile load error:", error);
-    }
-
-    // Secondary: accepted by renderWorkshop() but not currently rendered
-    // anywhere on the page — isolated the same as every other secondary
-    // fetch here regardless, so a failure can't take down the page.
-    let revisionCount = 0;
-
-    try {
-        revisionCount = await getMyRevisionCount(user.id);
-    } catch (error) {
-        console.error("Workshop revision count load error:", error);
-    }
-
-    const [drafts, savedBuilds] = await Promise.all([
+    const [rawBuilds, profile, revisionCount, drafts, savedBuilds] = await Promise.all([
+        getMyBuilds(user.id).catch(error => {
+            console.error("Workshop projects load error:", error);
+            return null;
+        }),
+        // Secondary: the greeting and the profile checklist.
+        getProfile(user.id).catch(error => {
+            console.error("Workshop profile load error:", error);
+            return null;
+        }),
+        // Secondary: one of the three numbers.
+        getMyRevisionCount(user.id).catch(error => {
+            console.error("Workshop revision count load error:", error);
+            return 0;
+        }),
         // Drafts depend on the Milestone 4A migration having been applied.
         // Don't let a missing table break the rest of the workshop page —
         // treat it as "no drafts yet" and let the create/edit flow surface
@@ -69,39 +69,50 @@ export async function loadWorkshop() {
         })
     ]);
 
+    if (!rawBuilds) {
+        if (load === latestLoad) showWorkshopUnavailable();
+        return;
+    }
+
     // Every build here belongs to the current user (getMyBuilds() filters
     // to user_id = user.id) — attach the profile already fetched above
     // directly, rather than a batch getProfilesByIds() call for a set of
     // ids that's always just [user.id].
-    const builds = await resolveBuildImageUrls(
-        rawBuilds.map(build => ({ ...build, profiles: profile }))
-    );
-    const latestBuild = builds[0] || null;
+    const ownBuilds = rawBuilds.map(build => ({ ...build, profiles: profile }));
+    const nextBuild = chooseNext(listProjects(ownBuilds, drafts))?.build;
 
-    // Secondary: only feeds the Continue Building card's progress bar,
-    // which already renders sensible defaults (0%, "v0.1") when this is
-    // null — a failure here shouldn't block the rest of an otherwise-
-    // successful page load.
-    let latestRevision = null;
+    const [builds, nextStep] = await Promise.all([
+        resolveBuildImageUrls(ownBuilds),
+        // Secondary: what the builder wrote down as the next step in the last
+        // Build Log. Without it the card still says which project it is.
+        nextBuild
+            ? getLatestBuildRevision(nextBuild.id).then(log => log?.next_step || null, error => {
+                console.error("Workshop next step load error:", error);
+                return null;
+            })
+            : null
+    ]);
+    const projects = listProjects(builds, drafts);
+    const next = chooseNext(projects);
 
-    if (latestBuild) {
-        try {
-            latestRevision = await getLatestBuildRevision(latestBuild.id);
-        } catch (error) {
-            console.error("Workshop latest revision load error:", error);
-        }
-    }
+    if (load !== latestLoad) return;
 
     renderWorkshop({
         user,
         profile,
         builds,
         revisionCount,
-        drafts,
-        latestBuild,
-        latestRevision,
-        savedBuilds
+        projects,
+        next,
+        nextStep,
+        savedBuilds,
+        onChanged: loadWorkshop
     });
+    showPage();
+}
+
+function showPage() {
+    document.getElementById("main")?.classList.remove("is-loading");
 }
 
 function showWorkshopUnavailable() {
@@ -122,6 +133,8 @@ function showWorkshopUnavailable() {
     const stats = document.getElementById("workshopStats");
 
     if (stats) stats.innerHTML = "";
+
+    showPage();
 }
 
 // Saved projects are a build_id list (saved_builds) joined against builds
@@ -148,5 +161,5 @@ async function loadSavedBuilds(userId) {
         .map(ref => buildsById.get(ref.build_id))
         .filter(Boolean);
 
-    return resolveBuildImageUrls(await attachBuildProfiles(orderedBuilds));
+    return attachBuildProfiles(orderedBuilds, resolveBuildImageUrls(orderedBuilds));
 }

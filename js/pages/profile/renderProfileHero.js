@@ -18,8 +18,9 @@ const LINK_FIELDS = [
 ];
 
 export async function renderProfileHero(profile, discordConnection = null, roles = []) {
-    const username = profile?.username || "Creator";
+    const username = profile?.username || "Builder";
 
+    document.title = `${username} | Specbound`;
     document.getElementById("profileUsername").textContent = username;
 
     renderRoleBadges(document.getElementById("profileRoles"), roles);

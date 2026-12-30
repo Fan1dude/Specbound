@@ -18,12 +18,15 @@ import { isSafeHttpUrl } from "../utils/safeUrl.js";
 // helps the user fix what they typed.
 const GENERIC_FALLBACK_MESSAGE = "We couldn't fill in details from this link. You can enter them manually below.";
 
+// The function itself gives up after 10 seconds.
+const TIME_LIMIT_MS = 20000;
+
 const REASON_MESSAGES = {
     invalid: "Enter a valid http:// or https:// URL.",
     unsupported: "We don't support pulling details from this link yet. You can enter them manually below.",
     timeout: GENERIC_FALLBACK_MESSAGE,
     blocked: GENERIC_FALLBACK_MESSAGE,
-    rate_limited: "You've tried this a few times — wait a minute and try again, or enter the details manually.",
+    rate_limited: "You've looked up a lot of links. Try again in an hour, or enter the details manually below.",
     auth_required: GENERIC_FALLBACK_MESSAGE
 };
 
@@ -39,7 +42,8 @@ export async function fetchProductMetadata(url) {
     }
 
     const { data, error } = await supabase.functions.invoke("product-metadata", {
-        body: { url }
+        body: { url },
+        timeout: TIME_LIMIT_MS
     });
 
     if (error) {

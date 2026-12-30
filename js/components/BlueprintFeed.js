@@ -8,8 +8,8 @@ export function BlueprintFeed({
     builds = [],
     pathPrefix = "",
     layout = "grid",
-    emptyTitle = "No Blueprints Found",
-    emptyDescription = "There are no Blueprints to display yet.",
+    emptyTitle = "No Projects Found",
+    emptyDescription = "There are no projects to show yet.",
     emptyIcon = "document"
 }) {
     const target =

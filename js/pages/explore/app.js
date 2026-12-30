@@ -27,6 +27,11 @@ const clearFilters = document.getElementById("clearFilters");
 const technologyFilters =
     document.getElementById("technologyFilters");
 
+const filterToggle = document.getElementById("filterToggle");
+const filterSummary = document.getElementById("filterSummary");
+const filterPanelBody = document.getElementById("filterPanelBody");
+const filterDone = document.getElementById("filterDone");
+
 const categoryButtons =
     document.querySelectorAll(".filter-pill");
 
@@ -37,6 +42,8 @@ const searchSuggestions =
     document.getElementById("searchSuggestions");
 
 let allBuilds = [];
+// Until the projects are there, "0 results" would not be true.
+let isLoaded = false;
 let activeCategory = "all";
 let activeLifecycle = "all";
 let activeTechnologyFilterValues = {};
@@ -55,14 +62,15 @@ if (categoryParam) {
     if (matchingButton) {
         activeCategory = categoryParam;
         setActiveButton(categoryButtons, matchingButton);
+        updateFilterSummary();
     }
 }
 
 async function initExplore() {
     try {
-        allBuilds = await resolveBuildImageUrls(
-            await attachBuildProfiles(await getNewestBuilds(100) || [])
-        );
+        const newest = await getNewestBuilds(100) || [];
+        allBuilds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
+        isLoaded = true;
         renderTechnologyFilters();
         render();
     } catch (error) {
@@ -73,7 +81,7 @@ async function initExplore() {
             builds: [],
             pathPrefix: "../",
             layout: "grid",
-            emptyTitle: "Unable to Load Blueprints",
+            emptyTitle: "Could Not Load Projects",
             emptyDescription:
                 "Something went wrong while loading the discovery feed.",
             emptyIcon: "warning"
@@ -182,6 +190,9 @@ function renderFilterField(filter) {
 }
 
 function render() {
+    updateFilterSummary();
+    if (!isLoaded) return;
+
     let builds = [...allBuilds];
 
     const search = searchInput.value.toLowerCase().trim();
@@ -323,7 +334,48 @@ function sortBuilds(builds) {
 function updateResultCount(count) {
     resultCount.textContent =
         `${count} ${count === 1 ? "Result" : "Results"}`;
+    filterDone.textContent =
+        `Show ${count} ${count === 1 ? "result" : "results"}`;
 }
+
+// While the filters are folded away, their button says which ones are set.
+function updateFilterSummary() {
+    const set = [];
+
+    if (activeCategory !== "all") {
+        set.push(document.querySelector(".filter-pill.active").textContent);
+    }
+
+    if (statusFilter.value !== "all") {
+        set.push(statusFilter.selectedOptions[0].textContent);
+    }
+
+    technologyFilters
+        .querySelectorAll("[data-technology-filter]")
+        .forEach(field => {
+            if (field.value.trim()) {
+                set.push(field.selectedOptions?.[0].textContent ?? field.value);
+            }
+        });
+
+    filterSummary.textContent = set.map(text => text.trim()).join(" · ");
+}
+
+// Only matters where the filters stand above the results (explore.css).
+function setFiltersOpen(isOpen) {
+    filterPanelBody.classList.toggle("is-open", isOpen);
+    filterToggle.setAttribute("aria-expanded", String(isOpen));
+}
+
+filterToggle.addEventListener("click", () => {
+    setFiltersOpen(!filterPanelBody.classList.contains("is-open"));
+});
+
+filterDone.addEventListener("click", () => {
+    setFiltersOpen(false);
+    resultCount.focus();
+    resultCount.scrollIntoView({ block: "start" });
+});
 
 function setActiveButton(buttons, selectedButton) {
     buttons.forEach(button => {
@@ -481,6 +533,11 @@ function getBuildSearchScore(build, query) {
     const categoryScore =
         getRelevanceScore(build.category, query) * 0.75;
 
+    const tagScores = (build.tags || "")
+        .split(",")
+        .filter(Boolean)
+        .map(tag => getRelevanceScore(tag, query) * 1.2);
+
     const specificationScores = Object.values(specs)
         .filter(isSpecEntryFilled)
         .map(value =>
@@ -492,6 +549,7 @@ function getBuildSearchScore(build, query) {
         descriptionScore,
         creatorScore,
         categoryScore,
+        ...tagScores,
         ...specificationScores,
         0
     );

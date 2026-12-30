@@ -200,6 +200,23 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="fieldTags">Tags</label>
+                    <p class="field-description" id="fieldTagsDescription">
+                        Optional. Words that help others find this project, with
+                        commas between them. For example: esp32, walnut, quiet
+                    </p>
+                    <input
+                        id="fieldTags"
+                        type="text"
+                        autocomplete="off"
+                        aria-describedby="fieldTagsDescription"
+                    >
+                    <p class="field-hint" id="fieldTagsProblem" role="alert" hidden>
+                        A project has room for 10 tags of up to 30 characters. What does not fit is not saved.
+                    </p>
+                </div>
+
+                <div class="form-group">
                     <label for="fieldStatus">Status</label>
                     <select id="fieldStatus" autocomplete="off">
                         <option value="planning">Planning</option>
@@ -243,14 +260,14 @@
             >
                 <div class="section-heading">
                     <h2>Danger Zone</h2>
-                    <p>An irreversible action for this project's published build.</p>
+                    <p>An irreversible action for your published project.</p>
                 </div>
 
                 <div class="editor-danger-zone-action">
                     <div>
-                        <h3>Delete Published Build</h3>
+                        <h3>Delete Published Project</h3>
                         <p class="text-secondary">
-                            Permanently removes the public build, its revisions,
+                            Permanently removes the public project, its Build Logs,
                             comments, likes, and saves. Your editable draft and
                             its images will remain.
                         </p>
@@ -261,7 +278,7 @@
                         id="deletePublishedBuildBtn"
                         class="btn btn-danger"
                     >
-                        Delete Published Build
+                        Delete Published Project
                     </button>
                 </div>
             </div>

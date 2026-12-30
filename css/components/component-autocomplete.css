@@ -52,6 +52,12 @@
     color: var(--text-muted);
 }
 
+/* On the tinted ground of the chosen one, the muted colour is too faint (4.15:1). */
+.component-autocomplete-option:hover small,
+.component-autocomplete-option.is-active small {
+    color: var(--text);
+}
+
 .component-autocomplete-state {
     padding: 14px;
 

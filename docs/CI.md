@@ -2,7 +2,7 @@
 
 Status: Authoritative. Added Milestone 17, 2026-07-29.
 
-This document describes what runs automatically on every push/PR (`.github/workflows/ci.yml`), what the CI tooling under `tools/ci/` does, and — just as importantly — what still requires manual browser verification. It does not change local development: opening HTML files directly, or serving the repo with `.claude/nocache_server.py`, still works exactly as before. CI tooling is only needed to run the automated checks described below; it is not a build step for the site itself (see `docs/DEPLOYMENT.md`).
+This document describes what runs automatically on every push/PR (`.github/workflows/ci.yml`), what the CI tooling under `tools/ci/` does, and — just as importantly — what still requires manual browser verification. It does not change local development: serve the repo with `.claude/nocache_server.py`. CI tooling is only needed to run the automated checks described below; it is not a build step for the site itself (see `docs/DEPLOYMENT.md`).
 
 ---
 
@@ -47,9 +47,21 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 **No Supabase secrets are used or required.** The two test files that reference `../core/supabase.js` (`tests/searchBuilds.test.html`, `tests/legacyImageUrlCompatibility.test.html`) do so through the existing "blob-URL module rewriting" pattern already used elsewhere in the suite: they fetch the real source file under test, rewrite its `"../core/supabase.js"` import string to point at an in-file mock (constructed as a `Blob` URL), and import the rewritten module. No real network call to Supabase happens in any test: the runner blocks every request that is not for its own server.
 
+### `whole-pages` (installs `playwright` + headless Chromium)
+
+**`tools/ci/check-pages.js`** opens every page of the site as a whole, on a phone and on a desktop, signed out and signed in. Its people, projects and answers are made up (`tools/ci/lib/made-up-site.js`); the real project is never asked. The script's first lines list what it looks for: console errors, what [axe-core](https://github.com/dequelabs/axe-core) finds, text that gets lost when it is spaced out or twice as large, focus that cannot be seen (also in high contrast) and things that keep moving.
+
+- One view: `node tools/ci/check-pages.js phone followers`. With `PICTURES=<folder>` it also saves pictures to look at.
+- A new page needs a view in the list at the top of the script; without one the check fails. A request that the made-up site does not know is reported too, so a new table or function has to be added there.
+- It is no replacement for a person with a screen reader or a real phone ([`REAL_DEVICE_CHECK.md`](REAL_DEVICE_CHECK.md)).
+
+### `other-browsers` (installs `playwright`, Firefox and WebKit)
+
+The same suite in three more browsers: Firefox, WebKit, and WebKit with the screen, touch and name of an iPhone. WebKit is the engine of Safari, so this finds much of what only goes wrong there. It is **not** Safari, and no phone: the keyboard on the screen, the bars that come and go, saving to the Home Screen, choosing a photo and VoiceOver have to be tried on a real one ([`REAL_DEVICE_CHECK.md`](REAL_DEVICE_CHECK.md)). To run one here: `node tools/ci/run-tests.js webkit`. Safari starts a module before the styles are there, so the runner lets every test wait until its page has loaded.
+
 ### `edge-function-tests` (installs Deno)
 
-Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site.
+Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site; Deno lets them reach this machine only.
 
 ### `database-tests` (installs the Supabase CLI, uses Docker)
 
@@ -100,7 +112,7 @@ The Edge Function tests need Deno:
 
 ```bash
 cd supabase/functions
-deno test --no-lock .
+deno test --no-lock --allow-net=127.0.0.1 .
 ```
 
 The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares, with everything in it**, so they run only if you say so:
@@ -122,10 +134,10 @@ This is the explicit boundary between "automated, runs on every push" and "revie
 |---|---|---|
 | The hosted Supabase project: its dashboard settings, its data, and which migrations and functions it really has | CI builds a local stack from the repository and has no access to the project | `docs/OPERATIONS.md`, and the checks listed for each migration in `supabase/migrations.md` |
 | The pages together with a real Supabase stack | The browser tests replace Supabase with a mock, and the database tests do not open pages | By hand, on a local stack |
-| Actual visual rendering, layout, contrast as rendered by a real browser engine | The syntax/reference checks are static-analysis only; they don't render anything | `docs/BRAND.md`'s WCAG AA contrast verification (Milestone 14) and the accessibility audit (Milestone 18) — both done via live browser testing, not CI |
-| Cross-browser/cross-device behavior | CI only runs headless Chromium | Not currently covered by any automated or manual process beyond ad hoc spot checks during development |
+| Whether a page looks right | `check-pages.js` finds missing contrast and lost text, not something that is merely ugly or in the wrong place | By eye, with the pictures that `check-pages.js` can save |
+| Whole pages in Firefox and Safari, and any real phone | `check-pages.js` runs in Chromium only; the test suite runs in all three engines | `docs/REAL_DEVICE_CHECK.md` |
 | Runtime-constructed asset/URL references (template-literal paths) | Outside what a regex-based static check can see (§2's known limitation) | Not currently covered — flagged here as a real gap, not silently assumed safe |
-| Keyboard navigation, focus visibility, screen-reader behavior | Requires an actual input device / assistive tech, not just a headless DOM | `docs/milestones/MILESTONE_8D_ARCHITECTURE.md` (Milestone 8D's manual audit) and Milestone 18's accessibility audit |
+| Using a whole page with only a keyboard, or with a screen reader | `check-pages.js` sees that focus is visible and that things have names, not whether the order and the words make sense | `docs/REAL_DEVICE_CHECK.md` for VoiceOver; the audits of Milestones 8D and 18 |
 
 ---
 
