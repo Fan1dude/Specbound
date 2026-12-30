@@ -82,7 +82,7 @@ supabase/
   migrations.md  Human-readable migration log and status tracker
 tests/           Browser-based regression tests (tests/*.test.html)
 tools/ci/        CI scripts (syntax, references, accessibility, CSP, domain checks)
-tools/backup/    Encrypted backups of the database and Storage (proposed, not in use)
+tools/backup/    Encrypted backups of the database and Storage (in use since 2026-12-24, before each release)
 docs/            Architecture, deployment, and setup documentation
 ```
 
