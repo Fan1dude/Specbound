@@ -312,6 +312,7 @@ A few old files have no recorded owner and no link to any account, so neither th
 | `saved_setup_categories.user_id` | Cascade | " |
 | `account_deletion_challenges.user_id` | Cascade | " |
 | `agreements.user_id` | Cascade | What they agreed to, and when |
+| `write_counts.user_id` | Cascade | For the limits of `0060` and `0066`: how often they wrote last, for each kind, and since when |
 | `notifications.recipient_id` / `.actor_id` | Cascade | Both directions; actor-direction rows removed from OTHER users' history too |
 | `content_reports.reviewed_by` | `SET NULL` (anonymized) | Reports they reviewed survive, attribution removed |
 | `feedback_submissions.user_id` | `SET NULL` (anonymized) | Existing Milestone 26 privacy design. The message and `page_url` stay as they were, and can name the person |
@@ -323,7 +324,7 @@ A few old files have no recorded owner and no link to any account, so neither th
 | `moderation_actions.actor_id` | `SET NULL` (anonymized) | Audit rows survive, attribution removed (since `0045`) |
 | `legal_holds.placed_by` / `.released_by` | `SET NULL` | |
 | `legal_holds.user_id`, `account_deletion_jobs.former_user_id`, `moderation_actions.target_id`, `content_reports.target_id` | Kept | No FK, on purpose: these records outlive the account and still hold its id |
-| `build_view_cooldowns.viewer_key` | Kept, **not on purpose** | When this account last viewed each public build, stored under its id. Self-service deletion leaves it too. Needs a migration |
+| `build_view_cooldowns.viewer_key` | Deleted by the worker | Since `0057`. When this account last viewed each public build. No FK: the key holds the id as text |
 | `auth.audit_log_entries` | Kept, if it is switched on | Supabase Auth's own log, which holds the email address. Empty in production (checked 2026-12-23) |
 | `storage.objects` | Removed by the worker, or left for a person | See §10.8 |
 

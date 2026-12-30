@@ -89,6 +89,8 @@ function runQuery(rawValue, rawScope, { updateUrl }) {
         updateUrlParams(trimmed, scope);
     }
 
+    document.title = trimmed ? `${trimmed} | Search | Specbound` : "Search | Specbound";
+
     // "All" shows two distinct sections (Builders, Blueprints) — never
     // mixed into one ambiguous list. Every other scope shows exactly one.
     const showBuilders = scope === "all" || scope === "creator";

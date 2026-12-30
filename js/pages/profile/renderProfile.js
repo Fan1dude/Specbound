@@ -89,6 +89,8 @@ function setHidden(id, hidden) {
 }
 
 export function renderProfileError() {
+    document.title = "Builder Archive unavailable | Specbound";
+
     const username = document.getElementById("profileUsername");
     if (username) username.textContent = "Builder Archive unavailable";
 
