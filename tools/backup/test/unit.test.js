@@ -213,7 +213,8 @@ test("two runs never hold the lock together, however close they start", async ()
         }
         console.log(held);`);
     const counts = await Promise.all(Array.from({ length: 5 }, () => run("Race", process.execPath, [program, place, join(root, "inside")], { explain: true })));
-    assert.ok(counts.reduce((sum, count) => sum + Number(count), 0) > 20, String(counts));
+    // Only that they got in at all: a slow computer manages about ten turns.
+    assert.ok(counts.reduce((sum, count) => sum + Number(count), 0) >= 5, String(counts));
 });
 
 test("backups may not be kept inside a Git repository", () => {

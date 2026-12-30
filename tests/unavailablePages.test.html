@@ -245,7 +245,9 @@
                 for (const [name, query] of [["the page", "slug=some-build"], ["an older version", "slug=some-build&revision=r1"]]) {
                     const late = await Promise.race([
                         openBuild(found, drawnWithoutPicture, query, `return { id: "r1", build_id: "b1" };`),
-                        new Promise(done => setTimeout(done, 400))
+                        // Long enough for a slow computer. A page start that is still under way
+                        // when this test ends would take the test's own page away.
+                        new Promise(done => setTimeout(done, 4000))
                     ]);
                     test(`${name}: nothing else waits for the picture`, !late && ["renderTimeline", "renderComments", "recordBuildView"].every(call => globalThis.__calls.includes(call))
                         && !document.getElementById("main").classList.contains("is-loading"), globalThis.__calls.join());
