@@ -798,7 +798,11 @@ Whichever monitoring approach is eventually live — the `client_errors` table t
 
 Approved change: bucket `project-images`, allowed MIME type `image/jpeg` only, file-size limit 10 MB. Existing RLS policies (`docs/STORAGE_ARCHITECTURE.md`, `0017`) remain unchanged — this is a bucket-level constraint, not a policy change. These limits affect new uploads only; existing objects already in the bucket are unaffected and remain accessible exactly as before.
 
+**Tried out on 2026-12-30, on a local copy only** (made-up data, never production): with both settings on, the bucket took JPEG files up to 9.9 MB and refused a 10.5 MB JPEG (413) and PNG, WebP, SVG and HTML files (415). Publishing, updating and changing a profile picture worked in Chrome and in an iPhone emulation. The website that is live since Release 2 also uploads nothing but JPEG, so the change does not have to wait for Release 3.
+
 ### 14.1 Pre-change inventory (read-only)
+
+As read on 2026-12-30: no size limit and no list of types is set. The bucket holds 32 PNG files (the last from 2026-07-15), 14 JPEG files and one of an unknown type; the largest is 2.2 MB. They stay as they are.
 
 - Note the bucket's current MIME-type/size configuration (or lack thereof) via the Supabase dashboard, for later comparison.
 - Spot-check a sample of existing objects' content-types — confirms the "existing objects unaffected" assumption holds for what's actually in the bucket today, not just in theory.
@@ -812,8 +816,8 @@ Set allowed MIME types to `image/jpeg` and the file-size limit to 10 MB, via Sup
 Run all five, in a disposable/test account where practical:
 
 1. A valid `image/jpeg` upload through the normal editor UI succeeds.
-2. An invalid MIME type (e.g. `.png`, `.webp`) is rejected with a clear error, not a silent failure.
-3. An oversized file (>10 MB) is rejected.
+2. A `.png` or `.webp` chosen in the editor **also succeeds**: the website turns every picture into a JPEG before it uploads it. Only a direct upload that goes around the website is refused.
+3. A direct upload of more than 10 MB is refused. In the editor this cannot be seen, because the website makes pictures smaller first.
 4. Cross-owner access remains rejected exactly as before — confirms the bucket-level limit and RLS are independent layers, neither weakening the other.
 5. An existing (pre-change) file already in the bucket is still readable/servable exactly as before.
 
