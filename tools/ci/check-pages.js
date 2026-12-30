@@ -10,6 +10,7 @@
 //   - nothing cut off or pushed off the page with the text spacing of WCAG 1.4.12,
 //     and with text twice as large (1.4.4)
 //   - nothing that keeps moving when the visitor asked for less motion
+//   - a title that no other page has, so that tabs and bookmarks can be told apart
 //   - focus that can be seen, also in high contrast, where the chosen tab or filter
 //     must stand out too
 //
@@ -223,6 +224,16 @@ async function look(name, size) {
             await page.screenshot({ path: join(process.env.PICTURES, `${name.replace(/[^\w]+/g, "-")}-${size}.png`), fullPage: !(await page.locator("dialog[open]").count()) });
         }
 
+        // Filters stay the same page.
+        const title = await page.title();
+        const address = path.replace("?category=pc_build", "");
+        const other = titles.get(title) ?? address;
+        titles.set(title, other);
+        if (other !== address) found.push(`has the title of ${other}: "${title}"`);
+        // A page about one thing names it.
+        const generic = readFileSync(join(ROOT, path.split("?")[0]), "utf8").match(/<title>(.*?)<\/title>/)[1];
+        if (/[?&](slug|user|draft|q)=/.test(path) && title === generic) found.push(`does not say in its title what it is about: "${title}"`);
+
         const moving = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect.getComputedTiming().iterations === Infinity).map((animation) => animation.animationName ?? "a transition"));
         if (moving.length) found.push(`keeps moving: ${[...new Set(moving)].join(", ")}`);
 
@@ -257,6 +268,7 @@ async function look(name, size) {
     return [...new Set(found)].map((one) => `${name} (${size}): ${one}`);
 }
 
+const titles = new Map(); // title: the address that has it
 const jobs = names.flatMap((name) => sizes.map((size) => [name, size]));
 const total = jobs.length;
 await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, async () => {
