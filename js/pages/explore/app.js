@@ -3,6 +3,7 @@ import { getNewestBuilds } from "../../repositories/buildRepository.js";
 import { attachBuildProfiles } from "../../repositories/profileRepository.js";
 import { resolveBuildImageUrls } from "../../repositories/mediaRepository.js";
 import { BlueprintFeed } from "../../components/BlueprintFeed.js";
+import { renderErrorState, clearListState } from "../../utils/listState.js";
 import {
     getTechnology,
     getTechnologyFilters
@@ -19,6 +20,7 @@ import {
 loadNavbar("../");
 loadFooter("../");
 
+const exploreGrid = document.getElementById("exploreGrid");
 const resultCount = document.getElementById("resultCount");
 const searchInput = document.getElementById("exploreSearch");
 const statusFilter = document.getElementById("statusFilter");
@@ -71,20 +73,15 @@ async function initExplore() {
         const newest = await getNewestBuilds(100) || [];
         allBuilds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
         isLoaded = true;
+        clearListState(exploreGrid);
         renderTechnologyFilters();
         render();
     } catch (error) {
         console.error("Explore page error:", error);
 
-        BlueprintFeed({
-            container: "#exploreGrid",
-            builds: [],
-            pathPrefix: "../",
-            layout: "grid",
-            emptyTitle: "Could Not Load Projects",
-            emptyDescription:
-                "Something went wrong while loading the discovery feed.",
-            emptyIcon: "warning"
+        renderErrorState(exploreGrid, {
+            message: "Could not load the projects.",
+            onRetry: initExplore
         });
 
         resultCount.textContent = "Unable to load results";

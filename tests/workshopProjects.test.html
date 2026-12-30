@@ -55,7 +55,10 @@
             "repositories/revisionRepository.js": `
                 export async function getLatestBuildRevision(id) { return { next_step: window.__mock.db.nextSteps[id] }; }`,
             "repositories/draftRepository.js": `
-                export async function getMyDrafts() { return window.__mock.db.drafts; }
+                export async function getMyDrafts() {
+                    if (window.__mock.db.noDrafts) throw new Error("made-up failure");
+                    return window.__mock.db.drafts;
+                }
                 export async function setDraftArchived(id, archived) { window.__mock.archive(window.__mock.db.drafts, id, archived); }`,
             "repositories/publishRepository.js": `
                 export async function setBuildArchived(id, archived) { window.__mock.archive(window.__mock.db.builds, id, archived); }`,
@@ -145,7 +148,13 @@
             !main.classList.contains("is-loading") && text("#workshopContinue").includes("Could not load your Workshop"), text("#workshopContinue"));
         main.remove();
         db.nextSteps = {};
+        db.noDrafts = true;
         await loadWorkshop();
+        test("drafts that could not be loaded are not passed over in silence", text("#workshopContinue").includes("Could not load your Workshop"), text("#workshopContinue"));
+        db.noDrafts = false;
+        $("#workshopContinue button").click();
+        await new Promise(done => setTimeout(done, 60));
+        test("Try Again brings them back", text("#workshopDrafts h3") === "Shelf", text("#workshopContinue"));
 
         // --- Archive and restore ---------------------------------------------
         const settled = () => new Promise(done => setTimeout(done, 60));

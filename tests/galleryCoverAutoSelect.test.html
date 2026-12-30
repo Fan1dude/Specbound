@@ -130,6 +130,7 @@
                 .replace('"../../core/toast.js"', `"${blobUrl(toastSrc)}"`)
                 .replace('"../../utils/escapeHtml.js"', `"${escapeHtmlUrl}"`)
                 .replace('"../../utils/modal.js"', `"${modalUrl}"`)
+                .replace('"../../utils/listState.js"', `"${new URL("../js/utils/listState.js", location.href).href}"`)
                 .replace('"../../utils/skeletons.js"', `"${skeletonsUrl}"`);
 
             const mod = await import(blobUrl(rewritten));

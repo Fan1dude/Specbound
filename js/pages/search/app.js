@@ -6,6 +6,7 @@ import { searchTechnologies } from "../../config/technologies/index.js";
 import { BlueprintFeed } from "../../components/BlueprintFeed.js";
 import { CreatorResult } from "../../components/CreatorResult.js";
 import { escapeHtml } from "../../utils/escapeHtml.js";
+import { renderErrorState, clearListState } from "../../utils/listState.js";
 
 const DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -129,7 +130,7 @@ async function loadBuilders(query, requestId) {
         if (requestId !== latestRequestId) return;
 
         console.error("Creator search error:", error);
-        showMessage(buildersList, "Something went wrong while searching for builders. Try again.");
+        showError(buildersList, "Could not search for builders.", () => loadBuilders(query, requestId));
         return;
     }
 
@@ -178,7 +179,7 @@ async function loadBlueprints(query, scope, requestId) {
         if (requestId !== latestRequestId) return;
 
         console.error("Blueprint search error:", error);
-        renderBlueprintFeed([], "Search Unavailable", "Something went wrong while searching. Try again.", "warning");
+        showError(blueprintsList, "Could not search for projects.", () => loadBlueprints(query, scope, requestId));
         return;
     }
 
@@ -190,7 +191,7 @@ async function loadBlueprints(query, scope, requestId) {
         if (requestId !== latestRequestId) return;
 
         console.error("Search result loading error:", error);
-        renderBlueprintFeed([], "Search Unavailable", "Something went wrong while searching. Try again.", "warning");
+        showError(blueprintsList, "Could not search for projects.", () => loadBlueprints(query, scope, requestId));
         return;
     }
 
@@ -214,6 +215,12 @@ function renderBlueprintFeed(builds, emptyTitle, emptyDescription, emptyIcon) {
         emptyDescription,
         emptyIcon
     });
+}
+
+// All results together are one live region already (pages/search.html).
+function showError(container, message, onRetry) {
+    renderErrorState(container, { message, onRetry });
+    clearListState(container);
 }
 
 function showMessage(container, message) {

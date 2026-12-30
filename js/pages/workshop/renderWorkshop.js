@@ -7,6 +7,7 @@ import { showToast } from "../../core/toast.js";
 import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
 import { hydrateProgressBars } from "../../utils/progressBar.js";
 import { icon } from "../../utils/icons.js";
+import { renderErrorState, clearListState } from "../../utils/listState.js";
 import { isResting } from "./chooseNext.js";
 import { renderProfileChecklist } from "./renderProfileChecklist.js";
 
@@ -33,7 +34,7 @@ export function renderWorkshop({ user, profile, builds, revisionCount, projects,
     renderProjectsSection(active.filter(project => project.build), archived.length > 0);
     renderArchivedSection(archived);
     wireArchiveButtons(projects, onChanged);
-    renderSavedSection(savedBuilds);
+    renderSavedSection(savedBuilds, onChanged);
 
     const profileLink = document.getElementById("workshopProfileLink");
 
@@ -293,7 +294,7 @@ function getProjectId(project) {
 // A thin wrapper around the unmodified BlueprintCard, per the approved
 // Milestone 6E proposal — the card itself never changes; "Remove from
 // Saved" lives in a sibling element around it instead.
-function renderSavedSection(savedBuilds) {
+function renderSavedSection(savedBuilds, onRetry) {
     const countHeading = document.getElementById("workshopSavedCount");
     const container = document.getElementById("workshopSaved");
 
@@ -301,7 +302,7 @@ function renderSavedSection(savedBuilds) {
 
     if (savedBuilds === null) {
         countHeading.textContent = "Saved Projects";
-        container.innerHTML = `<p class="text-secondary">Could not load your saved projects. Try refreshing the page.</p>`;
+        renderErrorState(container, { message: "Could not load your saved projects.", onRetry });
         return;
     }
 
@@ -310,6 +311,7 @@ function renderSavedSection(savedBuilds) {
     // renderComments.js's comment array.
     let saved = [...savedBuilds];
 
+    clearListState(container);
     renderList();
 
     function renderList() {

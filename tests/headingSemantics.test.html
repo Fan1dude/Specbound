@@ -198,6 +198,7 @@
                 '"../../repositories/profileRepository.js"': blobUrl(profileRepoMockSrc),
                 '"../../repositories/mediaRepository.js"': blobUrl(mediaRepoMockSrc),
                 '"../../components/BlueprintFeed.js"': blobUrl(blueprintFeedMockSrc),
+                '"../../utils/listState.js"': new URL("../js/utils/listState.js", location.href).href,
                 '"../../utils/escapeHtml.js"': escapeHtmlUrl,
             })) {
                 rewrittenCategorySrc = rewrittenCategorySrc.replaceAll(from, `"${to}"`);
@@ -267,6 +268,7 @@
                 for (const [from, to] of Object.entries({
                     '"../../core/auth.js"': blobUrl(authMockSrc),
                     '"../../repositories/communityRepository.js"': blobUrl(communityMockSrc),
+                    '"../../utils/unavailablePage.js"': new URL("../js/utils/unavailablePage.js", location.href).href,
                     [`"${renderModuleRelativeSpecifier}"`]: blobUrl(renderMockSrc),
                 })) {
                     rewritten = rewritten.replaceAll(from, `"${to}"`);

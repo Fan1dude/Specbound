@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Settings — nothing typed or chosen is lost</title>
+</head>
+<body>
+    <div id="fixture"></div>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const blobUrl = src => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+        const $ = id => document.getElementById(id);
+        const settled = () => new Promise(done => setTimeout(done, 30));
+
+        const page = new DOMParser().parseFromString(await (await fetch("../pages/settings.html")).text(), "text/html").getElementById("main");
+        const appUrl = new URL("../js/pages/settings/app.js", location.href);
+        const source = await (await fetch(appUrl)).text();
+
+        const stubs = {
+            "../../core/layout.js": `export function loadNavbar() {} export function loadFooter() {}`,
+            "../../core/toast.js": `export function showToast(message) { window.__mock.toasts.push(message); }`,
+            "../../core/auth.js": `export async function requireAuth() { return { id: "me", email: "me@example.com" }; }`,
+            "../../repositories/profileRepository.js": `
+                export async function updateAvatarPath() {}
+                export async function getProfileBuilds() {
+                    if (window.__mock.noProjects) throw new Error("made-up failure");
+                    return [{ id: "desk", title: "Desk" }];
+                }`,
+            "../../repositories/mediaRepository.js": `export async function resolveAvatarUrl() { return null; }`,
+            "../../repositories/discordRepository.js": ["getMyDiscordConnection", "linkDiscord", "disconnectDiscord", "setDiscordVisibility", "reconcileDiscordConnection"]
+                .map(name => `export async function ${name}() { return null; }`).join("\n"),
+            "../../services/imageService.js": `export async function uploadAvatar() {}`,
+            "./renderDeleteAccountSection.js": `export function renderDeleteAccountSection() {}`,
+            "../../core/supabase.js": `
+                export const supabase = { from: () => ({
+                    select: () => ({ eq: () => ({ single: () => window.__mock.answers.shift() }) }),
+                    update: values => ({ eq: () => { window.__mock.saved.push(values); return window.__mock.saving; } })
+                }) };`
+        };
+
+        const profile = { data: { id: "me", display_name: "Ana", username: "ana", featured_build_id: "desk" }, error: null };
+
+        async function openSettings(answers, more = {}) {
+            window.__mock = { answers, saved: [], toasts: [], saving: Promise.resolve({ error: null }), ...more };
+            $("fixture").replaceChildren(document.importNode(page, true));
+            // The page waits for its data at the top level, so this is not awaited.
+            import(blobUrl(source.replace(/from "(\.[^"]+)"/g, (_, path) =>
+                `from "${path in stubs ? blobUrl(stubs[path]) : new URL(path, appUrl).href}"`)));
+            for (let i = 0; i < 100 && window.__mock.answers.length === answers.count; i++) await settled();
+            await settled();
+        }
+
+        // --- Before the profile is there --------------------------------------
+        let give;
+        const waiting = [new Promise(done => { give = done; })];
+        waiting.count = 1;
+        await openSettings(waiting);
+        $("displayName").focus();
+        test("nothing can be typed that would be overwritten", $("profileFields").inert && document.activeElement !== $("displayName"));
+        test("nor saved, nor a picture chosen", $("saveProfile").disabled && $("avatar").disabled);
+
+        give(profile);
+        await settled();
+        test("then it opens, filled", !$("profileFields").inert && $("displayName").value === "Ana" && !$("saveProfile").disabled && !$("avatar").disabled);
+
+        // --- Saving --------------------------------------------------------------
+        let saved;
+        window.__mock.saving = new Promise(done => { saved = done; });
+        $("saveProfile").click();
+        $("saveProfile").click();
+        test("the button says that it is saving, and saves once",
+            $("saveProfile").textContent.trim() === "Saving..." && $("saveProfile").disabled && window.__mock.saved.length === 1, window.__mock.saved.length);
+        saved({ error: null });
+        await settled();
+        test("and can be used again after that", $("saveProfile").textContent.trim() === "Save Changes" && !$("saveProfile").disabled);
+        test("the pinned project is saved as chosen", window.__mock.saved[0].featured_build_id === "desk");
+
+        // --- The own projects can't be loaded --------------------------------------
+        const once = [Promise.resolve(profile)];
+        once.count = 1;
+        await openSettings(once, { noProjects: true });
+        test("without the list, the picker says so and is locked", $("featuredBuild").disabled && $("featuredBuild").textContent.includes("Could not load"));
+        $("saveProfile").click();
+        await settled();
+        test("saving then does not unpin the project",
+            window.__mock.saved.length === 1 && !("featured_build_id" in window.__mock.saved[0]) && window.__mock.saved[0].display_name === "Ana", JSON.stringify(window.__mock.saved));
+
+        // --- The profile can't be loaded at first -----------------------------------
+        const second = [Promise.resolve({ data: null, error: { message: "made-up failure" } }), Promise.resolve(profile)];
+        second.count = 2;
+        await openSettings(second);
+        test("after a failure the empty form stays locked", $("profileFields").inert && $("saveProfile").disabled);
+        $("settingsLoadError").querySelector("button").click();
+        await settled();
+        test("Try Again opens it, with the focus in the first field",
+            !$("profileFields").inert && $("displayName").value === "Ana" && document.activeElement === $("displayName"), document.activeElement.outerHTML.slice(0, 80));
+
+        $("fixture").replaceChildren();
+        const passCount = results.filter(result => result.pass).length;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+        console.log(`settingsForm.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

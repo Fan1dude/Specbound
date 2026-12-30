@@ -108,6 +108,7 @@
                 // tests/uploadAuthContinuation.test.html's technology
                 // config imports.
                 '"../../config/technologies/index.js"': new URL("../../config/technologies/index.js", exploreOrigin).href,
+                '"../../utils/listState.js"': new URL("../js/utils/listState.js", location.href).href,
                 '"../../utils/escapeHtml.js"': new URL("../../utils/escapeHtml.js", exploreOrigin).href,
                 '"../../utils/specifications.js"': new URL("../../utils/specifications.js", exploreOrigin).href,
                 '"../../utils/fuzzySearch.js"': new URL("../../utils/fuzzySearch.js", exploreOrigin).href
@@ -297,9 +298,13 @@
 
             const failed = await runScenario(varied, { answer: new Promise((_, no) => { fail = no; }) });
             fail(new Error("made-up failure"));
-            await waitFor(() => failed.feedCalls.length > 0);
+            await waitFor(() => failed.container.querySelector("#exploreGrid button"));
             failed.container.querySelector('[data-category="pc_build"]').click();
-            test("after a failure a filter does not turn it into an empty result", failed.feedCalls.length === 1 && text(failed, "resultCount") === "Unable to load results", text(failed, "resultCount"));
+            test("after a failure a filter does not turn it into an empty result", failed.feedCalls.length === 0 && text(failed, "resultCount") === "Unable to load results", text(failed, "resultCount"));
+            globalThis.__mock.answer = null;
+            failed.container.querySelector("#exploreGrid button").click();
+            await waitFor(() => failed.feedCalls.length > 0);
+            test("Try Again loads the projects, with the filter chosen meanwhile", failed.feedCalls[0].length > 0 && failed.feedCalls[0].every(build => build.category === "pc_build"), JSON.stringify(failed.feedCalls[0].map(build => build.category)));
         }
 
         } catch (crashError) {

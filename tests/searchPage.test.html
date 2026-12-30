@@ -115,6 +115,7 @@
             '"../../components/BlueprintFeed.js"': new URL("BlueprintFeed.js", componentsOrigin).href,
             '"../../components/CreatorResult.js"': new URL("CreatorResult.js", componentsOrigin).href,
             '"../../config/technologies/index.js"': new URL("index.js", configOrigin).href,
+            '"../../utils/listState.js"': new URL("../js/utils/listState.js", location.href).href,
             '"../../utils/escapeHtml.js"': new URL("escapeHtml.js", utilsOrigin).href
         };
 
@@ -316,9 +317,13 @@
         calls.length = 0;
         shouldFail = true;
         setInput("will error");
-        await waitFor(() => blueprintsEl.textContent.toLowerCase().includes("wrong") || blueprintsEl.textContent.toLowerCase().includes("unavailable"), 1000);
-        test("a search failure shows a visible error message, not a silent blank result", blueprintsEl.textContent.toLowerCase().includes("wrong") || blueprintsEl.textContent.toLowerCase().includes("unavailable"), blueprintsEl.textContent);
+        await waitFor(() => blueprintsEl.querySelector("button") && buildersEl.querySelector("button"), 1000);
+        test("a search failure shows a visible error message, not a silent blank result", blueprintsEl.textContent.includes("Could not search for projects") && buildersEl.textContent.includes("Could not search for builders"), blueprintsEl.textContent);
         shouldFail = false;
+        calls.length = 0;
+        blueprintsEl.querySelector("button").click();
+        await waitFor(() => blueprintsEl.textContent.includes("Nothing matches yet"));
+        test("Try Again repeats that half of the search only", calls.filter(call => call[0].startsWith("search")).map(call => call.join()).join(" ") === "searchBuilds,will error" && buildersEl.textContent.includes("Could not search"), JSON.stringify(calls));
 
         // --- Case 10: "Build Name" scope hides Builders, only calls searchBuildsByTitle ---
         // setInput before setScope: input.value is read synchronously by the

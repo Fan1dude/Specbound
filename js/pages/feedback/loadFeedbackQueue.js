@@ -1,5 +1,6 @@
 import { requireAuth } from "../../core/auth.js";
 import { getProfileRoles } from "../../repositories/communityRepository.js";
+import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 import { renderFeedbackPage } from "./renderFeedbackPage.js";
 
 // Milestone 26 — the client-side gate, identical shape to
@@ -41,10 +42,12 @@ export async function loadFeedbackQueue() {
     } catch (error) {
         console.error("Feedback reviewer role check error:", error);
         // A check that couldn't confirm authorization must never be
-        // treated as authorized — same fail-closed posture as
-        // loadModerationQueue.js, for the identical reason: what's being
-        // gated is read access to other people's feedback submissions.
-        showDenied();
+        // treated as authorized. It isn't a "no" either: this takes the
+        // whole page away and offers to try again.
+        renderUnavailablePage({
+            title: "Page unavailable",
+            description: "We could not check that you have access to this page. Check your connection and try again."
+        });
         return;
     }
 

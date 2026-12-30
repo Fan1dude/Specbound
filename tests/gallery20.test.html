@@ -61,6 +61,7 @@
             const dataUris = ${JSON.stringify(mockMedia.map((_, i) => svgDataUri(i)))};
 
             export async function getDraftMedia() {
+                if (globalThis.__galleryFails) throw new Error("made-up failure");
                 return ${JSON.stringify(mockMedia)};
             }
 
@@ -113,9 +114,23 @@
             .replace('"../../core/toast.js"', `"${toastUrl}"`)
             .replace('"../../utils/escapeHtml.js"', `"${escapeHtmlUrl}"`)
             .replace('"../../utils/modal.js"', `"${modalUrl}"`)
+            .replace('"../../utils/listState.js"', `"${new URL("../js/utils/listState.js", location.href).href}"`)
             .replace('"../../utils/skeletons.js"', `"${skeletonsUrl}"`);
 
         const { renderGallerySection } = await import(blobUrl(rewritten));
+
+        // First the images can't be loaded.
+        globalThis.__galleryFails = true;
+        const said = [];
+        await renderGallerySection({ id: "draft-1", cover_media_id: null }, count => said.push(count));
+        const box = document.getElementById("galleryGrid");
+        test("a failure is said, with a button to try again", box.textContent.includes("Could not load gallery images") && box.querySelector("button")?.textContent === "Try Again", box.textContent);
+        test("until then no image can be added in the wrong place, and none are counted", document.getElementById("galleryFileInput").disabled && !said.length, said.join());
+        globalThis.__galleryFails = false;
+        box.querySelector("button").click();
+        while (!box.querySelector(".gallery-item")) await new Promise(done => setTimeout(done, 10));
+        test("Try Again brings them, and the upload works", said.join() === String(IMAGE_COUNT) && !document.getElementById("galleryFileInput").disabled, said.join());
+        test("a gallery that is there is no longer called Loading", !box.hasAttribute("aria-label") && !box.hasAttribute("role"));
 
         const start = performance.now();
         let mediaChangeCount = null;
