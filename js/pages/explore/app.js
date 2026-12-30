@@ -60,9 +60,8 @@ if (categoryParam) {
 
 async function initExplore() {
     try {
-        allBuilds = await resolveBuildImageUrls(
-            await attachBuildProfiles(await getNewestBuilds(100) || [])
-        );
+        const newest = await getNewestBuilds(100) || [];
+        allBuilds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
         renderTechnologyFilters();
         render();
     } catch (error) {
@@ -73,7 +72,7 @@ async function initExplore() {
             builds: [],
             pathPrefix: "../",
             layout: "grid",
-            emptyTitle: "Unable to Load Blueprints",
+            emptyTitle: "Could Not Load Projects",
             emptyDescription:
                 "Something went wrong while loading the discovery feed.",
             emptyIcon: "warning"
@@ -481,6 +480,11 @@ function getBuildSearchScore(build, query) {
     const categoryScore =
         getRelevanceScore(build.category, query) * 0.75;
 
+    const tagScores = (build.tags || "")
+        .split(",")
+        .filter(Boolean)
+        .map(tag => getRelevanceScore(tag, query) * 1.2);
+
     const specificationScores = Object.values(specs)
         .filter(isSpecEntryFilled)
         .map(value =>
@@ -492,6 +496,7 @@ function getBuildSearchScore(build, query) {
         descriptionScore,
         creatorScore,
         categoryScore,
+        ...tagScores,
         ...specificationScores,
         0
     );

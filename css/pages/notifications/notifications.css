@@ -26,6 +26,10 @@
     overflow: hidden;
 }
 
+.notifications-list > p {
+    padding: 18px 22px;
+}
+
 .notification-row {
     display: flex;
     align-items: center;
@@ -61,6 +65,10 @@
     color: var(--text-muted);
     font-size: var(--font-size-sm);
     white-space: nowrap;
+}
+
+.notification-row.is-unread .notification-row-time {
+    color: var(--text);
 }
 
 .notifications-load-more-wrap {

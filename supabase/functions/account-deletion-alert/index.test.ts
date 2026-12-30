@@ -127,10 +127,23 @@ Deno.test("anything but whole counts or the test request is refused, and sends n
             bodies.push(JSON.stringify({ failed: 0, review_required: 0, overdue: 0, [count]: value }));
         }
     }
+    for (const value of ["1", -1, 1.5, null, undefined]) {
+        bodies.push(JSON.stringify({ database_mb: 1, storage_mb: value }), JSON.stringify({ database_mb: value, storage_mb: 1 }));
+    }
     for (const body of bodies) {
         const r = await call({ body });
         assertEquals([r.status, r.calls.length], [400, 0], body);
     }
+});
+
+Deno.test("two sizes make the other message, with those numbers only", async () => {
+    const r = await call({ body: '{"database_mb":412,"storage_mb":90,"note":"leak-me"}' });
+    assertEquals(r.text, '{"sent":true}');
+    const { message } = JSON.parse(String(r.calls[1].init.body));
+    assertEquals(message.subject, "Specbound: storage is filling up");
+    assertEquals(message.body.content, "The database or the stored files take up most of what the plan includes.\n\n"
+        + "Database: 412 MB of 500\nFiles: 90 MB of 1000\n\n"
+        + "What to do: docs/OPERATIONS.md, section 9.1. This repeats daily until there is room again.");
 });
 
 Deno.test("the test message says it is a test", async () => {

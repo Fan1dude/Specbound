@@ -90,11 +90,11 @@ function setHidden(id, hidden) {
 
 export function renderProfileError() {
     const username = document.getElementById("profileUsername");
-    if (username) username.textContent = "Profile unavailable";
+    if (username) username.textContent = "Builder Archive unavailable";
 
     const headline = document.getElementById("profileHeadline");
     if (headline) {
-        headline.textContent = "This profile could not be loaded.";
+        headline.textContent = "This Builder Archive could not be loaded.";
         headline.hidden = false;
     }
 
@@ -134,7 +134,7 @@ export function renderProfileError() {
         builds.innerHTML = `
             <div class="empty-state">
                 <div class="empty-state-icon">${icon("warning", 32)}</div>
-                <h3>This profile could not be loaded.</h3>
+                <h3>This Builder Archive could not be loaded.</h3>
             </div>
         `;
     }

@@ -16,10 +16,11 @@ export function confirmDialog({ title, body, confirmLabel = "Confirm", cancelLab
     return new Promise(resolve => {
         const dialog = document.createElement("dialog");
         dialog.className = "modal";
+        dialog.setAttribute("aria-labelledby", "confirmTitle");
 
         dialog.innerHTML = `
             <div class="modal-body">
-                <h2 class="modal-title">${escapeHtml(title)}</h2>
+                <h2 class="modal-title" id="confirmTitle">${escapeHtml(title)}</h2>
                 <p class="modal-message">${escapeHtml(body)}</p>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelLabel)}</button>

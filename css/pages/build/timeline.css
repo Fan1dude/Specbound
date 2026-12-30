@@ -114,6 +114,8 @@
 
 .journal-image {
     width: 100%;
+    /* Keeps room until the picture is there and its own shape counts. */
+    aspect-ratio: auto 16 / 10;
     max-height: 560px;
     margin-top: 24px;
     border-radius: var(--radius-md);

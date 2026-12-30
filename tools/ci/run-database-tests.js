@@ -30,7 +30,8 @@ const UPGRADES = {
     "migration_0054_legacy_upgrade.test.sql": ["0053", "pre_0054_account_deletion_fixture.sql"],
     "migration_0056_legacy_upgrade.test.sql": ["0055", "pre_0056_draft_links_fixture.sql"],
     "migration_0057_legacy_upgrade.test.sql": ["0056", "pre_0057_view_history_fixture.sql"],
-    "migration_0059_legacy_upgrade.test.sql": ["0058", "pre_0059_ownerless_profile_fixture.sql"]
+    "migration_0059_legacy_upgrade.test.sql": ["0058", "pre_0059_ownerless_profile_fixture.sql"],
+    "migration_0067_legacy_upgrade.test.sql": ["0066", "pre_0067_production_columns_fixture.sql"]
 };
 
 function stop(message) {

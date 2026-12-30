@@ -13,6 +13,7 @@
 // them for real before this function is deployed.
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { fetchHtml } from "./fetchHtml.ts";
 import {
     isPrivateOrReservedIPv4,
     isPrivateOrReservedIPv6,
@@ -168,4 +169,48 @@ Deno.test("priceStringToCents: a numeric JSON value is treated as major units", 
 Deno.test("priceStringToCents: unparseable input returns null, never 0", () => {
     assertEquals(priceStringToCents("call for price"), null);
     assertEquals(priceStringToCents(undefined), null);
+});
+
+// --- fetchHtml, against a server on this computer -------------------------
+async function look(path: string, reply: (url: URL) => Response, limit = 5000) {
+    const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, req => reply(new URL(req.url)));
+    const checked: string[] = [];
+    const timer = new AbortController();
+    const timeout = setTimeout(() => timer.abort(), limit);
+    try {
+        const result = await fetchHtml(new URL(`http://127.0.0.1:${server.addr.port}${path}`), url => {
+            checked.push(new URL(url).pathname);
+            return Promise.resolve(url.includes("private") ? { ok: false, reason: "blocked" } : { ok: true, url: new URL(url) });
+        }, timer.signal);
+        return { result, checked };
+    } finally {
+        clearTimeout(timeout);
+        timer.abort();
+        await server.shutdown();
+    }
+}
+const html = (body: BodyInit) => new Response(body, { headers: { "content-type": "text/html" } });
+
+Deno.test("fetchHtml: returns the page behind a redirect, and checks where it leads", async () => {
+    const { result, checked } = await look("/a", url => url.pathname === "/a" ? new Response(null, { status: 302, headers: { location: "/b" } }) : html("<p>b"));
+    assertEquals(result, { ok: true, html: "<p>b", finalHost: "127.0.0.1" });
+    assertEquals(checked, ["/b"]);
+});
+
+Deno.test("fetchHtml: does not follow a redirect that the check refuses, nor more than three", async () => {
+    const visited: string[] = [];
+    const refused = await look("/a", url => { visited.push(url.pathname); return new Response(null, { status: 302, headers: { location: "/private" } }); });
+    assertEquals([refused.result, visited], [{ ok: false, reason: "blocked" }, ["/a"]]);
+    const endless = await look("/a", () => new Response(null, { status: 302, headers: { location: "/a" } }));
+    assertEquals([endless.result, endless.checked.length], [{ ok: false, reason: "blocked" }, 4]);
+});
+
+Deno.test("fetchHtml: gives up on a page that never ends, also when its first part came at once", async () => {
+    const { result } = await look("/", () => html(new ReadableStream({ start: c => c.enqueue(new TextEncoder().encode("<p>")) })), 300);
+    assertEquals(result, { ok: false, reason: "timeout" });
+});
+
+Deno.test("fetchHtml: refuses more than 2 MB, and anything but a page", async () => {
+    assertEquals((await look("/", () => html("x".repeat(2 * 1024 * 1024 + 1)))).result, { ok: false, reason: "unsupported" });
+    assertEquals((await look("/", () => Response.json({}))).result, { ok: false, reason: "unsupported" });
 });

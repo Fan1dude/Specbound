@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Pages, dialogs and the menu bar on narrow screens</title>
+</head>
+<body>
+    <h1>Pages, dialogs and the menu bar on narrow screens</h1>
+    <p>The real stylesheet and the real &lt;main&gt; of the pages, in frames as small as a phone, with the longest words people could write.</p>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+
+        // One frame for each size: the next page takes the place of the last one.
+        const frames = new Map();
+        const styles = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "../css/styles.css" });
+        styles.setAttribute("href", styles.href);
+        async function show(html, width = 320, height = 568) {
+            const size = `${width}x${height}`;
+            if (!frames.has(size)) {
+                const frame = document.body.appendChild(document.createElement("iframe"));
+                frame.style.cssText = `width:${width}px;height:${height}px;border:0`;
+                await new Promise(done => {
+                    frame.onload = done;
+                    frame.srcdoc = `<!DOCTYPE html><html lang="en">${styles.outerHTML}<style>*{transition:none!important;animation:none!important}</style><body>`;
+                });
+                frames.set(size, frame);
+            }
+            const page = frames.get(size).contentDocument;
+            page.body.innerHTML = html;
+            page.defaultView.scrollTo({ top: 0, behavior: "instant" });
+            return page;
+        }
+        const mainOf = async page => {
+            const text = await (await fetch(`../pages/${page}`)).text();
+            const main = new DOMParser().parseFromString(text, "text/html").querySelector("main");
+            main.classList.remove("is-loading");
+            for (const part of [main, ...main.querySelectorAll("[inert], [hidden]")]) {
+                part.removeAttribute("inert");
+                if (!part.matches("dialog, [role=tabpanel]")) part.hidden = false;
+            }
+            return main;
+        };
+        const styleOf = element => element.ownerDocument.defaultView.getComputedStyle(element);
+        const word = "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamtengesellschaft";
+        const username = "the_longest_username_possible1";
+
+        // --- One long word does not make the page wider than the phone ----------
+        for (const [page, ids] of [
+            ["build/build.html", "buildTitle buildDescription buildBuilder creatorName"],
+            ["build/edit.html", "editorTitle"],
+            ["profile.html", "profileUsername profileDisplayName profileHeadline"],
+            ["workshop.html", "workshopGreeting"]
+        ]) {
+            const main = await mainOf(page);
+            const texts = ids.split(" ").map(id => main.querySelector(`#${id}`));
+            for (const text of texts) text.textContent = word;
+            const doc = await show(main.outerHTML);
+            test(`${page}: a long word is broken, and the page stays as wide as the phone`,
+                doc.documentElement.scrollWidth <= 320, doc.documentElement.scrollWidth);
+        }
+
+        // --- Parts that scripts write --------------------------------------------
+        const parts = await show(`
+            <main class="build-page"><section class="build-hero"><div class="build-hero-content"><h1>${word}</h1><p class="build-builder">Built by ${username}${username}</p></div></section>
+                <div class="build-layout"><section><div class="resource-list"><a class="resource-link" href="#">https://example.com/${word}/${word}</a></div></section></div></main>
+            <main class="profile-page"><p class="about-builder-bio">${word}</p></main>
+            <main class="workshop-page"><section class="workshop-header"><h1>Welcome back, ${username}${username}.</h1></section></main>`);
+        test("a name, an address and a biography are broken as well", parts.documentElement.scrollWidth <= 320, parts.documentElement.scrollWidth);
+
+        // --- Our own headings are small enough not to be broken ------------------
+        // Sizes and not lines: the font of the site is not there in every test run.
+        const headings = await show(`<main class="explore-page"><header class="explore-header"><h1>Explore Specbound.</h1></header></main>
+            <main class="content-page"><div class="empty-state"><h1>Project unavailable</h1></div></main>`);
+        const [explore, unavailable] = headings.querySelectorAll("h1");
+        test("on the smallest phone the largest headings are smaller", parseFloat(styleOf(explore).fontSize) <= 50 && parseFloat(styleOf(unavailable).fontSize) <= 42
+            && unavailable.getBoundingClientRect().width >= 250, `${styleOf(explore).fontSize} ${styleOf(unavailable).fontSize} ${unavailable.getBoundingClientRect().width}`);
+
+        // --- Fields that an iPhone does not zoom in on ---------------------------
+        for (const page of ["build/edit.html", "explore.html", "feedback.html", "login.html", "search.html", "settings.html", "signup.html", "upload.html"]) {
+            const doc = await show((await mainOf(page)).outerHTML);
+            const fields = [...doc.querySelectorAll("input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=hidden]), select, textarea")];
+            const small = fields.filter(field => parseFloat(styleOf(field).fontSize) < 16);
+            test(`${page}: the text in its fields is at least 16 px`, fields.length > 0 && small.length === 0, `${fields.length} fields, small: ${small.map(field => field.id)}`);
+        }
+
+        // --- All tabs of the editor can be seen ----------------------------------
+        const tabs = (await show((await mainOf("build/edit.html")).outerHTML)).getElementById("editorTabs");
+        // The font of the site is not there in every test run, and what Linux takes instead is a quarter wider.
+        for (const tab of tabs.children) tab.style.fontFamily = '"Liberation Sans", Arial, sans-serif';
+        test("the four tabs of the editor fit next to each other", tabs.querySelectorAll("[role=tab]").length === 4
+            && tabs.scrollWidth <= tabs.clientWidth && [...tabs.children].every(tab => tab.getBoundingClientRect().right <= 320), `${tabs.scrollWidth} in ${tabs.clientWidth}`);
+
+        // --- Dialogs --------------------------------------------------------------
+        const dialog = async (kind, text, width, height) => {
+            const doc = await show(`<dialog class="modal ${kind}"><div class="modal-body"><h2 class="modal-title">Delete it?</h2><p class="modal-message">${text}</p></div>
+                <div class="modal-actions"><button class="btn btn-secondary">Cancel</button><button class="btn btn-primary">Delete</button></div></dialog>`, width, height);
+            const box = doc.querySelector("dialog");
+            box.showModal();
+            box.classList.add("is-open");
+            return { box, place: box.getBoundingClientRect(), last: box.querySelector(".btn-primary") };
+        };
+        const long = "It stays like this for good. ".repeat(60);
+        for (const kind of ["", "modal-onboarding", "modal-first-publish", "modal-guidelines", "modal-delete-account"]) {
+            const short = await dialog(kind, "For good.", 375, 667);
+            const { left, right, top, bottom, height } = short.place;
+            test(`dialog ${kind || "without a kind"}: a card in the middle of the phone, as high as what it says`,
+                Math.abs(left - (375 - right)) <= 1 && Math.abs(top - (667 - bottom)) <= 1 && left > 0 && height < 330
+                && short.box.scrollHeight <= short.box.clientHeight + 1, JSON.stringify(short.place));
+
+            for (const [width, height] of [[320, 568], [667, 375]]) {
+                const tall = await dialog(kind, long, width, height);
+                tall.box.scrollTop = tall.box.scrollHeight;
+                const button = tall.last.getBoundingClientRect();
+                test(`dialog ${kind || "without a kind"}, ${width} × ${height}: a long text scrolls inside it, down to the buttons`,
+                    tall.place.top >= 0 && tall.place.bottom <= height && button.bottom <= tall.place.bottom && button.top > tall.place.top, JSON.stringify([tall.place, button]));
+            }
+        }
+        for (const kind of ["modal-build-log", "modal-import-specifications"]) {
+            const { place } = await dialog(kind, "A form.", 375, 667);
+            test(`dialog ${kind}: a long form has the whole phone`, place.left === 0 && place.top === 0 && place.width === 375 && Math.round(place.height) === 667, JSON.stringify(place));
+        }
+        const feedback = await show(`<dialog open class="modal"><fieldset class="feedback-category-group">${["Bug", "Confusing", "Suggestion", "Feature Request"]
+            .map(name => `<label class="feedback-category-option"><input type="radio" name="category">${name}</label>`).join("")}</fieldset></dialog>`);
+        const crooked = [...feedback.querySelectorAll("label")].filter(label => label.getBoundingClientRect().height > 30 || label.querySelector("input").getBoundingClientRect().width > 24);
+        test("each category of the feedback is one line", crooked.length === 0, crooked.map(label => label.innerText));
+
+        // --- The menu bar -----------------------------------------------------------
+        const bar = (name, open) => `
+            <nav class="navbar"><div class="navbar-inner">
+                <div class="logo"><a href="#">SPECBOUND</a></div>
+                <button class="nav-toggle" type="button">=</button>
+                <div class="navbar-search"><input class="search-bar" type="text" placeholder="Search projects, builders, parts..."></div>
+                <div class="nav-links ${open ? "show-nav-links" : ""}">
+                    <a href="#">Explore</a><a href="#">Workshop</a><a href="#">Publish</a>
+                    <div id="notificationBellContainer"><button class="notification-bell" type="button"><svg width="20" height="20"></svg></button></div>
+                    <div class="builder-menu"><button class="builder-button"><span class="builder-button-name">${name}</span> <svg class="icon" width="16" height="16"></svg></button></div>
+                    ${["My Builder Archive", "Settings", "My Feedback", "Moderation", "Feedback", "Log Out"].map(text => `<a href="#" class="mobile-account-link">${text}</a>`).join("")}
+                </div>
+            </div></nav><main style="height:3000px"></main>`;
+        for (const [width, height] of [[320, 568], [375, 667], [667, 375]]) {
+            const doc = await show(bar(username, true), width, height);
+            const last = [...doc.querySelectorAll(".mobile-account-link")].at(-1);
+            last.scrollIntoView({ block: "nearest", behavior: "instant" });
+            const { top, bottom } = last.getBoundingClientRect();
+            test(`${width} × ${height}: the menu of a moderator can be scrolled to "Log Out"`, top >= 0 && bottom <= height + 1, `${top}..${bottom}`);
+        }
+        const closed = await show(bar(username, false));
+        test("the keyboard does not reach the links of a closed menu", [...closed.querySelectorAll(".nav-links a, .nav-links button")].every(link => styleOf(link).visibility === "hidden"));
+
+        const turned = await show(bar(username, false), 667, 375);
+        turned.defaultView.scrollTo({ top: 500, behavior: "instant" });
+        test("on a phone on its side the bar scrolls away", turned.querySelector(".navbar").getBoundingClientRect().bottom < 0);
+        const upright = await show(bar(username, false), 375, 667);
+        upright.defaultView.scrollTo({ top: 500, behavior: "instant" });
+        test("on an upright phone it stays", upright.querySelector(".navbar").getBoundingClientRect().top === 0);
+
+        for (const width of [701, 768, 1000]) {
+            const doc = await show(bar(username, false), width, 900);
+            const field = doc.querySelector(".search-bar").getBoundingClientRect();
+            const name = doc.querySelector(".builder-button").getBoundingClientRect();
+            const links = [...doc.querySelectorAll(".navbar-inner > *, .nav-links > *")].filter(part => part.getClientRects().length).map(part => part.getBoundingClientRect());
+            test(`${width} px: a long name leaves room for the search, and everything fits`, doc.documentElement.scrollWidth <= width && field.width >= 110
+                && field.right <= links.at(-1).left && name.right <= width && links.every(place => place.right <= width), `page ${doc.documentElement.scrollWidth}, search ${field.width}, name to ${name.right}`);
+        }
+
+        // --- A computer keeps what it had ------------------------------------------
+        const computer = await show(`<div class="overview-card"><p class="overview-value">12/24/2026</p></div>
+            <div class="blueprint-card-meta"><span>Updated Dec 24, 2026</span></div>`, 1280, 800);
+        test("with four cards in a row the date gives way to the link, and a date in the overview is never broken",
+            styleOf(computer.querySelector(".blueprint-card-meta span")).whiteSpace === "normal" && styleOf(computer.querySelector(".overview-value")).overflowWrap === "normal");
+
+        // --- Report -------------------------------------------------------------------
+        document.querySelectorAll("iframe").forEach(frame => frame.remove());
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`phoneWidths.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Links between the pages</title>
+</head>
+<body>
+    <h1>Links between the pages</h1>
+    <p>Follows the scripts of each page and looks up every address of another page that they write. "../login.html" is right on /pages/build/edit.html, and leads nowhere on /pages/profile.html.</p>
+
+    <script type="module">
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const root = new URL("../", location.href);
+        const texts = new Map();
+        const textOf = url => {
+            if (!texts.has(url)) texts.set(url, fetch(url).then(answer => answer.ok ? answer.text() : null));
+            return texts.get(url);
+        };
+        const withoutComments = code => code.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "");
+
+        // The scripts of a page itself. Those outside js/pages/ get the way to the
+        // root from the page (pathPrefix), so an address in them is not a whole one.
+        async function scriptsOf(page, html) {
+            const found = new Map();
+            const visit = async url => {
+                if (found.has(url) || !url.startsWith(new URL("js/pages/", root).href)) return;
+                found.set(url, "");
+                const code = withoutComments(await textOf(url) ?? "");
+                found.set(url, code);
+                await Promise.all([...code.matchAll(/(?:from|import)\s*\(?\s*["'](\.[^"']+\.js)["']/g)].map(match => visit(new URL(match[1], url).href)));
+            };
+            await Promise.all([...new DOMParser().parseFromString(html, "text/html").querySelectorAll("script[src]")].map(script => visit(new URL(script.getAttribute("src"), page).href)));
+            return found;
+        }
+
+        const { pages } = await (await fetch("generated/pageManifest.json")).json();
+        await Promise.all(pages.map(async ({ path }) => {
+            const page = new URL(path, root).href;
+            const html = withoutComments(await textOf(page) ?? "");
+            const wrong = [];
+            let count = 0;
+            for (const [source, code] of [[page, html], ...await scriptsOf(page, html)]) {
+                for (const [, address] of code.matchAll(/["'`]((?:\.{0,2}\/)?(?:[\w-]+\/|\.\.\/)*[\w-]+\.html)(?=["'`?#$])/g)) {
+                    count += 1;
+                    if (await textOf(new URL(address, page).href) === null) wrong.push(`${source.replace(root.href, "")}: ${address}`);
+                }
+            }
+            test(`${path}: every other page it names is there`, wrong.length === 0, `${count} addresses; wrong: ${wrong.join(", ")}`);
+        }));
+
+        const profile = await textOf(new URL("js/pages/profile/renderFollow.js", root).href);
+        test("the test does read the scripts of the profile", /pages\/login\.html/.test(profile) && results.some(({ name, detail }) => name.startsWith("pages/profile.html") && parseInt(detail) > 2));
+
+        const passCount = results.filter(result => result.pass).length;
+        const failCount = results.length - passCount;
+        document.body.insertAdjacentHTML("beforeend", `<p id="summary">${passCount} / ${results.length} passed</p>`);
+        window.__testResults = { passCount, failCount, total: results.length, results };
+        console.log(`pageLinks.test.html: ${passCount}/${results.length} passed`);
+    </script>
+</body>
+</html>

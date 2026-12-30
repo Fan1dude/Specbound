@@ -317,7 +317,7 @@ async function initEditor(id) {
         const confirmed = await confirmDialog({
             title: "Unpublish this project?",
             body:
-                "It will no longer appear on Home, Explore, or your public profile, and direct links will stop working for other people. " +
+                "It will no longer appear on Home, Explore, or your Builder Archive, and direct links will stop working for other people. " +
                 "Nothing is deleted — your drafts, gallery, and full version history stay exactly as they are, and you can publish again anytime.",
             confirmLabel: "Unpublish",
             danger: true

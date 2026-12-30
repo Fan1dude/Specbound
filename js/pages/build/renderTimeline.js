@@ -24,8 +24,8 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
         container.innerHTML = `
             <div class="empty-state">
                 <div class="empty-state-icon">${icon("document", 32)}</div>
-                <h3>Start Your Project Log</h3>
-                <p>Document the first step of this project to begin recording its progress.</p>
+                <h3>No Build Logs yet</h3>
+                <p>The first step of this project will show up here.</p>
             </div>
         `;
         return;
@@ -44,6 +44,13 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
     );
 
     const hasMore = newestFirst.length > INITIAL_REVISION_COUNT;
+
+    // The comments below can be in use already. Whatever has the focus there
+    // stays where it is, if it is on the screen.
+    const inUse = document.activeElement;
+    const top = inUse?.getBoundingClientRect().top;
+    const keepInPlace = Boolean(inUse) && !container.contains(inUse) && top >= 0 && top < window.innerHeight
+        && Boolean(container.compareDocumentPosition(inUse) & Node.DOCUMENT_POSITION_FOLLOWING);
 
     container.innerHTML = `
         <div
@@ -67,7 +74,7 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
                             type="button"
                             aria-expanded="false"
                         >
-                            View Complete Journey (${newestFirst.length})
+                            Show all Build Logs (${newestFirst.length})
                         </button>
                     </div>
                 `
@@ -79,6 +86,14 @@ export async function renderTimeline(revisions, slug, { onEdit = null } = {}) {
         setupRevisionToggle(newestFirst.length);
         if (wasExpanded) document.getElementById("toggleRevisionsBtn").click();
     }
+
+    if (keepInPlace) window.scrollBy({ top: inUse.getBoundingClientRect().top - top, behavior: "instant" });
+
+    // No room is kept for a picture that will not come. Safari keeps it until
+    // the height is set as well.
+    container.querySelectorAll(".journal-image").forEach(image => {
+        image.addEventListener("error", () => { Object.assign(image.style, { aspectRatio: "auto", height: "fit-content" }); });
+    });
 
     container.querySelectorAll("[data-edit-log]").forEach(button => {
         button.addEventListener("click", () => {
@@ -152,7 +167,7 @@ function renderJournalEntry(revision, image, slug, canEdit) {
                                 class="journal-image"
                                 src="${escapeAttribute(image)}"
                                 alt="${escapeHtml(
-                                    revision.title || "Blueprint update"
+                                    revision.title || "Build Log"
                                 )}"
                                 loading="lazy"
                             >
@@ -162,12 +177,6 @@ function renderJournalEntry(revision, image, slug, canEdit) {
             </div>
 
             <footer class="journal-metadata">
-                ${
-                    updateType
-                        ? `<span class="journal-chip">${updateType}</span>`
-                        : ""
-                }
-
                 ${
                     timeSpent
                         ? `
@@ -226,8 +235,8 @@ function setupRevisionToggle(totalRevisions) {
         button.setAttribute("aria-expanded", String(!isExpanded));
 
         button.textContent = isExpanded
-            ? `View Complete Journey (${totalRevisions})`
-            : "Collapse Journey";
+            ? `Show all Build Logs (${totalRevisions})`
+            : "Show fewer Build Logs";
 
         summary.textContent = isExpanded
             ? `Showing ${INITIAL_REVISION_COUNT} of ${totalRevisions} updates`

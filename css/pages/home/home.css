@@ -68,6 +68,8 @@
    (badge/link text) 10.7:1. */
 .landing-hero {
     min-height: 62vh;
+    /* On a low screen the text is taller than that, and would touch the navbar. */
+    padding: 40px 0;
     display: flex;
     align-items: center;
 }
@@ -422,4 +424,10 @@
     display: flex;
     justify-content: center;
     margin-top: 32px;
+}
+
+@media (max-width: 700px) {
+    .home-block h2 + p {
+        margin-top: var(--space-1);
+    }
 }

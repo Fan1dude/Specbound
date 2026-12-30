@@ -19,6 +19,7 @@ import { hydrateTechnologyPickerCards } from "./technologyPickerShared.js";
 export function showWelcomeDialog({ user, profile, pathPrefix = "" }) {
     const dialog = document.createElement("dialog");
     dialog.className = "modal modal-onboarding";
+    dialog.setAttribute("aria-labelledby", "welcomeTitle");
 
     // Captured before showModal() moves focus into the dialog. In the
     // normal case (this dialog opens automatically on page load, not
@@ -152,7 +153,7 @@ export function showWelcomeDialog({ user, profile, pathPrefix = "" }) {
                 ${icon("close", 16)}
             </button>
             <div class="modal-body">
-                <h2 class="modal-title">Welcome to Specbound</h2>
+                <h2 class="modal-title" id="welcomeTitle">Welcome to Specbound</h2>
                 <p class="modal-message">Document each stage of what you build—from the first idea to the finished project.</p>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-primary" data-action="continue">Continue</button>
@@ -171,7 +172,7 @@ export function showWelcomeDialog({ user, profile, pathPrefix = "" }) {
                 ${icon("close", 16)}
             </button>
             <div class="modal-body">
-                <h2 class="modal-title">What are you documenting?</h2>
+                <h2 class="modal-title" id="welcomeTitle">What are you documenting?</h2>
                 <div class="technology-picker-grid">${grid}</div>
             </div>
         `;

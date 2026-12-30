@@ -77,6 +77,21 @@
     line-height: 1;
     letter-spacing: -.04em;
     margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* The smallest phones: a word of a heading stays in one piece. */
+@media (max-width: 360px) {
+    .profile-hero h1 {
+        font-size: 11vw;
+    }
+}
+
+/* Until the profile is there: its name says "Loading...", and grey cards stand
+   where the sections come. */
+.profile-page.is-loading > :not(.profile-hero, .profile-loading),
+.profile-page:not(.is-loading) > .profile-loading {
+    display: none;
 }
 
 /* Milestone 22 §5 — the one additive item this milestone adds to the
@@ -142,6 +157,18 @@
     font-size: 1rem;
     line-height: 1;
     padding: 0;
+    min-width: 24px;
+    min-height: 24px;
+    align-items: center;
+    justify-content: center;
+}
+
+.manage-roles-grant select {
+    min-width: 0;
+}
+
+.manage-roles-item {
+    color: var(--text);
 }
 
 .manage-roles-grant {
@@ -190,7 +217,13 @@
     gap: 6px;
 }
 
+.profile-meta-item {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .profile-meta-item .icon {
+    flex: none;
     color: var(--text-muted);
 }
 
@@ -710,6 +743,10 @@
         align-items: flex-start;
     }
 
+    .profile-hero-info {
+        max-width: 100%;
+    }
+
     .profile-avatar {
         width: 88px;
         height: 88px;
@@ -730,7 +767,7 @@
     }
 
     .featured-project-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .featured-project-image {
@@ -785,7 +822,7 @@
 
 @media (min-width: 701px) and (max-width: 960px) {
     .featured-project-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .featured-project-image {

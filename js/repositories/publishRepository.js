@@ -78,6 +78,20 @@ export async function setBuildVisibility(buildId, visibility) {
     return data;
 }
 
+// Archives a published project or brings it back. Who can read it stays the
+// same (supabase/migrations/0063_archive_projects.sql). For a draft that was
+// never published, see draftRepository.setDraftArchived().
+export async function setBuildArchived(buildId, archived) {
+    const { data, error } = await supabase.rpc("set_build_archived", {
+        p_build_id: buildId,
+        p_archived: archived
+    });
+
+    if (error) throw error;
+
+    return data;
+}
+
 // Calls the SECURITY DEFINER delete_build() function (see
 // supabase/migrations/0043_delete_build.sql) — Launch Readiness Audit
 // Finding 02, published builds only. Ownership is re-validated
