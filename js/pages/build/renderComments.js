@@ -29,6 +29,10 @@ export async function renderComments(build, currentUser) {
     let comments = [];
     let hasMore = false;
     let isLoaded = false;
+    let latestLoad = 0;
+    // Where the next page starts. Not after the last comment shown: that can be
+    // one's own, posted while others in between are not loaded yet.
+    let lastFetched = null;
 
     renderCompose();
 
@@ -45,10 +49,12 @@ export async function renderComments(build, currentUser) {
                 // "Load More" continues forward from the last comment
                 // already shown, not backward in time like every other
                 // paginated list in this app.
-                const lastLoaded = comments[comments.length - 1]?.created_at;
-                const nextPage = await getBuildComments(build.id, { after: lastLoaded, limit: PAGE_SIZE });
+                const nextPage = await getBuildComments(build.id, { after: lastFetched, limit: PAGE_SIZE });
+                const ids = new Set(nextPage.map(comment => comment.id));
+                const areSomeShown = comments.some(comment => ids.has(comment.id));
 
-                comments = [...comments, ...nextPage];
+                comments = [...comments.filter(comment => !ids.has(comment.id)), ...nextPage];
+                lastFetched = nextPage.at(-1)?.created_at ?? lastFetched;
                 hasMore = nextPage.length === PAGE_SIZE;
 
                 // Appends only the newly-fetched page instead of
@@ -58,7 +64,8 @@ export async function renderComments(build, currentUser) {
                 // matters more than render cost), but repeatedly clicking
                 // Load More on a long thread shouldn't get progressively
                 // more expensive.
-                await appendComments(nextPage);
+                if (areSomeShown) await renderList();
+                else await appendComments(nextPage);
 
                 if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
             } catch (error) {
@@ -74,12 +81,23 @@ export async function renderComments(build, currentUser) {
     await loadFirstPage();
 
     async function loadFirstPage() {
+        // Posting before the first answer asks again. The older answer does not
+        // have the new comment.
+        const load = ++latestLoad;
+
         try {
-            comments = await getBuildComments(build.id, { limit: PAGE_SIZE });
-            hasMore = comments.length === PAGE_SIZE;
+            const page = await getBuildComments(build.id, { limit: PAGE_SIZE });
+
+            if (load !== latestLoad) return;
+
+            comments = page;
+            hasMore = page.length === PAGE_SIZE;
+            lastFetched = page.at(-1)?.created_at;
             isLoaded = true;
         } catch (error) {
             console.error("Comments load error:", error);
+            if (load !== latestLoad) return;
+
             renderErrorState(listEl, {
                 message: "Could not load comments.",
                 onRetry: loadFirstPage

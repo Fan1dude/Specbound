@@ -203,13 +203,17 @@
         test("zero saved projects: a link to Explore is offered", document.querySelector("#workshopSaved a[href='explore.html']") !== null);
 
         // --- Case 6: a failed saved-projects load (null) shows an error, not a false empty state ---
-        let askedAgain = 0;
-        renderWorkshop({ ...baseArgs, savedBuilds: null, onChanged: async () => { askedAgain++; } });
-        document.querySelector("#workshopSaved button").click();
-        test("failed load (null): Try Again loads the page's data again", askedAgain === 1);
+        const answers = [Promise.reject(new Error("made-up failure")), Promise.resolve([savedBuild1])];
+        renderWorkshop({ ...baseArgs, savedBuilds: null, loadSaved: () => answers.shift() });
 
         test("failed load (null): a visible error message is shown", document.getElementById("workshopSaved").textContent.toLowerCase().includes("could not load"));
         test("failed load (null): this is NOT the same message as a genuine empty state", !document.getElementById("workshopSaved").textContent.includes("haven't saved"));
+        document.querySelector("#workshopSaved button").click();
+        await new Promise(done => setTimeout(done, 20));
+        test("Try Again that fails too leaves a button that works", document.querySelector("#workshopSaved button")?.disabled === false);
+        document.querySelector("#workshopSaved button").click();
+        await waitFor(() => document.querySelector("#workshopSaved .saved-project-card"));
+        test("Try Again brings the saved projects, and nothing else is asked", !answers.length && document.getElementById("workshopSavedCount").textContent === "1 saved project");
 
         // --- Case 7: Findings 03/04 — the "Completed" stat counts real,
         // varied statuses correctly, not just a single hardcoded value. -------

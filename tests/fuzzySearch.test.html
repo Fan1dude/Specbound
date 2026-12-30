@@ -29,6 +29,7 @@
             test(`"${query}" finds the desk`, finds(query) && score(query) > 0, `${finds(query)}, ${score(query)}`);
         }
 
+        test("one box is found by boxes", fuzzyMatches("Tool box", "boxes") && getRelevanceScore("Tool box", "boxes") > 0);
         test("the word itself comes before a typing error", score("walnut") > score("wallnut"));
         test("an empty search leaves everything", finds("") && score("") === 0);
 

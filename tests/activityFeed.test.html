@@ -44,7 +44,7 @@
         };
         const knownBuilds = {
             "build-1": { id: "build-1", title: "Robot Arm", slug: "robot-arm", user_id: "user-a", category: "robotics", status: "building", visibility: "public" },
-            "build-2": { id: "build-2", title: "Desk Setup", slug: "desk-setup", user_id: "user-b", category: "setup", status: "completed", visibility: "public" }
+            "build-2": { id: "build-2", title: "Desk Setup", slug: "desk-setup", user_id: "user-b", category: "setup", status: "completed", progress: 80, visibility: "public" }
             // "build-missing" intentionally absent, to test the drop-silently case
         };
 
@@ -278,6 +278,19 @@
         grid.querySelector("button").click();
         await waitFor(() => grid.textContent.includes("Robot Arm"));
         test("Try Again brings the feed, which is no longer called Loading", !grid.hasAttribute("aria-label") && !grid.hasAttribute("role"));
+
+        // --- Load More draws what a card needs, like the first page ---
+        ({ grid, loadMoreBtn, followingTab, exploreTab } = resetDom());
+        pageQueue = [Array.from({ length: 20 }, (_, i) => makeActivity(`p${i}`, "build-1", "new_project")), [makeActivity("last", "build-2", "new_project")]];
+        await renderActivityFeed(null);
+        if (!loadMoreBtn.hidden) {
+            loadMoreBtn.click();
+            await waitFor(() => grid.textContent.includes("Desk Setup"));
+            const width = grid.querySelector(".activity-feed-card:last-child .progress-fill").style.getPropertyValue("--progress");
+            test("Load More fills the progress bars", width === "80%", width);
+        } else {
+            test("a narrow window offers no Load More", window.innerWidth <= 640, String(window.innerWidth));
+        }
 
         // --- Case 10: the first tab's answer comes after the second tab's -----
         {

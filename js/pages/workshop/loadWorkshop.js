@@ -104,6 +104,7 @@ async function showLatest(load) {
         next,
         nextStep,
         savedBuilds,
+        loadSaved: () => loadSavedBuilds(user.id),
         onChanged: loadWorkshop
     });
     showPage();

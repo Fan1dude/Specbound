@@ -274,14 +274,16 @@ export function renderSetupInventorySection(draft, autosave) {
             confirmLabel: "Delete",
             danger: true
         });
-        if (!confirmed) return;
+        // Read it again: details of a product may have arrived meanwhile.
+        const category = findItem(itemId)?.category;
+        if (!confirmed || !category) return;
 
         itemMetadataStatus.delete(itemId);
-        found.category.items = found.category.items
+        category.items = category.items
             .filter(i => i.id !== itemId)
             .map((i, index) => ({ ...i, sortOrder: index }));
         commit();
-        focusOn("add-item", "data-category-id", found.category.id);
+        focusOn("add-item", "data-category-id", category.id);
     }
 
     function moveItem(itemId, direction) {
@@ -387,6 +389,8 @@ export function renderSetupInventorySection(draft, autosave) {
             updateItem(itemId, patch);
         } catch (error) {
             console.error("Product metadata fetch error:", error);
+            if (findItem(itemId)?.item.originalUrl !== url) return;
+
             // Never touch the item's data on failure — the pasted URL and
             // every manually-entered field stay exactly as they were.
             itemMetadataStatus.set(itemId, {
@@ -423,6 +427,12 @@ export function renderSetupInventorySection(draft, autosave) {
                 <span>${escapeHtml(status.message)}</span>
             `
         };
+    }
+
+    // What was entered can be changed or refused when it is saved. The field
+    // keeps the text by itself, see updateHtml.js.
+    function showSaved(field) {
+        field.value = field.getAttribute("value") ?? "";
     }
 
     function cssEscape(value) {
@@ -687,7 +697,10 @@ export function renderSetupInventorySection(draft, autosave) {
         each("delete-category", el =>
             el.addEventListener("click", () => deleteCategory(el.dataset.categoryId)));
         each("rename-category", el =>
-            el.addEventListener("change", () => renameCategory(el.dataset.categoryId, el.value)));
+            el.addEventListener("change", () => {
+                renameCategory(el.dataset.categoryId, el.value);
+                showSaved(el);
+            }));
 
         each("add-item", el =>
             el.addEventListener("click", () => addItem(el.dataset.categoryId)));
@@ -709,7 +722,10 @@ export function renderSetupInventorySection(draft, autosave) {
                 // A changed link invalidates whatever the last fetch (or
                 // failure) said about the previous one.
                 itemMetadataStatus.delete(el.dataset.itemId);
-                updateItem(el.dataset.itemId, { originalUrl: el.value.trim() || null });
+                const typed = el.value.trim();
+                updateItem(el.dataset.itemId, { originalUrl: typed || null });
+                showSaved(el);
+                if (typed && !el.value) showToast("Enter a full link, like https://example.com/product.", "warning");
             });
         });
         each("fetch-metadata", el =>
@@ -725,7 +741,7 @@ export function renderSetupInventorySection(draft, autosave) {
                     return;
                 }
                 updateItem(el.dataset.itemId, { pricePaid: { cents, isFree: false } });
-                el.value = cents === null ? "" : (cents / 100).toFixed(2);
+                showSaved(el);
             }));
         each("toggle-item-free", el =>
             el.addEventListener("change", () => {

@@ -172,7 +172,7 @@ function normalizeCompact(value) {
 // Without this, "a" would be found in "arduino" and "and" in "android", and
 // almost every text would match almost every search.
 function isMostOf(word, longer) {
-    return longer.includes(word) && word.length > longer.length * 0.6;
+    return longer.includes(word) && (word.length > longer.length * 0.6 || longer === `${word}es`);
 }
 
 function wordsAreSimilar(valueToken, searchToken) {

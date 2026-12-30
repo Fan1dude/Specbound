@@ -146,11 +146,12 @@ export async function renderActivityFeed(currentUser) {
             // (their <a> links are plain navigation), so a simple
             // insertAdjacentHTML append is enough — nothing to re-bind.
             gridEl.insertAdjacentHTML("beforeend", nextActivities.map(renderCard).join(""));
+            hydrateProgressBars(gridEl);
 
             if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
         } catch (error) {
             console.error("Activity feed load more error:", error);
-            showToast("Could not load more. Try again.", "error");
+            if (asked === scope) showToast("Could not load more. Try again.", "error");
         } finally {
             loadMoreBtn.disabled = false;
             loadMoreBtn.textContent = "Load More";

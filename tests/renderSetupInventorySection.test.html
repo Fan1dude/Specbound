@@ -655,6 +655,24 @@
         leave(find("edit-item-price"));
         test("also when the same one is typed again", find("edit-item-price").value === "12.50");
 
+        type(find("edit-item-url"), "shop.example/desk");
+        leave(find("edit-item-url"));
+        test("a link that is not kept does not stay in the field", find("edit-item-url").value === "" && !saves.at(-1).categories[0].items[0].originalUrl, find("edit-item-url").value);
+        type(find("rename-category"), " ");
+        leave(find("rename-category"));
+        test("a category keeps its name, and shows it", find("rename-category").value.trim() !== "" && find("rename-category").value === saves.at(-1).categories[0].name, find("rename-category").value);
+
+        type(find("edit-item-url"), "https://shop.example/one");
+        leave(find("edit-item-url"));
+        let refuse;
+        globalThis.__metadataFetchImpl = () => new Promise((_, no) => { refuse = no; });
+        find("fetch-metadata").click();
+        type(find("edit-item-url"), "https://shop.example/two");
+        leave(find("edit-item-url"));
+        refuse(new Error("made-up failure"));
+        await new Promise(r => setTimeout(r, 20));
+        test("a failure of an old link is not said about the new one", !container.textContent.includes("made-up failure") && !find("fetch-metadata").disabled);
+
         const saved = saves.length;
         find("add-item").click();
         test("a kept button still does things once", saves.length === saved + 1 && container.querySelectorAll(".setup-item").length === 3, `${saves.length - saved} saves`);

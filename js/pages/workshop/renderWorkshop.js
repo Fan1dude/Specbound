@@ -11,7 +11,7 @@ import { renderErrorState, clearListState } from "../../utils/listState.js";
 import { isResting } from "./chooseNext.js";
 import { renderProfileChecklist } from "./renderProfileChecklist.js";
 
-export function renderWorkshop({ user, profile, builds, revisionCount, projects, next, nextStep, savedBuilds, onChanged }) {
+export function renderWorkshop({ user, profile, builds, revisionCount, projects, next, nextStep, savedBuilds, loadSaved, onChanged }) {
     const username = profile?.username || "Builder";
 
     document.getElementById("workshopGreeting").textContent = `Welcome back, ${username}.`;
@@ -34,7 +34,7 @@ export function renderWorkshop({ user, profile, builds, revisionCount, projects,
     renderProjectsSection(active.filter(project => project.build), archived.length > 0);
     renderArchivedSection(archived);
     wireArchiveButtons(projects, onChanged);
-    renderSavedSection(savedBuilds, onChanged);
+    renderSavedSection(savedBuilds, loadSaved);
 
     const profileLink = document.getElementById("workshopProfileLink");
 
@@ -294,7 +294,7 @@ function getProjectId(project) {
 // A thin wrapper around the unmodified BlueprintCard, per the approved
 // Milestone 6E proposal — the card itself never changes; "Remove from
 // Saved" lives in a sibling element around it instead.
-function renderSavedSection(savedBuilds, onRetry) {
+function renderSavedSection(savedBuilds, loadSaved) {
     const countHeading = document.getElementById("workshopSavedCount");
     const container = document.getElementById("workshopSaved");
 
@@ -302,7 +302,16 @@ function renderSavedSection(savedBuilds, onRetry) {
 
     if (savedBuilds === null) {
         countHeading.textContent = "Saved Projects";
-        renderErrorState(container, { message: "Could not load your saved projects.", onRetry });
+        renderErrorState(container, {
+            message: "Could not load your saved projects.",
+            onRetry: async () => {
+                const saved = await loadSaved().catch(error => {
+                    console.error("Saved projects load error:", error);
+                    return null;
+                });
+                renderSavedSection(saved, loadSaved);
+            }
+        });
         return;
     }
 
