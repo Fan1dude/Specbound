@@ -200,7 +200,7 @@ Each step only after the one before is as described.
 | Before | A backup from the same day (17:25), confirmed by a download from Google Drive, drill passed; both copies checked again before the start. A first one from 17:22 is good too, but its drill stopped at a mistyped recovery code. Odane confirmed that the adult owner made the backup, that "Deploy to production" is off and that `7d97efa9` is running, and gave the yes to Release 3 through #82, to one invitation and to one test account. The read-only checks were as in the list, and all 224 script and style files served were those of `8414bde8c1` |
 | 3.1 | No empty values |
 | 3.2 | 17:34, `0063` to `0067` applied after a dry run that listed only these five. 68 migrations. Every project, version, draft, comment, profile, like, notification, account and file as before; the website of Release 2 worked with them |
-| 3.3 | 17:35, #82 merged as `0b6218758b`; its tree is the expected `f8308bae`. GitHub started no checks that afternoon, so CI has not run on the merge yet. The same tree passed everything locally, and #82 was green |
+| 3.3 | 17:35, #82 merged as `0b6218758b`; its tree is the expected `f8308bae`. GitHub started no checks that afternoon, so CI ran on the merge only at 18:28 UTC: green. The same tree had passed everything locally before |
 | 3.4 | Deployment `ffcd21a8`, ready at 17:35:57. **For about 100 seconds the domain served old and new files mixed**, until Cloudflare had it everywhere (17:37:37). After that all 230 files were those of the merge. The main pages are right at 1280 and 390 pixels, without new errors |
 | 3.5 | 17:39, only `product-metadata` deployed (version 4). A visitor gets 401 |
 | 3.6 | Passed in desktop Chrome, pages also at 390 pixels: sign-up with the invitation, Settings, a draft with tags, a product link through the new function (counted), published, updated with a log, the log corrected, found by its tag, archived and restored, comment, taken offline after 68 seconds, signed out. The test account was deleted through Settings, then its invitation. Everybody else's data is as before the release. The record of the deletion itself stays, as intended |
@@ -208,7 +208,7 @@ Each step only after the one before is as described.
 
 Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare's rollback button.
 
-**Found on the way, older than this release:** after somebody pastes a product link, the first click on "Fill details from link" does nothing. The button is only switched on when the field is left. The second click works.
+**Found on the way, older than this release:** after somebody pastes a product link, the first click on "Fill details from link" does nothing. The button is only switched on when the field is left. The second click works. Repaired in #87, for every button after every field of that form.
 
 ### After Release 3
 
@@ -216,7 +216,7 @@ Recommended by the assistant; nothing here is decided. No step changes the datab
 
 | | What | Go back to |
 |---|---|---|
-| 1 | After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83, #84, #85 and #86 in one merge. Point #86 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86) | `ffcd21a8` |
+| 1 | After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83 to #88 in one merge. Point #88 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86); the first click after typing in a product counts (#87); pages that could not load say so and offer another try, and Settings, Workshop and comments lose nothing on the way (#88) | `ffcd21a8` |
 | 2 | #81, a newer Supabase client, which every page runs. Alone, because it touches everything. Point it at `main` first | The deployment of 1 |
 | 3 | #79, the backup guide. Afterwards the practice has to be done once more | Not on the website |
 | 4 | #77, only for CI. Dependabot brings it up to date by itself. #78 can be closed: #81 replaces it | Not on the website |
@@ -238,7 +238,21 @@ Not planned for a date. The adult owner decides it, after everything here is don
 | 5 | Emails go out through a mail service of our own. Supabase's own service sends only a few an hour, and without the email nobody can confirm an account | **Not known.** The Supabase dashboard shows it (Authentication → Emails → SMTP Settings). Quicker: look at the sender of the email that confirmed the test account on 2026-12-28. If the address ends in `supabase.io`, it is Supabase's own service |
 | 6 | Backups are made regularly, not only before a release | Two so far, of 2026-12-24 and 2026-12-28, each before a release |
 | 7 | A person has gone through `REAL_DEVICE_CHECK.md` (it comes with Release 3) on an iPhone and an Android phone | Not done |
-| 8 | A decision about bots. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. Nothing is built yet |
+| 8 | A decision about bots, before sign-up opens. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. Nothing is built yet |
+
+**The shortest way there.** Everything else can wait until after the opening.
+
+| | Who | What to do | Done when |
+|---|---|---|---|
+| A | Adult owner | Answer the nine questions in `legal-drafts/README.md` (#63) and approve or correct the texts | The three pages are published, and sign-up asks for agreement |
+| B | Adult owner | Supabase dashboard → Authentication → Emails → SMTP Settings: is a mail service of our own entered? If not, choose one, enter its data there and confirm the domain at the service | A sign-up, a password reset and an email change arrive from our domain, on Gmail and on Outlook. Then set the limit for emails an hour (30 at first) to what the opening needs |
+| C | Adult owner | Turnstile, yes or no. Recommended: yes; it is free for this size and Supabase checks it on its server | With a yes: keys, the three forms, the content policy and a sentence in the Privacy Policy. A sign-up without the check is refused by the database service, not only by the page |
+| D | Anybody with the phones | `REAL_DEVICE_CHECK.md` on an iPhone and an Android phone, about half an hour each | Every line has an answer. An emulator does not count |
+| E | Adult owner | The account for alerts (#47) and a yes to switch it on. Or: a named person does the weekly check of `OPERATIONS.md` §9, with a fixed day | A test alarm has arrived, or the first weekly check is written down |
+| F | Adult owner | A fixed day for the backup, for example the first Sunday of a month | The next one is made without a release as its reason |
+| G | Assistant, after a yes | The one line below, as its own pull request, on a day when somebody can watch for two hours | A stranger's sign-up works from start to first published project |
+
+A to C can go on at the same time. C needs a sentence in A, so decide it before the texts are published.
 
 **The step itself** is one line in `js/pages/signup/app.js`: `BETA_INVITE_REQUIRED = false`. The field for the code and the sentence about the closed beta then stay hidden, and no migration is needed.
 
