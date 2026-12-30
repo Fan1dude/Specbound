@@ -243,14 +243,15 @@
                     export async function renderRevisionView() { return { coverShown: new Promise(() => {}) }; }`;
 
                 for (const [name, query] of [["the page", "slug=some-build"], ["an older version", "slug=some-build&revision=r1"]]) {
-                    const late = await Promise.race([
-                        openBuild(found, drawnWithoutPicture, query, `return { id: "r1", build_id: "b1" };`),
-                        // Long enough for a slow computer. A page start that is still under way
-                        // when this test ends would take the test's own page away.
-                        new Promise(done => setTimeout(done, 4000))
-                    ]);
-                    test(`${name}: nothing else waits for the picture`, !late && ["renderTimeline", "renderComments", "recordBuildView"].every(call => globalThis.__calls.includes(call))
-                        && !document.getElementById("main").classList.contains("is-loading"), globalThis.__calls.join());
+                    const isReady = () => ["renderTimeline", "renderComments", "recordBuildView"].every(call => globalThis.__calls.includes(call))
+                        && !document.getElementById("main").classList.contains("is-loading");
+                    globalThis.__calls.length = 0;
+                    let finished = false;
+                    openBuild(found, drawnWithoutPicture, query, `return { id: "r1", build_id: "b1" };`).then(() => { finished = true; });
+                    // Up to four seconds, for a slow computer. A page start that is still under
+                    // way when this test ends would take the test's own page away.
+                    for (let turn = 0; turn < 80 && !isReady(); turn++) await new Promise(done => setTimeout(done, 50));
+                    test(`${name}: nothing else waits for the picture`, !finished && isReady(), globalThis.__calls.join());
                 }
             }
 
