@@ -2485,7 +2485,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0063_archive_projects
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0062`.
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs none of `0057` to `0062`.
 - **File**: `migrations/0063_archive_projects.sql`
 - **Rollback**: `rollbacks/0063_archive_projects_rollback.sql`. It forgets which
   projects were archived.
@@ -2500,7 +2500,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0064_tags
 
-- **Status**: **PROPOSED — not applied.** Needs `0042`, and none of `0057` to
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs `0042`, and none of `0057` to
   `0063`.
 - **File**: `migrations/0064_tags.sql`
 - **Rollback**: `rollbacks/0064_tags_rollback.sql`. It deletes the tags; read them
@@ -2518,7 +2518,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0065_client_errors
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0064`.
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs none of `0057` to `0064`.
 - **File**: `migrations/0065_client_errors.sql`
 - **Rollback**: `rollbacks/0065_client_errors_rollback.sql`. It deletes the
   errors reported so far.
@@ -2533,7 +2533,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0066_product_lookup_limit
 
-- **Status**: **PROPOSED — not applied.** Needs `0060`, and none of `0061` to
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs `0060`, and none of `0061` to
   `0065`.
 - **File**: `migrations/0066_product_lookup_limit.sql`
 - **Rollback**: `rollbacks/0066_product_lookup_limit_rollback.sql`, after the
@@ -2549,7 +2549,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0067_production_column_types
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0066`.
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs none of `0057` to `0066`.
 - **File**: `migrations/0067_production_column_types.sql`
 - **Rollback**: `rollbacks/0067_production_column_types_rollback.sql`. It lets
   the columns be empty again; the types stay.

@@ -28,7 +28,7 @@ Work goes on around these; none of them happens without a clear yes.
 
 **Status:** open, building, in review (pull request open), done (merged and live), waiting (for an approval above), dropped.
 
-**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73 → #74 → #80 → #82 → #83 → #84 → #85 → #86, each on top of the one before; #59 and #63 on their own. Since 2026-12-30 #62 stands on #80 and #81 on #85, because they touched the same lines. All of them start from `integration/roadmap`, which holds #46 to #58 and is in `main` since 2026-12-24 (Release 1). #60 and #61 are in `main` since 2026-12-28 (Release 2). `supabase/migrations.md` says for each migration whether it or its website comes first, and `ROLLOUT.md` puts everything in one order, with checks and the way back.
+**Order of the pull requests:** #60 → #61 → #64 → #65 → #66 → #67 → #68 → #69 → #70 → #71 → #72 → #73 → #74 → #80 → #82 → #83 → #84 → #85 → #86, each on top of the one before; #59 and #63 on their own. Since 2026-12-30 #62 stands on #80 and #81 on #85, because they touched the same lines. All of them start from `integration/roadmap`, which holds #46 to #58 and is in `main` since 2026-12-24 (Release 1). #60 and #61 are in `main` since 2026-12-28 (Release 2), #64 to #74, #80 and #82 since 2026-12-30 (Release 3). `supabase/migrations.md` says for each migration whether it or its website comes first, and `ROLLOUT.md` puts everything in one order, with checks and the way back.
 
 ### A. Before sign-up can open to everybody
 
@@ -51,30 +51,30 @@ Create Project → Add Build Logs → Track Progress → Finish or Archive → R
 |---|---|---|---|---|
 | B1 | Write a Build Log | The editor publishes without asking anything, so every update is called "Documentation update" | Updating a project asks what changed, optionally why, what happened, what was learned and what is next; skipping is one click; nothing typed is lost if publishing fails | done, 2026-12-28 (#60) |
 | B2 | Correct a Build Log | A typo in a log stays for ever | The owner can correct the text of a log; the snapshot of the project in it never changes | done, 2026-12-28 (#60) |
-| B3 | Archive and restore a project | Only "unpublish" exists | A finished or given-up project leaves the Workshop's main list, stays readable at its address as archived, and comes back with one click | in review (#64) |
-| B4 | Tags | Required for Search, but there are none | A project has up to ten tags; they are shown, and Search finds them | in review (#65) |
-| B5 | The Workshop answers "what should I continue?" | It shows whatever changed last, even if it is finished | The most relevant unfinished project or draft comes first, with its next step from the last log; projects that rest for a month are shown as such, without pressure | in review (#64) |
-| B6 | One vocabulary | Pages still say "Blueprint", "Revision", "Creator" | Visible texts follow `TERMINOLOGY.md`; tables, files and addresses keep their names | in review (#66) |
+| B3 | Archive and restore a project | Only "unpublish" exists | A finished or given-up project leaves the Workshop's main list, stays readable at its address as archived, and comes back with one click | done, 2026-12-30 (#64) |
+| B4 | Tags | Required for Search, but there are none | A project has up to ten tags; they are shown, and Search finds them | done, 2026-12-30 (#65) |
+| B5 | The Workshop answers "what should I continue?" | It shows whatever changed last, even if it is finished | The most relevant unfinished project or draft comes first, with its next step from the last log; projects that rest for a month are shown as such, without pressure | done, 2026-12-30 (#64) |
+| B6 | One vocabulary | Pages still say "Blueprint", "Revision", "Creator" | Visible texts follow `TERMINOLOGY.md`; tables, files and addresses keep their names | done, 2026-12-30 (#66) |
 
 ### C. Reliability
 
 | | What | From | Done when | Status |
 |---|---|---|---|---|
-| C1 | Errors in the browser are recorded | `OPERATIONS.md` §7, §13.4 | As designed there: no texts, names or tokens; limited per page and per day; old entries go | in review (#67) |
-| C2 | The live database equals the migrations | `ROADMAP.md` backlog | Compared read-only, every difference explained | in review (#73). Compared on 2026-12-23: the rules about who may do what are the same; `0067` corrects the column types of the oldest tables |
+| C1 | Errors in the browser are recorded | `OPERATIONS.md` §7, §13.4 | As designed there: no texts, names or tokens; limited per page and per day; old entries go | done, 2026-12-30 (#67) |
+| C2 | The live database equals the migrations | `ROADMAP.md` backlog | Compared read-only, every difference explained | done, 2026-12-30 (#73). Compared on 2026-12-23: the rules about who may do what are the same; `0067` corrects the column types of the oldest tables |
 | C3 | A private way to report a weakness | `SECURITY_AUDIT.md` §6 | `SECURITY.md` names the approved address | in review (#62) |
-| C4 | Remaining gaps of the access test | Review of #58 | The five cases are noticed | in review (#69) |
-| C5 | Limits for `product-metadata`; an alarm for size | `SECURITY_AUDIT.md` §6 | Counted in the database; the check runs without a new service | in review (#68) |
+| C4 | Remaining gaps of the access test | Review of #58 | The five cases are noticed | done, 2026-12-30 (#69) |
+| C5 | Limits for `product-metadata`; an alarm for size | `SECURITY_AUDIT.md` §6 | Counted in the database; the check runs without a new service | done, 2026-12-30 (#68). The alarm for size is ready, but not switched on in production |
 
 ### D. Polish
 
 | | What | From | Done when | Status |
 |---|---|---|---|---|
 | D1 | ~~The homepage logo lights up tile by tile~~ | Odane, 2026-08-22 | Not built. Hours after that request, a repeating animation was removed on purpose (`e4b62d0`, "Keep homepage logo static after entrance"). The later decision stands | dropped |
-| D2 | Every page on a phone, with a keyboard and with a screen reader | `ENGINEERING_STANDARDS.md` | No page wider than 360 px; axe finds nothing serious; whole journeys work with the keyboard | in review (#70, #74, #80, #82, #83, #84, #85). On 2026-12-24 all pages, menus and dialogs were looked at on screenshots from 320 to 768 px, with the longest texts possible; what was wrong is in #82, and the filters on Explore in #83. Since #84 a check opens every page, signed out and signed in, on a phone and a desktop, and finds nothing from axe, no text lost at twice the size and no focus that cannot be seen, also in high contrast. Every browser test now also runs in Firefox, WebKit and an emulated iPhone. A real iPhone, Android phone, Safari on a Mac and a screen reader are still to be tried by a person |
+| D2 | Every page on a phone, with a keyboard and with a screen reader | `ENGINEERING_STANDARDS.md` | No page wider than 360 px; axe finds nothing serious; whole journeys work with the keyboard | #70, #74, #80 and #82 are live since 2026-12-30; in review (#83, #84, #85). On 2026-12-24 all pages, menus and dialogs were looked at on screenshots from 320 to 768 px, with the longest texts possible; what was wrong is in #82, and the filters on Explore in #83. Since #84 a check opens every page, signed out and signed in, on a phone and a desktop, and finds nothing from axe, no text lost at twice the size and no focus that cannot be seen, also in high contrast. Every browser test now also runs in Firefox, WebKit and an emulated iPhone. A real iPhone, Android phone, Safari on a Mac and a screen reader are still to be tried by a person |
 | D2b | A search on Explore finds what was searched for | Seen on 2026-12-30 in the pictures of #84 | A word that is in no project finds nothing; plurals and typing errors still work | in review (#86). Until then almost every search shows almost every project, also on the live site |
-| D3 | Speed | Master prompt, §13 | No page waits for requests one after another that could run together; pictures have sizes; no layout shift | in review (#70, #71) |
-| D4 | Documents say what is true | | README, `ARCHITECTURE.md`, `LEGAL.md`; the status lines of 27B and `ROADMAP.md` once those things are live | in review (#72); the status lines wait for the merges |
+| D3 | Speed | Master prompt, §13 | No page waits for requests one after another that could run together; pictures have sizes; no layout shift | done, 2026-12-30 (#70, #71) |
+| D4 | Documents say what is true | | README, `ARCHITECTURE.md`, `LEGAL.md`; the status lines of 27B and `ROADMAP.md` once those things are live | done, 2026-12-30 (#72) |
 
 ---
 

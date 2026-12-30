@@ -1,6 +1,6 @@
 # Rollout
 
-Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28** (see "What happened" under each). Release 3 is approved, but has not been started: it waits for a backup from its own day. Each step marked **OK** needs a clear yes from the person named, at that time.
+Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28, Release 3 since 2026-12-30** (see "What happened" under each). Of Release 3, only step 3.7 is open: merging #63, #59 and #62. Each step marked **OK** needs a clear yes from the person named, at that time.
 
 How the open pull requests reach production, in three releases that can each be undone. Notes and check queries for every migration are in `supabase/migrations.md`; the general rules are in `OPERATIONS.md` §12. Delete this file when the last release is done.
 
@@ -146,7 +146,7 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 **For people:** the Workshop says what to continue, projects can be archived and have tags, and the pages speak of projects, versions and builders. Behind that: errors are recorded without anything about the person, lookups of product links are limited, and lists load faster. Sign-up stays by invitation, and the legal pages stay "Coming soon".
 
-Odane approved Release 3 on 2026-12-29. **It has not started: there was no backup from that day, and there is none from 2026-12-30.**
+**Live since 2026-12-30.** Odane approved it on 2026-12-29, and on 2026-12-30 with #82 as its last step.
 
 ### Before it starts
 
@@ -193,13 +193,30 @@ Each step only after the one before is as described.
 
 **All later merges were simulated too,** in the order below: no conflict is left. The result passed 2,653 browser tests in each of Chrome, Firefox, WebKit and an emulated iPhone, and the check of all 122 views.
 
+**What happened on 2026-12-30 (times in UTC):**
+
+| Step | Result |
+|---|---|
+| Before | A backup from the same day (17:25), confirmed by a download from Google Drive, drill passed; both copies checked again before the start. A first one from 17:22 is good too, but its drill stopped at a mistyped recovery code. Odane confirmed that the adult owner made the backup, that "Deploy to production" is off and that `7d97efa9` is running, and gave the yes to Release 3 through #82, to one invitation and to one test account. The read-only checks were as in the list, and all 224 script and style files served were those of `8414bde8c1` |
+| 3.1 | No empty values |
+| 3.2 | 17:34, `0063` to `0067` applied after a dry run that listed only these five. 68 migrations. Every project, version, draft, comment, profile, like, notification, account and file as before; the website of Release 2 worked with them |
+| 3.3 | 17:35, #82 merged as `0b6218758b`; its tree is the expected `f8308bae`. GitHub started no checks that afternoon, so CI has not run on the merge yet. The same tree passed everything locally, and #82 was green |
+| 3.4 | Deployment `ffcd21a8`, ready at 17:35:57. **For about 100 seconds the domain served old and new files mixed**, until Cloudflare had it everywhere (17:37:37). After that all 230 files were those of the merge. The main pages are right at 1280 and 390 pixels, without new errors |
+| 3.5 | 17:39, only `product-metadata` deployed (version 4). A visitor gets 401 |
+| 3.6 | Passed in desktop Chrome, pages also at 390 pixels: sign-up with the invitation, Settings, a draft with tags, a product link through the new function (counted), published, updated with a log, the log corrected, found by its tag, archived and restored, comment, taken offline after 68 seconds, signed out. The test account was deleted through Settings, then its invitation. Everybody else's data is as before the release. The record of the deletion itself stays, as intended |
+| 3.7 | **Not done.** The yes went through #82, and these three have no CI result yet |
+
+Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare's rollback button.
+
+**Found on the way, older than this release:** after somebody pastes a product link, the first click on "Fill details from link" does nothing. The button is only switched on when the field is left. The second click works.
+
 ### After Release 3
 
 Recommended by the assistant; nothing here is decided. No step changes the database.
 
 | | What | Go back to |
 |---|---|---|
-| 1 | After a day without trouble: #83, #84, #85 and #86 in one merge. Point #86 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86) | The deployment of 3.4 |
+| 1 | After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83, #84, #85 and #86 in one merge. Point #86 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86) | `ffcd21a8` |
 | 2 | #81, a newer Supabase client, which every page runs. Alone, because it touches everything. Point it at `main` first | The deployment of 1 |
 | 3 | #79, the backup guide. Afterwards the practice has to be done once more | Not on the website |
 | 4 | #77, only for CI. Dependabot brings it up to date by itself. #78 can be closed: #81 replaces it | Not on the website |
