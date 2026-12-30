@@ -8,7 +8,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { newCode, readCode } from "./lib/crypt.js";
-import { checkNew, drill, drillFolder, noticeCutOff, prune, restore, run, setup, status } from "./lib/jobs.js";
+import { checkNew, confirm, drill, drillFolder, noticeCutOff, prune, restore, run, setup, status } from "./lib/jobs.js";
 import { HERE, mask, Problem, SAID, supervise } from "./lib/util.js";
 
 const USAGE = `Usage: node backup.js <command>
@@ -16,6 +16,7 @@ const USAGE = `Usage: node backup.js <command>
   setup <project ref>                          create the keys, once
   run                                          make a backup, test it and copy it
   status                                       check all backups
+  confirm --from <downloaded folder>           check that the newest one has reached the cloud
   prune [--yes]                                list the ones past their time, or delete them
   drill [--from <folder>]                      open the newest one with the recovery code and rebuild it
   restore --from <backup> --to <project ref>   fill a new, empty project
@@ -78,6 +79,10 @@ const commands = {
     },
     run: () => run(home, say),
     status: () => status(home, say),
+    async confirm(_, { from }) {
+        if (!from) throw new Problem(USAGE);
+        return confirm(home, resolve(from), say);
+    },
     prune: (_, { yes }) => prune(home, say, yes === true),
     async drill(_, { from }) {
         needPerson();
