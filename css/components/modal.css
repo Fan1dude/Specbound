@@ -104,8 +104,18 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-height: 24px;
+    margin-bottom: 0;
     font-weight: normal;
     font-size: var(--font-size-sm);
+    white-space: nowrap;
+}
+
+/* form.css makes every input as wide as it can be. */
+.feedback-category-option input {
+    flex: none;
+    width: auto;
+    padding: 0;
 }
 
 /* Milestone 22 §7 polish — GuidelinesGate.js's acceptance dialog.
@@ -200,61 +210,25 @@
     margin: 0;
 }
 
-/* Mobile: full-screen edge-to-edge instead of a smaller centered box,
-   which reads cramped on a small viewport — a standard mobile dialog
-   pattern (docs/MILESTONE_10_BRAND_REFRESH_ARCHITECTURE.md's Responsive
-   Design Rules). No visible scrim, since there's no surrounding page
-   left to dim. */
+/* On a phone a dialog is a card in the middle, like on a computer: most of them
+   are a sentence and two buttons, and filling the screen with that looked
+   broken. The two long forms (.modal-build-log, .modal-import-specifications,
+   below) do fill it.
+
+   fit-content, not auto: the browser sets `bottom: 0` for a dialog, and with
+   `top: 50%` an automatic height would always be half of the screen. */
 @media (max-width: 700px) {
     .modal {
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        max-width: 100%;
-        max-height: 100%;
-        margin: 0;
-        border: none;
-        border-radius: 0;
-        transform: none;
-    }
-
-    .modal.is-open {
-        transform: none;
-    }
-
-    .modal::backdrop {
-        background: transparent;
-    }
-
-    /* Guidelines is a short confirmation dialog (title, two lines of
-       copy, one selectable row, two buttons) — going full-screen like
-       the rest of .modal above leaves most of the viewport visibly
-       empty, which reads as broken rather than intentional. Kept as a
-       small centered card instead, the same shape as desktop just
-       narrower. .modal.modal-guidelines (not .modal-guidelines alone)
-       so this reliably wins over the .modal rule above regardless of
-       source order. */
-    .modal.modal-guidelines {
-        top: 50%;
-        left: 50%;
-        width: min(360px, 92vw);
-        height: auto;
-        max-width: min(360px, 92vw);
-        max-height: 85vh;
-        margin: 0;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-xl);
-        transform: translate(-50%, -50%) scale(0.96);
+        width: min(400px, 92vw);
+        height: fit-content;
+        max-width: 92vw;
+        max-height: 90vh;
+        max-height: 90dvh;
         overflow-y: auto;
     }
 
-    .modal.modal-guidelines.is-open {
-        transform: translate(-50%, -50%) scale(1);
-    }
-
-    .modal.modal-guidelines::backdrop {
-        background: rgba(10, 11, 15, 0.72);
+    .modal-message ~ textarea {
+        margin-top: var(--space-1);
     }
 }
 
@@ -279,30 +253,6 @@
     margin-bottom: var(--space-0-5);
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
-}
-
-@media (max-width: 700px) {
-    .modal.modal-delete-account {
-        top: 50%;
-        left: 50%;
-        width: min(360px, 92vw);
-        height: auto;
-        max-width: min(360px, 92vw);
-        max-height: 85vh;
-        margin: 0;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-xl);
-        transform: translate(-50%, -50%) scale(0.96);
-        overflow-y: auto;
-    }
-
-    .modal.modal-delete-account.is-open {
-        transform: translate(-50%, -50%) scale(1);
-    }
-
-    .modal.modal-delete-account::backdrop {
-        background: rgba(10, 11, 15, 0.72);
-    }
 }
 
 /* Wider variant for the paste-and-review import flow — needs room for a
@@ -455,8 +405,16 @@
 }
 
 @media (max-width: 700px) {
-    .modal.modal-build-log {
+    .modal.modal-build-log,
+    .modal.modal-import-specifications {
+        top: 0;
+        left: 0;
         width: 100%;
+        height: 100%;
         max-width: 100%;
+        max-height: 100%;
+        border: none;
+        border-radius: 0;
+        transform: none;
     }
 }

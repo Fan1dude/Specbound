@@ -27,7 +27,7 @@
     <!-- Minimal DOM matching pages/build/edit.html's own element ids. -->
     <div id="editorDangerZone" class="card" hidden>
         <button type="button" id="deletePublishedBuildBtn" class="btn btn-danger">
-            Delete Published Build
+            Delete Published Project
         </button>
     </div>
 
@@ -103,7 +103,7 @@
             const newBtn = oldBtn.cloneNode(true);
             oldBtn.replaceWith(newBtn);
             newBtn.disabled = false;
-            newBtn.textContent = "Delete Published Build";
+            newBtn.textContent = "Delete Published Project";
 
             return { section, button: newBtn };
         }
@@ -194,7 +194,7 @@
             test("confirm dialog: opens on click", Boolean(dialog));
 
             const dialogText = dialog?.textContent || "";
-            test("confirm dialog: copy names the specific action (not a generic 'Delete Project')", dialogText.includes("Delete Published Build"), dialogText);
+            test("confirm dialog: copy names the specific action (not a generic 'Delete Project')", dialogText.includes("Delete Published Project"), dialogText);
             test("confirm dialog: copy states it's permanent/irreversible", /permanently|cannot be undone/i.test(dialogText), dialogText);
             test("confirm dialog: copy explicitly says the draft is retained", /draft.*remain|remain.*draft/i.test(dialogText), dialogText);
 
@@ -202,7 +202,7 @@
             await wait(200);
 
             test("confirm dialog: cancelling never calls deleteBuild", calls.length === 0, JSON.stringify(calls));
-            test("confirm dialog: cancelling leaves the button enabled and unchanged", button.disabled === false && button.textContent.trim() === "Delete Published Build");
+            test("confirm dialog: cancelling leaves the button enabled and unchanged", button.disabled === false && button.textContent.trim() === "Delete Published Project");
         }
 
         // --- Case 4: confirming calls deleteBuild with the right id, then
@@ -288,7 +288,7 @@
                 !toastMessages.some(t => t.message.includes("permission denied for table builds")),
                 JSON.stringify(toastMessages)
             );
-            test("RPC failure: the button is re-enabled with its original label", button.disabled === false && button.textContent.trim() === "Delete Published Build");
+            test("RPC failure: the button is re-enabled with its original label", button.disabled === false && button.textContent.trim() === "Delete Published Project");
             test("RPC failure: the control's own .focus() is called to restore focus management", focusCallCount === 1, String(focusCallCount));
         }
 

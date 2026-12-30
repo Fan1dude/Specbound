@@ -79,18 +79,17 @@ export async function renderFollowList(type, profileUserId, currentUser) {
 
         if (!ids.length) return [];
 
-        const profiles = await getProfilesByIds(ids);
+        const [profiles, followedIds] = await Promise.all([
+            getProfilesByIds(ids),
+            currentUser
+                ? getFollowedIds(currentUser.id, ids).catch(error => {
+                    console.error("Follow status batch load error:", error);
+                    return [];
+                })
+                : []
+        ]);
         const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
-
-        let followedSet = new Set();
-
-        if (currentUser) {
-            try {
-                followedSet = new Set(await getFollowedIds(currentUser.id, ids));
-            } catch (error) {
-                console.error("Follow status batch load error:", error);
-            }
-        }
+        const followedSet = new Set(followedIds);
 
         const avatarUrlByProfileId = await resolveAvatarUrls(profiles);
 
@@ -111,7 +110,7 @@ export async function renderFollowList(type, profileUserId, currentUser) {
         if (!rows.length) {
             const emptyTitle = type === "followers" ? "No followers yet" : "Not following anyone yet";
             const emptyDescription = type === "followers"
-                ? "Publish a build to start building an audience."
+                ? "Publish a project and others can start following you."
                 : "Follow some builders to see their latest projects here.";
 
             listEl.innerHTML = `

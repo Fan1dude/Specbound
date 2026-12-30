@@ -11,6 +11,7 @@ import { icon } from "../utils/icons.js";
 export function showFirstPublishDialog({ buildUrl, pathPrefix = "" }) {
     const dialog = document.createElement("dialog");
     dialog.className = "modal modal-onboarding";
+    dialog.setAttribute("aria-labelledby", "firstPublishTitle");
 
     const previouslyFocused = document.activeElement;
 
@@ -19,8 +20,8 @@ export function showFirstPublishDialog({ buildUrl, pathPrefix = "" }) {
             ${icon("close", 16)}
         </button>
         <div class="modal-body">
-            <h2 class="modal-title">Your first project is live</h2>
-            <p class="modal-message">You can keep updating it as the build changes.</p>
+            <h2 class="modal-title" id="firstPublishTitle">Your first project is live</h2>
+            <p class="modal-message">You can keep updating it as the project changes.</p>
             <div class="modal-actions">
                 <a class="btn btn-secondary" href="${pathPrefix}pages/workshop.html">Return to Workshop</a>
                 <a class="btn btn-primary" href="${buildUrl}">View Project</a>

@@ -182,7 +182,7 @@ export function renderSetupInventorySection(draft, autosave) {
         const card = container.querySelector(`.setup-item[data-item-id="${cssEscape(itemId)}"]`);
         if (!card) return;
 
-        if (scroll) card.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (scroll) card.scrollIntoView({ block: "center" });
 
         card.querySelector('[data-action="edit-item-title"]')?.focus();
 
@@ -636,7 +636,7 @@ export function renderSetupInventorySection(draft, autosave) {
                     <input type="text" id="newCategoryNameInput" placeholder="Category name" maxlength="${LIMITS.MAX_CATEGORY_NAME_LENGTH}" aria-label="New category name">
                     <div class="setup-add-category-actions">
                         <button type="button" class="btn btn-secondary btn-small" data-action="confirm-add-custom-category" data-save="false">
-                            Use in this blueprint only
+                            Use in this project only
                         </button>
                         <button type="button" class="btn btn-primary btn-small" data-action="confirm-add-custom-category" data-save="true">
                             Save to My Categories
@@ -659,7 +659,7 @@ export function renderSetupInventorySection(draft, autosave) {
                 <button type="button" class="btn btn-secondary" data-action="start-add-custom-category">
                     Add Custom Category
                 </button>
-                ${savedCategoriesLoadFailed ? `<p class="setup-inventory-note">Your saved categories couldn't be loaded — blueprint-local categories still work.</p>` : ""}
+                ${savedCategoriesLoadFailed ? `<p class="setup-inventory-note">Your saved categories couldn't be loaded. The categories of this project still work.</p>` : ""}
             </div>
         `;
     }

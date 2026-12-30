@@ -41,7 +41,6 @@
         </div>
         <span id="featuredProgress">0%</span>
     </div>
-    <p class="version" id="featuredVersion">Current Version v1.0</p>
     <a href="#" class="btn btn-primary" id="featuredLink">View Blueprint</a>
     <button id="nextFeatured" type="button">Next</button>
     </section>
@@ -126,7 +125,6 @@
                 ariaValueNow: document.getElementById("featuredProgressBar").getAttribute("aria-valuenow"),
                 dataProgress: document.getElementById("featuredProgressFill").dataset.progress,
                 cssVar: document.getElementById("featuredProgressFill").style.getPropertyValue("--progress"),
-                version: document.getElementById("featuredVersion").textContent.trim(),
                 imageHtml: document.getElementById("featuredImage").innerHTML
             };
         }
@@ -165,13 +163,12 @@
 
             test("initial render: title is the real build's title", slide.title === "Planning Rig", slide.title);
             test("initial render: category is formatted", slide.category === "PC Build", slide.category);
-            test("initial render: status badge reads Blueprint (planning)", slide.stageLabel === "Blueprint", slide.stageLabel);
+            test("initial render: status badge reads Planning", slide.stageLabel === "Planning", slide.stageLabel);
             test("initial render: status badge carries the is-planning color class, not a second color scheme", slide.stageClass.includes("is-planning"), slide.stageClass);
             test("initial render: visible progress is the real 42%, not a fake 0%", slide.progressText === "42%", slide.progressText);
             test("initial render: aria-valuenow matches the real progress", slide.ariaValueNow === "42", slide.ariaValueNow);
             test("initial render: data-progress matches the real progress (CSP-safe, not inline style)", slide.dataProgress === "42", slide.dataProgress);
             test("initial render: --progress custom property was hydrated by hydrateProgressBars()", slide.cssVar === "42%", slide.cssVar);
-            test("initial render: version is the real, normalized value (no leading 'v' in source, prefix added)", slide.version === "Current Version v2.3", slide.version);
             test("initial render: image reflects the real build's image_url, not the loading placeholder", slide.imageHtml.includes("planning.jpg"), slide.imageHtml);
         }
 
@@ -183,11 +180,10 @@
             const slide = readSlide();
 
             test("Next: title advances to the second build", slide.title === "In Progress Rig", slide.title);
-            test("Next: status badge reads Project (in_progress)", slide.stageLabel === "Project", slide.stageLabel);
+            test("Next: status badge reads In Progress", slide.stageLabel === "In Progress", slide.stageLabel);
             test("Next: status badge carries is-project", slide.stageClass.includes("is-project"), slide.stageClass);
             test("Next: progress updates to the new build's real value", slide.progressText === "65%", slide.progressText);
             test("Next: aria-valuenow updates on every slide", slide.ariaValueNow === "65", slide.ariaValueNow);
-            test("Next: version updates and keeps its existing 'v' prefix as-is", slide.version === "Current Version v1.4", slide.version);
         }
 
         // --- Case 3: Next -> paused ---------------------------------------------
@@ -209,7 +205,7 @@
 
             const slide = readSlide();
 
-            test("Next: status badge reads Completed Build", slide.stageLabel === "Completed Build", slide.stageLabel);
+            test("Next: status badge reads Completed", slide.stageLabel === "Completed", slide.stageLabel);
             test("Next: status badge carries is-completed", slide.stageClass.includes("is-completed"), slide.stageClass);
             test("Next: a genuinely completed build shows a real 100%, not a stale prior value", slide.progressText === "100%", slide.progressText);
             test("Next: aria-valuenow is 100 for a completed build", slide.ariaValueNow === "100", slide.ariaValueNow);
@@ -222,23 +218,16 @@
 
             const slide = readSlide();
 
-            test("Next: legacy 'building' status renders the same badge as in_progress", slide.stageLabel === "Project" && slide.stageClass.includes("is-project"), JSON.stringify(slide));
+            test("Next: legacy 'building' status renders the same badge as in_progress", slide.stageLabel === "In Progress" && slide.stageClass.includes("is-project"), JSON.stringify(slide));
         }
 
-        // --- Case 6: Next -> missing version falls back gracefully -----------
+        // The sixth one adds nothing to check.
         {
             document.getElementById("nextFeatured").click();
             await wait(10);
-
-            const slide = readSlide();
-
-            test("Next: a missing version falls back to v1.0, never 'undefined'/'null'", slide.version === "Current Version v1.0", slide.version);
-            test("Next: a missing version never displays the literal word 'undefined'", !slide.version.includes("undefined"), slide.version);
-            test("Next: a missing version never displays the literal word 'null'", !slide.version.toLowerCase().includes("null"), slide.version);
         }
 
-        // --- Case 7: Next -> progress above 100 is clamped, bare numeric
-        // version gets a "v" prefix. --------------------------------------------
+        // --- Case 6: Next -> progress above 100 is clamped
         {
             document.getElementById("nextFeatured").click();
             await wait(10);
@@ -247,7 +236,6 @@
 
             test("Next: progress above 100 is clamped to 100, not displayed raw", slide.progressText === "100%", slide.progressText);
             test("Next: aria-valuenow is also clamped to 100", slide.ariaValueNow === "100", slide.ariaValueNow);
-            test("Next: a bare numeric version gets the 'v' prefix added", slide.version === "Current Version v3", slide.version);
         }
 
         // --- Case 8: Next -> negative progress is clamped to 0 -----------------
@@ -285,7 +273,7 @@
             const after = readSlide();
 
             test("auto-advance: the slide actually changed", after.title !== before.title, JSON.stringify({ before: before.title, after: after.title }));
-            test("auto-advance: the new slide's status/progress/version are all internally consistent (no mixed old/new fields)", after.stageLabel !== "" && after.progressText.endsWith("%") && after.version.startsWith("Current Version"), JSON.stringify(after));
+            test("auto-advance: the new slide's status/progress are all internally consistent (no mixed old/new fields)", after.stageLabel !== "" && after.progressText.endsWith("%"), JSON.stringify(after));
         }
 
         // --- Cases 11 and 12: with no builds, or if loading them fails, there

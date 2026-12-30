@@ -2,7 +2,7 @@
 
 Status: Authoritative. Added Milestone 17, 2026-07-29.
 
-This document describes what runs automatically on every push/PR (`.github/workflows/ci.yml`), what the CI tooling under `tools/ci/` does, and — just as importantly — what still requires manual browser verification. It does not change local development: opening HTML files directly, or serving the repo with `.claude/nocache_server.py`, still works exactly as before. CI tooling is only needed to run the automated checks described below; it is not a build step for the site itself (see `docs/DEPLOYMENT.md`).
+This document describes what runs automatically on every push/PR (`.github/workflows/ci.yml`), what the CI tooling under `tools/ci/` does, and — just as importantly — what still requires manual browser verification. It does not change local development: serve the repo with `.claude/nocache_server.py`. CI tooling is only needed to run the automated checks described below; it is not a build step for the site itself (see `docs/DEPLOYMENT.md`).
 
 ---
 
@@ -47,9 +47,13 @@ All three checks in this job are fast, dependency-free, and run directly against
 
 **No Supabase secrets are used or required.** The two test files that reference `../core/supabase.js` (`tests/searchBuilds.test.html`, `tests/legacyImageUrlCompatibility.test.html`) do so through the existing "blob-URL module rewriting" pattern already used elsewhere in the suite: they fetch the real source file under test, rewrite its `"../core/supabase.js"` import string to point at an in-file mock (constructed as a `Blob` URL), and import the rewritten module. No real network call to Supabase happens in any test: the runner blocks every request that is not for its own server.
 
+### `other-browsers` (installs `playwright`, Firefox and WebKit)
+
+The same suite in three more browsers: Firefox, WebKit, and WebKit with the screen, touch and name of an iPhone. WebKit is the engine of Safari, so this finds much of what only goes wrong there. It is **not** Safari, and no phone: the keyboard on the screen, the bars that come and go, saving to the Home Screen, choosing a photo and VoiceOver have to be tried on a real one ([`REAL_DEVICE_CHECK.md`](REAL_DEVICE_CHECK.md)). To run one here: `node tools/ci/run-tests.js webkit`. Safari starts a module before the styles are there, so the runner lets every test wait until its page has loaded.
+
 ### `edge-function-tests` (installs Deno)
 
-Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site.
+Runs every `supabase/functions/**/*.test.ts` and type-checks the functions. The tests use stand-ins and contact neither Supabase nor any other site; Deno lets them reach this machine only.
 
 ### `database-tests` (installs the Supabase CLI, uses Docker)
 
@@ -100,7 +104,7 @@ The Edge Function tests need Deno:
 
 ```bash
 cd supabase/functions
-deno test --no-lock .
+deno test --no-lock --allow-net=127.0.0.1 .
 ```
 
 The database tests need Docker and the Supabase CLI (`npx supabase`). **They erase the local Supabase stack `specbound`, which every checkout and worktree of this repository on this computer shares, with everything in it**, so they run only if you say so:

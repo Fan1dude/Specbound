@@ -2482,3 +2482,87 @@ not reapply it. Roll back `0056` and `0055` in either order.
   `agreements`.
 - **Testing**: `integration/sign_up_agreements.integration.mjs`,
   `access_matrix.test.sql`, `tests/signUpAgreements.test.html`.
+
+## 0063_archive_projects
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0062`.
+- **File**: `migrations/0063_archive_projects.sql`
+- **Rollback**: `rollbacks/0063_archive_projects_rollback.sql`. It forgets which
+  projects were archived.
+- A project can be archived and restored. It leaves the main list of the
+  Workshop; who can read it does not change.
+- **Order**: apply it before the website with the Archive button goes live. The
+  website of today works with it as before.
+- **After applying**: archive a test project, open its address signed out, and
+  restore it.
+- **Testing**: `migration_0063_archive_projects.test.sql`,
+  `access_matrix.test.sql`, `tests/workshopProjects.test.html`.
+
+## 0064_tags
+
+- **Status**: **PROPOSED — not applied.** Needs `0042`, and none of `0057` to
+  `0063`.
+- **File**: `migrations/0064_tags.sql`
+- **Rollback**: `rollbacks/0064_tags_rollback.sql`. It deletes the tags; read them
+  out first.
+- A project has up to ten tags. `publish_draft()` copies them from the draft and
+  `restore_revision_to_draft()` copies them back; otherwise both are the
+  functions of `0042`. A version from before `0064` does not know its tags, so
+  restoring it leaves the tags of the draft alone.
+- **Order**: apply it **before** its website goes live, or Search fails for
+  everybody, and a draft in which somebody types a tag cannot be saved or
+  published any more. The website of today works with it as before.
+- **After applying**: give a test project a tag, publish it, and search for it.
+- **Testing**: `migration_0064_tags.test.sql`, `tests/tags.test.html`,
+  `tests/searchBuilds.test.html`, `tests/searchPage.test.html`.
+
+## 0065_client_errors
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0064`.
+- **File**: `migrations/0065_client_errors.sql`
+- **Rollback**: `rollbacks/0065_client_errors_rollback.sql`. It deletes the
+  errors reported so far.
+- Errors in the browser are recorded, without anything about the person
+  (`docs/OPERATIONS.md` §7). `report_client_error()` keeps the limits.
+- **Order**: any. Without it, the website's reports are dropped without a word.
+- **After applying**: in the browser's console on the site, run
+  `Promise.reject("test")` and look for a row with the message `[text]`. An
+  `Error` made in the console is not reported: it is not from one of our files.
+- **Testing**: `migration_0065_client_errors.test.sql`,
+  `access_matrix.test.sql`, `tests/errorMonitoring.test.html`.
+
+## 0066_product_lookup_limit
+
+- **Status**: **PROPOSED — not applied.** Needs `0060`, and none of `0061` to
+  `0065`.
+- **File**: `migrations/0066_product_lookup_limit.sql`
+- **Rollback**: `rollbacks/0066_product_lookup_limit_rollback.sql`, after the
+  Edge Function from before is deployed again.
+- `count_product_lookup()` lets each person look up 100 product links in an
+  hour. The Edge Function `product-metadata` asks it first.
+- **Order**: this first, then `supabase functions deploy product-metadata`. The
+  other way round no link is looked up, and people type the details themselves.
+- **After applying**: signed in, add a product to a draft by its link.
+- **Testing**: `migration_0066_product_lookup_limit.test.sql`,
+  `integration/product_lookup.integration.mjs`, `access_matrix.test.sql`,
+  `supabase/functions/product-metadata/index.test.ts`.
+
+## 0067_production_column_types
+
+- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0066`.
+- **File**: `migrations/0067_production_column_types.sql`
+- **Rollback**: `rollbacks/0067_production_column_types_rollback.sql`. It lets
+  the columns be empty again; the types stay.
+- Production was compared with the migrations on 2026-12-23
+  (`docs/DATABASE.md`). This gives the oldest tables there the column types of
+  `0000`. The one that people notice: `builds.updated_at` had no time zone, so
+  browsers showed a project's last change hours off.
+- **Before applying**: count empty values in these columns once more. If there is
+  one, it stops and changes nothing. On 2026-12-23 there was none.
+- **Order**: after the others, by number. The tables would allow any order, but
+  after a newer migration `supabase db push` refuses the older ones
+  (`docs/OPERATIONS.md` §12.3). Every version of the website works with it.
+- **After applying**: `updated_at` of a public project ends in `+00:00` when the
+  website asks for it (the browser's network tab on Explore).
+- **Testing**: `migration_0067_legacy_upgrade.test.sql`. The upgrade test of
+  `0042` no longer expects the old type.

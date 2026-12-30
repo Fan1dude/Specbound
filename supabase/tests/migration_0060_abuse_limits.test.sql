@@ -106,7 +106,7 @@ select pg_temp.ok('every table that people could fill has a limit', count(*) = 0
     from pg_class as c
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
         and not exists (select 1 from pg_trigger as t where t.tgrelid = c.oid and t.tgfoid = 'public.limit_writes()'::regprocedure)
-        and c.relname <> all ('{account_deletion_challenges,account_deletion_jobs,agreements,beta_invites,build_view_cooldowns,builds,catalog_moderators,component_aliases,component_retail_variants,component_retailer_links,components,legal_holds,moderation_actions,notifications,profile_roles,profiles,required_agreements,retailers,social_connections,write_counts}');
+        and c.relname <> all ('{account_deletion_challenges,account_deletion_jobs,agreements,beta_invites,build_view_cooldowns,builds,catalog_moderators,client_errors,component_aliases,component_retail_variants,component_retailer_links,components,legal_holds,moderation_actions,notifications,profile_roles,profiles,required_agreements,retailers,social_connections,write_counts}');
 
 insert into public.project_drafts (user_id, title, category) select pg_temp.uid(4), 'Server', 'workstation' from generate_series(1, 60);
 select pg_temp.ok('the server itself is not limited', true);

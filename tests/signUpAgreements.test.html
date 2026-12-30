@@ -58,7 +58,7 @@
         test("nothing is ticked beforehand", form.boxes.length === 3 && form.boxes.every(box => !box.checked));
         test("every box has its text as a label", form.boxes.every(box => box.labels.length === 1 && box.labels[0].textContent.trim()));
         test("without the Terms, nobody is asked about them", !terms.offsetParent && !terms.required);
-        test("the form says what everybody can see", $("#page fieldset").textContent.includes("Anyone can see your profile"));
+        test("the form says what everybody can see", $("#page fieldset").textContent.includes("Anyone can see your Builder Archive"));
         test("the rows are large enough to touch", age.closest("label").getBoundingClientRect().height >= 24);
 
         form.submit();
