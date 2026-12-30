@@ -116,7 +116,7 @@ Recurring things worth checking periodically, not because anything is currently 
 | Account deletions (§10.16) | Weekly, until alerts are connected | `select * from public.account_deletion_health();` — does anything need a person? |
 | Room and traffic (§9.1) | Monthly | How far are the database, the files and the traffic from what the plan includes? |
 | Backups (§13) | Monthly | How old is the newest backup, is there a copy on another device, and has one been restored as a test? Also whether the project's plan still matches actual data-loss tolerance (tracked as **L4** in the original audit, part of Phase 9E) |
-| SMTP/email provider | Once, before real signup volume | Supabase's default email service has strict rate limits — confirm custom SMTP is configured before relying on password-reset/signup emails at any scale (tracked as **L9**) |
+| SMTP/email provider | Once, before real signup volume | Custom SMTP is configured (Microsoft 365, 30 emails an hour, seen on 2026-12-30). Microsoft may switch its sign-in off: see `ROLLOUT.md`, "Email" (tracked as **L9**) |
 | Domain/SSL | Rarely (Cloudflare auto-renews) | Spot-check the site is still serving over valid HTTPS |
 | `robots.txt`/`sitemap.xml` accuracy | When new public pages are added | New static pages (e.g. a new category) should be added to `sitemap.xml`; new private/account pages should be added to `robots.txt`'s disallow list, matching the pattern in `docs/DEPLOYMENT.md` §11 |
 | Dead code / duplication | Periodically | Phase 9C found real recurrence of "imported but fully dead" CSS and duplicated utilities even after an earlier (8D) cleanup pass — worth an occasional fresh audit rather than assuming one cleanup pass is permanent |

@@ -1,6 +1,6 @@
 # Rollout
 
-Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28, Release 3 since 2026-12-30** (see "What happened" under each). Of Release 3, only step 3.7 is open: merging #63, #59 and #62. Each step marked **OK** needs a clear yes from the person named, at that time.
+Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28, Release 3 since 2026-12-30** (see "What happened" under each). Of Release 3, only step 3.7 is open: merging #63, #59 and #62. It is approved and goes in with #83 to #88, see "After Release 3". Each step marked **OK** needs a clear yes from the person named, at that time.
 
 How the open pull requests reach production, in three releases that can each be undone. Notes and check queries for every migration are in `supabase/migrations.md`; the general rules are in `OPERATIONS.md` §12. Delete this file when the last release is done.
 
@@ -204,7 +204,7 @@ Each step only after the one before is as described.
 | 3.4 | Deployment `ffcd21a8`, ready at 17:35:57. **For about 100 seconds the domain served old and new files mixed**, until Cloudflare had it everywhere (17:37:37). After that all 230 files were those of the merge. The main pages are right at 1280 and 390 pixels, without new errors |
 | 3.5 | 17:39, only `product-metadata` deployed (version 4). A visitor gets 401 |
 | 3.6 | Passed in desktop Chrome, pages also at 390 pixels: sign-up with the invitation, Settings, a draft with tags, a product link through the new function (counted), published, updated with a log, the log corrected, found by its tag, archived and restored, comment, taken offline after 68 seconds, signed out. The test account was deleted through Settings, then its invitation. Everybody else's data is as before the release. The record of the deletion itself stays, as intended |
-| 3.7 | **Not done.** The yes went through #82, and these three have no CI result yet |
+| 3.7 | **Not done with Release 3**: that yes went through #82. Approved on 2026-12-30, see "After Release 3" |
 
 Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare's rollback button.
 
@@ -212,14 +212,31 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 ### After Release 3
 
-Recommended by the assistant; nothing here is decided. No step changes the database.
+**Row 1 and step 3.7 are approved** by Odane (2026-12-30, 18:44 UTC): one merge of #83 to #88, not before 17:47 UTC on 2026-12-31 (12:47 in New York), if every required check is green and the checks before it are in order; and #63, #59 and #62 once all their checks pass. Rows 2 to 4 are only recommended by the assistant. No step changes the database.
 
 | | What | Go back to |
 |---|---|---|
-| 1 | After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83 to #88 in one merge. Point #88 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86); the first click after typing in a product counts (#87); pages that could not load say so and offer another try, and Settings, Workshop and comments lose nothing on the way (#88) | `ffcd21a8` |
+| 1 | **Approved.** After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83 to #88 in one merge. Point #88 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86); the first click after typing in a product counts (#87); pages that could not load say so and offer another try, and Settings, Workshop and comments lose nothing on the way (#88) | `ffcd21a8` |
 | 2 | #81, a newer Supabase client, which every page runs. Alone, because it touches everything. Point it at `main` first | The deployment of 1 |
 | 3 | #79, the backup guide. Afterwards the practice has to be done once more | Not on the website |
 | 4 | #77, only for CI. Dependabot brings it up to date by itself. #78 can be closed: #81 replaces it | Not on the website |
+
+**#63, #59 and #62 wait for the same window.** Every push to `main` makes Cloudflare build and publish the site, also one that only changes documents, and #62 changes the site itself: how links that people enter are shown, and a link to the Affiliate Disclosure page ("Coming soon") at the bottom of every page.
+
+**What to do, in this order:**
+
+| | What | Good when |
+|---|---|---|
+| a | Before anything, on the day itself and not before 17:47 UTC | `main` is still `0b6218758b` and `ffcd21a8` is running; the four heads are the ones that were rehearsed; every check is green; the live files are those of Release 3; 68 migrations up to `0067`, three scheduled jobs without a failure in 24 hours, no waiting locks |
+| b | Point #88 at `main` and merge it with a merge commit | The tree of `main` is `3cc8f7e1ed`, the one that was tested |
+| c | Wait for Cloudflare, then about two minutes more: until then the domain serves old and new files mixed. Write down the new deployment | Every live file equals `main` |
+| d | Smoke test (below), signed out, on a computer and at the size of a phone. A search on Explore for a word that is in no project finds nothing | No error in the console |
+| e | #63, then #59, then #62. Point #63 and #62 at `main` first. Each publishes the site again, so c after each, and d after #62 | No conflict; the last tree equals the rehearsed one |
+| f | Watch for two hours: health, errors, live files | Nothing new |
+
+**Not covered:** no invitation and no test account were approved for this, so what needs signing in is tested only against made-up data. Odane can look at the Workshop, the editor and Settings with their own account afterwards.
+
+**Rehearsed on 2026-12-30.** #88 first had a conflict with `main` in one test file of the backup tool, because both had made the same test patient; it now contains `main` and keeps the stricter test. One test file of #88 took longer than the runner allows and is now quick. After that, all four go in without a conflict. The result was tested as a whole: 2,804 browser tests in each of the four engines, every page on a phone and a computer, all static checks.
 
 **Why #82 should be the last step of Release 3:** it repairs the phone layout and two links on a profile that lead nowhere ("Sign In to Follow", also wrong on the live site, and "Edit your profile"). It changes no database and is one step to take back. Short dialogs on phones stay small and centred in it: they fit from 320 px on, and nothing in them is cut off.
 
@@ -235,7 +252,7 @@ Not planned for a date. The adult owner decides it, after everything here is don
 | 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | Age and home: live since 2026-12-28 (#61). The policies are asked for once they are published (row 1) |
 | 3 | People can delete their own account | Live since 2026-12-23 |
 | 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the weekly check in `OPERATIONS.md` §9 |
-| 5 | Emails go out through a mail service of our own. Supabase's own service sends only a few an hour, and without the email nobody can confirm an account | **Not known.** The Supabase dashboard shows it (Authentication → Emails → SMTP Settings). Quicker: look at the sender of the email that confirmed the test account on 2026-12-28. If the address ends in `supabase.io`, it is Supabase's own service |
+| 5 | Emails go out through a mail service that lasts and is big enough. Without the email nobody can confirm an account or set a new password | **Works today, but not ready for the opening.** See "Email" below |
 | 6 | Backups are made regularly, not only before a release | Two so far, of 2026-12-24 and 2026-12-28, each before a release |
 | 7 | A person has gone through `REAL_DEVICE_CHECK.md` (it comes with Release 3) on an iPhone and an Android phone | Not done |
 | 8 | A decision about bots, before sign-up opens. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. Nothing is built yet |
@@ -245,7 +262,7 @@ Not planned for a date. The adult owner decides it, after everything here is don
 | | Who | What to do | Done when |
 |---|---|---|---|
 | A | Adult owner | Answer the nine questions in `legal-drafts/README.md` (#63) and approve or correct the texts | The three pages are published, and sign-up asks for agreement |
-| B | Adult owner | Supabase dashboard → Authentication → Emails → SMTP Settings: is a mail service of our own entered? If not, choose one, enter its data there and confirm the domain at the service | A sign-up, a password reset and an email change arrive from our domain, on Gmail and on Outlook. Then set the limit for emails an hour (30 at first) to what the opening needs |
+| B | Adult owner | **Now:** make sure Microsoft goes on accepting the sign-in with a password ("Email" below). **Before the opening:** choose a service made for such emails, enter it in Supabase, and let it sign them for our domain (DKIM) | A sign-up, a password reset and an email change arrive from our domain, on Gmail and on Outlook, with SPF, DKIM and DMARC passed. Then set the limit for emails an hour to what the opening needs |
 | C | Adult owner | Turnstile, yes or no. Recommended: yes; it is free for this size and Supabase checks it on its server | With a yes: keys, the three forms, the content policy and a sentence in the Privacy Policy. A sign-up without the check is refused by the database service, not only by the page |
 | D | Anybody with the phones | `REAL_DEVICE_CHECK.md` on an iPhone and an Android phone, about half an hour each | Every line has an answer. An emulator does not count |
 | E | Adult owner | The account for alerts (#47) and a yes to switch it on. Or: a named person does the weekly check of `OPERATIONS.md` §9, with a fixed day | A test alarm has arrived, or the first weekly check is written down |
@@ -253,6 +270,23 @@ Not planned for a date. The adult owner decides it, after everything here is don
 | G | Assistant, after a yes | The one line below, as its own pull request, on a day when somebody can watch for two hours | A stranger's sign-up works from start to first published project |
 
 A to C can go on at the same time. C needs a sentence in A, so decide it before the texts are published.
+
+### Email
+
+Read on 2026-12-30 from the settings of the live project, its log and the public DNS. Nothing was changed.
+
+| | |
+|---|---|
+| Who sends | Microsoft 365 (`smtp.office365.com`, port 587), as `no-reply@specboundapp.com`. Not Supabase's own service |
+| How many | **30 an hour for the whole project**, set in Supabase; one a minute for each person. So at most 30 sign-ups and password resets an hour together. Microsoft allows more: [30 messages a minute and 10,000 recipients a day](https://learn.microsoft.com/en-us/office365/servicedescriptions/exchange-online-service-description/exchange-online-limits) |
+| Does it arrive | Yes, as far as seen: on 2026-12-30 Microsoft took the email for the test account without an error, and its link was used 34 seconds later. That is one mailbox; spam folders of other providers were not tried |
+| Proof that it is ours | SPF names Microsoft, and DMARC asks for quarantine. **No DKIM key was found** at Microsoft's usual two names or about 30 others, so the emails are probably not signed. Forwarded ones can then end up as spam. "Show original" on a received email settles it: SPF, DKIM and DMARC should each say PASS |
+
+**It can stop working any day.** Microsoft [switches the sign-in with a password off by default at the end of December 2026](https://techcommunity.microsoft.com/blog/exchange/exchange-online-to-retire-basic-auth-for-client-submission-smtp-auth/4114750), and Supabase signs in with a password. An administrator can switch it on again for now; Microsoft wants to name the final end in the second half of 2027. Then nobody could confirm an account, set a new password or change their email address. People who are signed in would notice nothing.
+
+- **The administrator of Microsoft 365 (adult owner), now:** check that authenticated SMTP is allowed for the mailbox and the organisation, and switch on DKIM for the domain.
+- **After the turn of the year:** Odane asks for one password reset for their own account. If the email does not come, that is the reason to look at first.
+- **Before the opening:** a service made for such emails. It is a new outside service and may cost money, so the adult owner decides, and the Privacy Policy has to name it.
 
 **The step itself** is one line in `js/pages/signup/app.js`: `BETA_INVITE_REQUIRED = false`. The field for the code and the sentence about the closed beta then stay hidden, and no migration is needed.
 
