@@ -93,8 +93,7 @@ const comment = (n, who, body, more = {}) => ({ id: id(6, n), build_id: id(2, 1)
 const comments = [
     comment(1, mo, "Lovely. How deep is the top?"),
     comment(2, ana, "75 cm, so both screens fit.", { parent_comment_id: id(6, 1) }),
-    comment(3, long, `${LONG_WORD}! ${LONG_ADDRESS}`, { parent_comment_id: id(6, 1) }),
-    comment(4, mo, null, { deleted_at: ago(1) })
+    comment(3, long, `${LONG_WORD}! ${LONG_ADDRESS}`, { parent_comment_id: id(6, 1) })
 ];
 
 const notice = (n, type, actor, more = {}) => ({ id: id(7, n), recipient_id: ana.id, actor_id: actor?.id ?? null, type, build_id: null, comment_id: null, read_at: n > 3 ? ago(1) : null, created_at: ago(n), ...more });
