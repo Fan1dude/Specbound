@@ -1,5 +1,5 @@
-import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
-import { icon } from "../../utils/icons.js";
+import { escapeHtml } from "../../utils/escapeHtml.js";
+import { renderExternalLink } from "../../utils/affiliateLink.js";
 import { isSafeHttpUrl } from "../../utils/safeUrl.js";
 import {
     normalizeInventory,
@@ -100,10 +100,7 @@ function renderItem(item, currency) {
     const title = item.title || "Untitled product";
 
     const linkMarkup = (item.originalUrl && isSafeHttpUrl(item.originalUrl))
-        ? `<a class="setup-item-public-link" href="${escapeAttribute(item.originalUrl)}" target="_blank" rel="noopener noreferrer">
-                View product
-                <span aria-hidden="true">${icon("arrow-up-right", 16)}</span>
-           </a>`
+        ? renderExternalLink({ url: item.originalUrl, text: "View product", className: "setup-item-public-link", iconName: "arrow-up-right" })
         : "";
 
     const priceMarkup = item.pricePaid.isFree

@@ -206,6 +206,19 @@
             .map(r => `<div class="case ${r.pass ? "pass" : "fail"}">${r.pass ? "PASS" : "FAIL"} — ${r.name}${r.pass ? "" : ` (${r.detail})`}</div>`)
             .join("");
 
+        // --- Every link that builders enter goes through this one function -----
+        {
+            const pages = ["renderResources", "renderSpecifications", "renderSetupInventory"];
+            for (const page of pages) {
+                const source = await (await fetch(`../js/pages/build/${page}.js`)).text();
+                test(`${page}.js writes no link of its own, and calls none its own affiliate link`,
+                    source.includes("renderExternalLink({") && !/<a\b/.test(source) && !source.includes("isAffiliate"));
+            }
+
+            stage.innerHTML = renderExternalLink({ url: "https://example.com/a", text: "View product", iconName: "arrow-up-right" });
+            test("an icon is hidden from screen readers", stage.querySelector("a > span[aria-hidden=true] svg") !== null && stage.querySelector("a").textContent.trim() === "View product", stage.innerHTML);
+        }
+
         const passCount = results.filter(r => r.pass).length;
         const failCount = results.length - passCount;
 

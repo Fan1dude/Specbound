@@ -42,7 +42,7 @@
             renderResources([resource]);
             return {
                 linkEl: container.querySelector("a.resource-link"),
-                textEl: container.querySelector("p.resource-link-unsafe"),
+                textEl: container.querySelector(".external-link-unsafe"),
                 html: container.innerHTML
             };
         }
@@ -56,7 +56,7 @@
         test("an empty array shows \"No resources added yet.\"", container.textContent.includes("No resources added yet."));
 
         renderResources([{ label: "No URL", url: "" }]);
-        test("a resource with no url at all is still excluded, unchanged pre-existing behavior", !container.querySelector("a.resource-link, p.resource-link-unsafe"));
+        test("a resource with no url at all is still excluded, unchanged pre-existing behavior", !container.querySelector("a.resource-link, .external-link-unsafe"));
 
         // --- Case 2: valid http/https links still work, existing target/rel
         // contract preserved. -----------------------------------------------------
@@ -139,7 +139,7 @@
         }
         {
             const s = renderOne({ label: `<img src=x onerror=alert(1)> & "quoted" 'text'`, url: "javascript:alert(1)" });
-            test("HTML-special characters in the label are escaped in the unsafe-text path too", !container.querySelector("p.resource-link-unsafe img"), s.html);
+            test("HTML-special characters in the label are escaped in the unsafe-text path too", !container.querySelector(".external-link-unsafe img"), s.html);
             test("the escaped label's visible text still reads correctly (unsafe-text path)", s.textEl?.textContent.trim() === `<img src=x onerror=alert(1)> & "quoted" 'text'`, s.textEl?.textContent);
         }
 
@@ -170,7 +170,7 @@
             ]);
 
             const links = [...container.querySelectorAll("a.resource-link")];
-            const texts = [...container.querySelectorAll("p.resource-link-unsafe")];
+            const texts = [...container.querySelectorAll(".external-link-unsafe")];
 
             test("mixed list: exactly two safe links render", links.length === 2, links.length);
             test("mixed list: exactly one unsafe entry renders as plain text", texts.length === 1, texts.length);

@@ -1,5 +1,6 @@
 import { escapeHtml, escapeAttribute } from "./escapeHtml.js";
 import { isSafeHttpUrl } from "./safeUrl.js";
+import { icon } from "./icons.js";
 
 // The exact, required visible text — not "Sponsored" or "Ad" (both too
 // vague on their own, and this app may also show ordinary user-submitted
@@ -44,7 +45,11 @@ let labelIdCounter = 0;
 // escaped) text as plain, non-interactive content instead -- no href to
 // click, nothing to disclose, so no affiliate label either, regardless of
 // what isAffiliate was passed.
-export function renderExternalLink({ url, text, className = "", isAffiliate = false }) {
+//
+// Every link that builders enter (resources, setup items, specifications) goes
+// through here, always without isAffiliate: those are never Specbound's own.
+// iconName: an icon after the text, which screen readers skip.
+export function renderExternalLink({ url, text, className = "", iconName = "", isAffiliate = false }) {
     const linkText = escapeHtml(text);
     const classAttr = className ? ` class="${escapeAttribute(className)}"` : "";
 
@@ -54,16 +59,17 @@ export function renderExternalLink({ url, text, className = "", isAffiliate = fa
     }
 
     const href = escapeAttribute(url);
+    const content = linkText + (iconName ? ` <span aria-hidden="true">${icon(iconName, 16)}</span>` : "");
 
     if (!isAffiliate) {
-        return `<a${classAttr} href="${href}" target="_blank" rel="noopener noreferrer">${linkText}</a>`;
+        return `<a${classAttr} href="${href}" target="_blank" rel="noopener noreferrer">${content}</a>`;
     }
 
     const labelId = `affiliateLinkLabel${++labelIdCounter}`;
 
     return (
         `<span class="affiliate-link">` +
-            `<a${classAttr} href="${href}" target="_blank" rel="noopener noreferrer" aria-describedby="${labelId}">${linkText}</a>` +
+            `<a${classAttr} href="${href}" target="_blank" rel="noopener noreferrer" aria-describedby="${labelId}">${content}</a>` +
             `<span class="affiliate-link-label" id="${labelId}">${escapeHtml(AFFILIATE_LINK_LABEL_TEXT)}</span>` +
         `</span>`
     );
