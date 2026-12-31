@@ -50,6 +50,20 @@ export function getRelevanceScore(value, query) {
     const queryTokens = tokenize(query);
     const valueTokens = tokenize(value);
 
+    // Nearly every text has a word that is "a" or begins with one letter of
+    // "B550" or "a lamp". So a letter adds to what the other words found, but
+    // finds nothing by itself, unless the search has nothing but letters.
+    const letters = queryTokens.filter(isSingleLetter);
+    const words = queryTokens.filter(token => !isSingleLetter(token));
+
+    if (!words.length) return scoreTokens(letters, valueTokens);
+
+    const score = scoreTokens(words, valueTokens);
+
+    return score > 0 ? score + scoreTokens(letters, valueTokens) : 0;
+}
+
+function scoreTokens(queryTokens, valueTokens) {
     let score = 0;
 
     for (const queryToken of queryTokens) {
@@ -90,6 +104,10 @@ function normalizeReadable(value) {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, " ")
         .trim();
+}
+
+function isSingleLetter(value) {
+    return /^[a-z]$/.test(value);
 }
 
 function isNumericToken(value) {
