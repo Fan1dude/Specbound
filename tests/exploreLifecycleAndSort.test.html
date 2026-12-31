@@ -253,6 +253,31 @@
             test("Clear restores every build to the results", ids(s.feedCalls.at(-1)).length === 6, ids(s.feedCalls.at(-1)).length);
         }
 
+        // --- Case 8b: a search shows what was searched for. A letter that is a
+        // word of its own is in nearly every project, so it may not count alone. --
+        {
+            const s = await runScenario([
+                makeBuild({ id: "lamp", title: "A lamp", description: "It is a lamp with a shade", tags: "a1,b" }),
+                makeBuild({ id: "airship", title: "Zeppelin model", description: "Hangs in a hall" }),
+                makeBuild({ id: "board", title: "Bench computer", specifications: { motherboard: "MSI B550 Tomahawk" } })
+            ]);
+            const input = s.container.querySelector("#exploreSearch");
+            const search = async text => {
+                const before = s.feedCalls.length;
+                input.value = text;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                await waitFor(() => s.feedCalls.length > before);
+                return ids(s.feedCalls.at(-1)).join();
+            };
+
+            for (const [text, wanted] of [["a zeppelin", "airship"], ["a submarine", ""], ["B550", "board"], ["a lamp", "lamp"]]) {
+                const found = await search(text);
+                test(`search "${text}" finds ${wanted || "nothing"}`, found === wanted, found);
+            }
+            const all = (await search("")).split(",").length;
+            test("an emptied search shows every project again", all === 3, all);
+        }
+
         // --- Case 9: the filters fold away where they stand above the results ---
         {
             const s = await runScenario(varied);

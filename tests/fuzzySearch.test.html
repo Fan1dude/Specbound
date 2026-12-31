@@ -33,6 +33,18 @@
         test("the word itself comes before a typing error", score("walnut") > score("wallnut"));
         test("an empty search leaves everything", finds("") && score("") === 0);
 
+        // The desk has the word "a", and words that begin with a, b, c and x.
+        for (const query of ["a zeppelin", "zeppelin a", "A Zeppelin", "x-ray", "c a zeppelin", "B550", "x570"]) {
+            test(`"${query}": a single letter alone does not find the desk`, score(query) === 0, score(query));
+        }
+        for (const query of ["a walnut desk", "a wallnut", "walnut x", "2 a"]) {
+            test(`"${query}": a letter does not get in the way of the other words`, score(query) > 0, score(query));
+        }
+        test("a letter still helps to put the better match first",
+            getRelevanceScore("Model B speaker", "speaker b") > getRelevanceScore("Model C speaker", "speaker b"));
+        test("a model number is still found whole", getRelevanceScore("MSI B550 board", "B550") > 0 && getRelevanceScore("MSI B 550 board", "b550") > 0);
+        test("one letter, as when somebody begins to type, still finds something", score("w") > 0 && score("q x") > 0 && score("j") === 0);
+
         const suggestions = findClosestSuggestions("walnutt", ["Walnut", "A", "Nut", "Steel"]);
         test("a suggestion is a similar word, not a letter of it", suggestions.join() === "Walnut", suggestions);
 
