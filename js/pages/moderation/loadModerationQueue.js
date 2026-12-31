@@ -1,5 +1,6 @@
 import { requireAuth } from "../../core/auth.js";
 import { getProfileRoles } from "../../repositories/communityRepository.js";
+import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 import { renderModerationPage } from "./renderModerationPage.js";
 
 // Milestone 24 — the client-side gate. This is UX only ("don't show a
@@ -46,11 +47,12 @@ export async function loadModerationQueue() {
     } catch (error) {
         console.error("Moderator role check error:", error);
         // A check that couldn't confirm authorization must never be
-        // treated as authorized — the opposite failure mode from
-        // GuidelinesGate.js's deliberate fail-open, because what's being
-        // gated here is read access to other people's report data, not a
-        // one-time acceptance prompt.
-        showDenied();
+        // treated as authorized. It isn't a "no" either: this takes the
+        // whole page away and offers to try again.
+        renderUnavailablePage({
+            title: "Page unavailable",
+            description: "We could not check that you have access to this page. Check your connection and try again."
+        });
         return;
     }
 

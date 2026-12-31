@@ -9,6 +9,7 @@ import { formatNotificationText, getNotificationUrl, formatRelativeTime } from "
 import { showToast } from "../../core/toast.js";
 import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
 import { icon } from "../../utils/icons.js";
+import { renderErrorState, clearListState } from "../../utils/listState.js";
 
 const PAGE_SIZE = 20;
 
@@ -28,20 +29,10 @@ export async function renderNotifications() {
 
     listEl.innerHTML = `<p class="text-secondary">Loading notifications...</p>`;
 
-    try {
-        const page = await enrichNotifications(await getNotificationsPage({ limit: PAGE_SIZE }));
-
-        notifications = page;
-        hasMore = page.length === PAGE_SIZE;
-    } catch (error) {
-        console.error("Notifications load error:", error);
-        listEl.innerHTML = `<p class="text-secondary">Could not load notifications. Try refreshing the page.</p>`;
-        return;
-    }
-
-    renderList();
-
     if (markAllBtn) {
+        // There is nothing to mark until the list is there.
+        markAllBtn.disabled = true;
+
         markAllBtn.addEventListener("click", async () => {
             markAllBtn.disabled = true;
 
@@ -90,11 +81,34 @@ export async function renderNotifications() {
                 if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
             } catch (error) {
                 console.error("Notifications load more error:", error);
+                showToast("Could not load more. Try again.", "error");
             } finally {
                 loadMoreBtn.disabled = false;
                 loadMoreBtn.textContent = "Load More";
             }
         });
+    }
+
+    await loadFirstPage();
+
+    async function loadFirstPage() {
+        try {
+            const page = await enrichNotifications(await getNotificationsPage({ limit: PAGE_SIZE }));
+
+            notifications = page;
+            hasMore = page.length === PAGE_SIZE;
+        } catch (error) {
+            console.error("Notifications load error:", error);
+            renderErrorState(listEl, {
+                message: "Could not load notifications.",
+                onRetry: loadFirstPage
+            });
+            return;
+        }
+
+        if (markAllBtn) markAllBtn.disabled = false;
+        clearListState(listEl);
+        renderList();
     }
 
     function renderList() {

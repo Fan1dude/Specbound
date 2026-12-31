@@ -39,7 +39,7 @@
             .map(name => `export async function ${name}() { globalThis.__calls.push("${name}"); return null; }`)
             .join("\n");
 
-        const pageUrl = file => new URL(`../pages/build/${file}`, location.href);
+        const pageUrl = file => new URL(`../pages/${file.includes("/") ? file : `build/${file}`}`, location.href);
 
         // Puts the page's real <main> into this document, loads the page's
         // real script (imports either mocked or pointed at the real file) and
@@ -123,6 +123,23 @@
                 "./editorTabs.js": mock("setupEditorTabs"),
                 "./editorStatus.js": mock("setEditorStatus"),
                 "./draftRecoveryBanner.js": mock("maybeShowRecoveryBanner")
+            }
+        });
+
+        const openProfile = getBuilderPortfolioProfile => openPage({
+            file: "./profile.html",
+            query: "user=someone",
+            script: "../js/pages/profile/loadProfile.js",
+            start: "loadProfile",
+            mocks: {
+                "../../repositories/profileRepository.js": `export async function getBuilderPortfolioProfile() { ${getBuilderPortfolioProfile} } export async function getProfileBuilds() { return []; }`,
+                "../../repositories/commentRepository.js": mock("getCommentCountForBuilds"),
+                "../../repositories/discordRepository.js": mock("getPublicDiscordConnection"),
+                "../../repositories/communityRepository.js": mock("getProfileRoles"),
+                "../../repositories/revisionRepository.js": mock("getRecentBuilderRevisions"),
+                "../../repositories/mediaRepository.js": mock("resolveBuildImageUrls"),
+                "../../core/auth.js": mock("getCurrentUser"),
+                "./renderProfile.js": mock("renderProfile")
             }
         });
 
@@ -226,13 +243,28 @@
                     export async function renderRevisionView() { return { coverShown: new Promise(() => {}) }; }`;
 
                 for (const [name, query] of [["the page", "slug=some-build"], ["an older version", "slug=some-build&revision=r1"]]) {
-                    const late = await Promise.race([
-                        openBuild(found, drawnWithoutPicture, query, `return { id: "r1", build_id: "b1" };`),
-                        new Promise(done => setTimeout(done, 400))
-                    ]);
-                    test(`${name}: nothing else waits for the picture`, !late && ["renderTimeline", "renderComments", "recordBuildView"].every(call => globalThis.__calls.includes(call))
-                        && !document.getElementById("main").classList.contains("is-loading"), globalThis.__calls.join());
+                    const isReady = () => ["renderTimeline", "renderComments", "recordBuildView"].every(call => globalThis.__calls.includes(call))
+                        && !document.getElementById("main").classList.contains("is-loading");
+                    globalThis.__calls.length = 0;
+                    let finished = false;
+                    openBuild(found, drawnWithoutPicture, query, `return { id: "r1", build_id: "b1" };`).then(() => { finished = true; });
+                    // Up to four seconds, for a slow computer. A page start that is still under
+                    // way when this test ends would take the test's own page away.
+                    for (let turn = 0; turn < 80 && !isReady(); turn++) await new Promise(done => setTimeout(done, 50));
+                    test(`${name}: nothing else waits for the picture`, !finished && isReady(), globalThis.__calls.join());
                 }
+            }
+
+            // --- A builder who is not there, or can't be loaded ---
+            {
+                const gone = await openProfile("return null;");
+                const link = gone.querySelector("a");
+                test("missing builder: the page says so", isOnly(gone, "Builder Archive unavailable This account may have been deleted, or the link may be wrong. Explore Projects"), textOf(gone).slice(0, 300));
+                test("missing builder: the link leads to a page that exists", (await fetch(new URL(link.getAttribute("href"), pageUrl("./profile.html")))).ok, link?.href);
+
+                const failed = await openProfile(`throw new Error("offline");`);
+                test("a builder who could not be loaded: another try is offered", isOnly(failed, "Builder Archive unavailable This Builder Archive could not be loaded. Check your connection and try again. Try Again"), textOf(failed).slice(0, 300));
+                test("neither draws a profile", !globalThis.__calls.includes("renderProfile"), globalThis.__calls.join());
             }
 
             // --- The editor can't get its draft ---
@@ -277,11 +309,11 @@
                     return (await import(blobUrl(src)))[call]("x").catch(error => `failed: ${error.code}`);
                 };
 
-                for (const [file, call] of [["buildRepository", "getBuildBySlug"], ["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"]]) {
+                for (const [file, call] of [["buildRepository", "getBuildBySlug"], ["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"], ["profileRepository", "getBuilderPortfolioProfile"]]) {
                     test(`${call}: no row is null, not a failure`, await read(file, call, { data: null, error: null }) === null);
                     test(`${call}: a failure is one`, await read(file, call, { data: null, error: { code: "503" } }) === "failed: 503");
                 }
-                for (const [file, call] of [["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"]]) {
+                for (const [file, call] of [["draftRepository", "getDraft"], ["revisionRepository", "getRevisionById"], ["profileRepository", "getBuilderPortfolioProfile"]]) {
                     test(`${call}: a cut-off id is null, not a failure`, await read(file, call, { data: null, error: { code: "22P02" } }) === null);
                 }
             }

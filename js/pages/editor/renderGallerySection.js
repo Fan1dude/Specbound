@@ -5,6 +5,7 @@ import { showToast } from "../../core/toast.js";
 import { escapeAttribute } from "../../utils/escapeHtml.js";
 import { confirmDialog } from "../../utils/modal.js";
 import { imageGridSkeleton } from "../../utils/skeletons.js";
+import { renderLoadingState, renderErrorState, clearListState } from "../../utils/listState.js";
 
 // Gallery is intentionally not part of the shared text-field autosave
 // pipeline. Uploads, deletes, and cover selection are discrete, atomic
@@ -19,31 +20,10 @@ export async function renderGallerySection(draft, onMediaChange = () => {}) {
 
     let mediaItems = [];
     let coverMediaId = draft.cover_media_id || null;
-    let loadFailed = false;
 
-    grid.setAttribute("role", "status");
-    grid.setAttribute("aria-live", "polite");
-    grid.setAttribute("aria-label", "Loading gallery");
-    grid.innerHTML = imageGridSkeleton();
-
-    try {
-        mediaItems = await getDraftMedia(draft.id);
-    } catch (error) {
-        console.error("Gallery load error:", error);
-        loadFailed = true;
-    }
-
-    // render()'s empty-gallery path unconditionally clears the grid, which
-    // previously ran right after this and wiped out the load-failure
-    // message set two lines above before anyone could read it. Skipping
-    // render() entirely on failure keeps the error message on screen.
-    if (loadFailed) {
-        grid.innerHTML = `<p class="text-secondary">Could not load gallery images. Try refreshing the page.</p>`;
-    } else {
-        await render();
-    }
-
-    onMediaChange(mediaItems.length);
+    // Not before the images are there: a new one is put after the last of them.
+    fileInput.disabled = true;
+    renderLoadingState(grid, "Loading gallery", imageGridSkeleton());
 
     fileInput.addEventListener("change", async () => {
         const files = Array.from(fileInput.files || []);
@@ -120,7 +100,28 @@ export async function renderGallerySection(draft, onMediaChange = () => {}) {
         onMediaChange(mediaItems.length);
     });
 
+    await loadImages();
+
+    async function loadImages() {
+        try {
+            mediaItems = await getDraftMedia(draft.id);
+        } catch (error) {
+            console.error("Gallery load error:", error);
+            renderErrorState(grid, {
+                message: "Could not load gallery images.",
+                onRetry: loadImages
+            });
+            return;
+        }
+
+        fileInput.disabled = false;
+        await render();
+        onMediaChange(mediaItems.length);
+    }
+
     async function render() {
+        clearListState(grid);
+
         if (!mediaItems.length) {
             grid.innerHTML = "";
             return;

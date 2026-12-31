@@ -103,6 +103,7 @@
             '"../../repositories/profileRepository.js"': blobUrl(profileRepoSrc),
             '"../../repositories/mediaRepository.js"': blobUrl(mediaRepoSrc),
             '"../../core/toast.js"': blobUrl(toastSrc),
+            '"../../utils/listState.js"': new URL("../js/utils/listState.js", location.href).href,
             '"../../utils/escapeHtml.js"': escapeHtmlUrl,
             '"../../utils/avatarInitial.js"': avatarInitialUrl,
             '"../../utils/icons.js"': iconsUrl
@@ -251,6 +252,11 @@
         await renderFollowList("followers", "user-x", viewer);
         test("a load failure shows a visible error message", listEl.textContent.toLowerCase().includes("could not load"));
         pageError = null;
+        pageQueue = [[makeRow("follower_id", "back")]];
+        listEl.querySelector("button").click();
+        await waitFor(() => document.querySelector(".follow-row"));
+        await new Promise(done => setTimeout(done, 0));
+        test("Try Again brings the list, and the focus goes into it", listEl.contains(document.activeElement) && !listEl.hasAttribute("role"), document.activeElement.outerHTML.slice(0, 80));
 
         // --- Render + report ------------------------------------------------
         const resultsEl = document.getElementById("results");

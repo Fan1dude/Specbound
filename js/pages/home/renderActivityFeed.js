@@ -8,6 +8,8 @@ import { cardGridSkeleton } from "../../utils/skeletons.js";
 import { formatRelativeTime } from "../../utils/notificationFormat.js";
 import { escapeHtml } from "../../utils/escapeHtml.js";
 import { icon } from "../../utils/icons.js";
+import { renderLoadingState, renderErrorState, clearListState } from "../../utils/listState.js";
+import { showToast } from "../../core/toast.js";
 
 const PAGE_SIZE = 20;
 
@@ -71,11 +73,11 @@ export async function renderActivityFeed(currentUser) {
 
     async function loadFirstPage() {
         const mobile = isMobileViewport();
+        // Whoever changes tabs before the answer is here must not get the
+        // other tab's projects.
+        const asked = scope;
 
-        gridEl.setAttribute("role", "status");
-        gridEl.setAttribute("aria-live", "polite");
-        gridEl.setAttribute("aria-label", "Loading activity");
-        gridEl.innerHTML = cardGridSkeleton(mobile ? MOBILE_LIMIT : 6);
+        renderLoadingState(gridEl, "Loading activity", cardGridSkeleton(mobile ? MOBILE_LIMIT : 6));
         if (loadMoreBtn) loadMoreBtn.hidden = true;
         if (viewAllLink) viewAllLink.hidden = true;
 
@@ -87,6 +89,8 @@ export async function renderActivityFeed(currentUser) {
             const limit = mobile ? MOBILE_LIMIT + 1 : PAGE_SIZE;
             const page = await getActivityFeed({ scope, limit });
             const enriched = await enrich(page);
+
+            if (asked !== scope) return;
 
             if (mobile) {
                 // enrich() can drop rows (a build gone private/deleted), so
@@ -103,13 +107,19 @@ export async function renderActivityFeed(currentUser) {
             renderGrid();
         } catch (error) {
             console.error("Activity feed load error:", error);
-            gridEl.innerHTML = `<p class="text-secondary">Could not load the activity feed. Try refreshing the page.</p>`;
+            if (asked !== scope) return;
+
+            renderErrorState(gridEl, {
+                message: "Could not load the activity feed.",
+                onRetry: loadFirstPage
+            });
         }
     }
 
     async function loadNextPage() {
         loadMoreBtn.disabled = true;
         loadMoreBtn.textContent = "Loading...";
+        const asked = scope;
 
         try {
             const last = activities[activities.length - 1];
@@ -123,6 +133,8 @@ export async function renderActivityFeed(currentUser) {
 
             const nextActivities = await enrich(page);
 
+            if (asked !== scope) return;
+
             activities = [...activities, ...nextActivities];
             hasMore = page.length === PAGE_SIZE;
 
@@ -134,10 +146,12 @@ export async function renderActivityFeed(currentUser) {
             // (their <a> links are plain navigation), so a simple
             // insertAdjacentHTML append is enough — nothing to re-bind.
             gridEl.insertAdjacentHTML("beforeend", nextActivities.map(renderCard).join(""));
+            hydrateProgressBars(gridEl);
 
             if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
         } catch (error) {
             console.error("Activity feed load more error:", error);
+            if (asked === scope) showToast("Could not load more. Try again.", "error");
         } finally {
             loadMoreBtn.disabled = false;
             loadMoreBtn.textContent = "Load More";
@@ -164,6 +178,8 @@ export async function renderActivityFeed(currentUser) {
     }
 
     function renderGrid() {
+        clearListState(gridEl);
+
         if (!activities.length) {
             gridEl.innerHTML = scope === "following"
                 ? `

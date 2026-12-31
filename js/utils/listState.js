@@ -60,6 +60,7 @@ export function renderErrorState(container, { message = "Could not load this. Tr
 
     container.setAttribute("role", "status");
     container.setAttribute("aria-live", "polite");
+    container.removeAttribute("aria-label");
     container.innerHTML = `
         <div class="empty-state list-state-error">
             <div class="empty-state-icon">${icon("warning", 32)}</div>
@@ -93,9 +94,25 @@ export function renderErrorState(container, { message = "Could not load this. Tr
             // interactive element in the now-real content.
             const target = retryFocusTarget ? retryFocusTarget() : findFirstFocusable(container);
 
-            target?.focus();
+            if (target) {
+                target.focus();
+                return;
+            }
+
+            // An empty list has nothing to focus. The button is gone, and
+            // with it the place on the page of whoever uses the keyboard.
+            container.tabIndex = -1;
+            container.focus();
         });
     }
+}
+
+// Once the real content is in. Otherwise a screen reader goes on calling a
+// finished list "Loading...", and reads all of it out at every change.
+export function clearListState(container) {
+    container?.removeAttribute("role");
+    container?.removeAttribute("aria-live");
+    container?.removeAttribute("aria-label");
 }
 
 function findFirstFocusable(root) {

@@ -4,6 +4,7 @@ import { attachBuildProfiles } from "../../repositories/profileRepository.js";
 import { resolveBuildImageUrls } from "../../repositories/mediaRepository.js";
 import { BlueprintFeed } from "../../components/BlueprintFeed.js";
 import { escapeHtml } from "../../utils/escapeHtml.js";
+import { renderErrorState, clearListState } from "../../utils/listState.js";
 
 // One shared renderer for all 6 category landing pages (previously 6
 // byte-for-byte identical bespoke templates — confirmed during the
@@ -23,11 +24,17 @@ export async function renderCategoryPage(pathPrefix = "../../") {
     }
 
     renderShell(main, category, pathPrefix);
+    await loadProjects(category, pathPrefix);
+}
+
+async function loadProjects(category, pathPrefix) {
+    const grid = document.getElementById("categoryFeaturedGrid");
 
     try {
         const newest = await getBuildsByCategory(category.id, 6);
         const builds = await attachBuildProfiles(newest, resolveBuildImageUrls(newest));
 
+        clearListState(grid);
         BlueprintFeed({
             container: "#categoryFeaturedGrid",
             builds,
@@ -43,14 +50,9 @@ export async function renderCategoryPage(pathPrefix = "../../") {
     } catch (error) {
         console.error("Category featured builds error:", error);
 
-        BlueprintFeed({
-            container: "#categoryFeaturedGrid",
-            builds: [],
-            pathPrefix,
-            layout: "grid",
-            emptyTitle: "Could Not Load Projects",
-            emptyDescription: "Something went wrong while loading featured projects.",
-            emptyIcon: "warning"
+        renderErrorState(grid, {
+            message: "Could not load the projects.",
+            onRetry: () => loadProjects(category, pathPrefix)
         });
     }
 }

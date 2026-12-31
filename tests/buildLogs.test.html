@@ -159,7 +159,7 @@
         await renderTimeline(revisions, "slug", { onEdit: chosen => { edited = chosen; } });
         const button = $('[data-edit-log="2"]');
         test("the builder can edit every log", document.querySelectorAll("[data-edit-log]").length === 4);
-        test("the button says which one", button.getAttribute("aria-label") === "Edit Build Log v1.2", button.getAttribute("aria-label"));
+        test("the button says which one", button.getAttribute("aria-label") === "Edit log v1.2", button.getAttribute("aria-label"));
         const size = $('[data-edit-log="4"]').getBoundingClientRect();
         test("it is large enough to touch", size.height >= 24 && size.width >= 24, `${size.width}x${size.height}`);
         button.click();

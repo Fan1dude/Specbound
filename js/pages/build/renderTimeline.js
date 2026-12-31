@@ -208,7 +208,7 @@ function renderJournalEntry(revision, image, slug, canEdit) {
                                 type="button"
                                 class="journal-edit"
                                 data-edit-log="${escapeAttribute(revision.id)}"
-                                aria-label="Edit Build Log ${escapeAttribute(revision.version || "")}"
+                                aria-label="Edit log ${escapeAttribute(revision.version || "")}"
                             >
                                 Edit log
                             </button>

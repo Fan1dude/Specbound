@@ -86,6 +86,7 @@
             // Milestone 8B: renderNotifications.js gained this import (a
             // missing error toast on Mark all read failure).
             '"../../core/toast.js"': blobUrl(toastSrc),
+            '"../../utils/listState.js"': new URL("../js/utils/listState.js", location.href).href,
             '"../../utils/escapeHtml.js"': escapeHtmlUrl,
             '"../../utils/icons.js"': iconsUrl
         };
@@ -219,8 +220,15 @@
         await renderNotifications();
 
         test("a load failure shows a visible error message", document.getElementById("notificationsList").textContent.toLowerCase().includes("could not load"));
+        test("nothing can be marked read while there is no list", document.getElementById("notificationsMarkAllRead").disabled);
 
         pageError = null;
+        pages = [[]];
+        document.querySelector("#notificationsList button").click();
+        await waitFor(() => document.getElementById("notificationsList").textContent.includes("You're all caught up"));
+        await new Promise(done => setTimeout(done, 0));
+        test("Try Again loads them, and the button works again", !document.getElementById("notificationsMarkAllRead").disabled);
+        test("an empty list keeps the keyboard's place on the page", document.activeElement.id === "notificationsList", document.activeElement.outerHTML.slice(0, 80));
 
         // --- Case 8 (Milestone 25): a 'follow' notification renders correctly
         // on the dedicated page too — same shared notificationFormat.js as

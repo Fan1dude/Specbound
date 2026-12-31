@@ -144,7 +144,7 @@ export function BlueprintCard(build, pathPrefix = "", options = {}) {
                 <footer class="blueprint-card-footer">
                     <div class="blueprint-card-meta">
                         <span>${formatUpdatedDate(build.updated_at || build.created_at)}</span>
-                        <span class="blueprint-card-views">${formatViewCount(build.views)} views</span>
+                        <span class="blueprint-card-views">${formatViewCount(build.views)} ${Number(build.views) === 1 ? "view" : "views"}</span>
                     </div>
 
                     ${

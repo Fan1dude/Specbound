@@ -127,6 +127,7 @@
 
         const loadQueueUrl = await loadPatched("../js/pages/feedback/loadFeedbackQueue.js", {
             "../../core/auth.js": blobUrl(authMockSrc),
+            "../../utils/unavailablePage.js": new URL("../js/utils/unavailablePage.js", location.href).href,
             "../../repositories/communityRepository.js": blobUrl(communityMockSrc),
             "./renderFeedbackPage.js": blobUrl(renderPageMockSrc)
         });
@@ -165,8 +166,14 @@
         resetGateDom();
         globalThis.__authMock.roles = [];
         globalThis.__authMock.rolesError = new Error("network error");
+        // Its own <main>, because the whole page is taken away.
+        document.getElementById("main")?.removeAttribute("id");
+        const page = document.body.appendChild(Object.assign(document.createElement("main"), { id: "main", innerHTML: "<p>Old</p>" }));
         await loadFeedbackQueue();
-        test("role-check error: fails closed (denied shown, not content)", byId("feedbackDenied").hidden === false && byId("feedbackContent").hidden === true);
+        test("role-check error: fails closed, the content is not shown", byId("feedbackContent").hidden === true);
+        test("role-check error: does not claim that there is no access, and offers to try again", byId("feedbackDenied").hidden === true
+            && page.textContent.includes("We could not check that you have access") && page.querySelector("button")?.textContent === "Try Again", page.textContent.trim());
+        page.remove();
         globalThis.__authMock.rolesError = null;
 
         resetGateDom();

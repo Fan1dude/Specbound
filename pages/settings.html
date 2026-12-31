@@ -57,7 +57,9 @@
 
             <div id="settingsLoadError" class="settings-load-error" hidden></div>
 
-            <div class="settings-grid">
+            <!-- Locked until js/pages/settings/app.js has filled it: what is
+                 typed before that would be overwritten. -->
+            <div class="settings-grid" id="profileFields" inert>
 
                 <div class="form-group full-width avatar-field">
                     <label for="avatar">Avatar</label>
@@ -70,6 +72,7 @@
                                 type="file"
                                 id="avatar"
                                 accept="image/jpeg,image/png,image/webp"
+                                disabled
                             >
                             <p class="text-muted avatar-hint">
                                 JPEG, PNG, or WebP. At least 500×500 pixels.
@@ -144,7 +147,7 @@
 
             </div>
 
-            <button id="saveProfile" class="btn btn-primary">
+            <button id="saveProfile" class="btn btn-primary" disabled>
                 Save Changes
             </button>
 

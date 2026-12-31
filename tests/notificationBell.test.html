@@ -151,6 +151,7 @@
 
         const badge = document.getElementById("notificationBadge");
         test("zero unread: badge is hidden", badge.hidden === true);
+        test("zero unread: the button is only called Notifications", document.getElementById("notificationBellButton").getAttribute("aria-label") === "Notifications");
         test("unread count is fetched on init", calls.some(c => c[0] === "getUnreadNotificationCount"));
         test("the dropdown list is NOT fetched before it's ever opened (lazy load)", !calls.some(c => c[0] === "getRecentNotifications"));
 
@@ -162,6 +163,7 @@
         await initNotificationBell(container, { user, pathPrefix: "../" });
 
         test("nonzero unread: badge is visible with the count", document.getElementById("notificationBadge").hidden === false && document.getElementById("notificationBadge").textContent === "5");
+        test("nonzero unread: the button's name says how many", document.getElementById("notificationBellButton").getAttribute("aria-label") === "Notifications, 5 unread", document.getElementById("notificationBellButton").getAttribute("aria-label"));
 
         container.innerHTML = "";
         mockUnreadCount = 240;
@@ -231,6 +233,7 @@
         test("Mark all read calls markAllNotificationsRead", calls.some(c => c[0] === "markAllNotificationsRead"));
         test("Mark all read clears is-unread from every visible item", document.querySelectorAll(".notification-item.is-unread").length === 0);
         test("Mark all read refreshes the badge to hidden", document.getElementById("notificationBadge").hidden === true);
+        test("Mark all read takes the number out of the button's name", document.getElementById("notificationBellButton").getAttribute("aria-label") === "Notifications");
 
         // --- Case 6b: a failed Mark all read surfaces an error toast (Milestone 8B) ---
         container.innerHTML = "";

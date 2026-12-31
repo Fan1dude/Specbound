@@ -51,13 +51,11 @@ async function showLatest(load) {
             console.error("Workshop revision count load error:", error);
             return 0;
         }),
-        // Drafts depend on the Milestone 4A migration having been applied.
-        // Don't let a missing table break the rest of the workshop page —
-        // treat it as "no drafts yet" and let the create/edit flow surface
-        // the real error when someone actually tries to use it.
+        // Primary, too: without them, a project that is not published yet
+        // would be missing from the list, as if it were gone.
         getMyDrafts(user.id).catch(error => {
             console.error("Draft list error:", error);
-            return [];
+            return null;
         }),
         // Same "don't let one section's failure break the rest of the
         // page" posture — but here `null` (failed) is distinguished from
@@ -69,7 +67,7 @@ async function showLatest(load) {
         })
     ]);
 
-    if (!rawBuilds) {
+    if (!rawBuilds || !drafts) {
         if (load === latestLoad) showWorkshopUnavailable();
         return;
     }
@@ -106,6 +104,7 @@ async function showLatest(load) {
         next,
         nextStep,
         savedBuilds,
+        loadSaved: () => loadSavedBuilds(user.id),
         onChanged: loadWorkshop
     });
     showPage();

@@ -83,6 +83,7 @@
             "../../utils/setupInventory.js": absUrl("../js/utils/setupInventory.js"),
             "../../utils/escapeHtml.js": absUrl("../js/utils/escapeHtml.js"),
             "../../utils/icons.js": absUrl("../js/utils/icons.js"),
+            "../../utils/updateHtml.js": absUrl("../js/utils/updateHtml.js"),
             "../../core/toast.js": absUrl("../js/core/toast.js"),
             "../../utils/modal.js": absUrl("../js/utils/modal.js")
         });
@@ -99,6 +100,13 @@
 
         const container = document.getElementById("setupInventorySection");
         const autosaveMock = { scheduleSave() {} };
+
+        // A real page has one editor. The one of the case before still loads its
+        // saved categories, and would draw into the box of the next one.
+        async function emptyContainer() {
+            await new Promise(r => setTimeout(r, 0));
+            container.innerHTML = "";
+        }
 
         function makeDraftWithOneProduct() {
             return {
@@ -139,7 +147,7 @@
         // exact real-world condition that triggered the bug — a fresh
         // page load, not a freshly-added-in-session item). -------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(makeDraftWithOneProduct(), autosaveMock);
@@ -222,7 +230,7 @@
         // --- Case 2: an item with no URL — manual entry, "Get product
         // details" must be present but disabled, never hidden. ----------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         const manualDraft = makeDraftWithOneProduct();
@@ -252,7 +260,7 @@
         // disabled states are sane (first can't move up, last can't move down),
         // and rendering multiple items still doesn't throw. --------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         const twoItemDraft = makeDraftWithOneProduct();
@@ -288,7 +296,7 @@
         // reuse it instead of piling up a second blank card, per the live
         // testing report that repeated clicks could spam empty products. ---
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(makeDraftWithOneProduct(), autosaveMock);
@@ -351,7 +359,7 @@
         // never clears what the builder already typed, never fabricates a
         // price, and the button recovers. -------------------------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         const failureDraft = makeDraftWithOneProduct();
@@ -405,7 +413,7 @@
         // like a failure from the builder's point of view (same message,
         // same alert role), not silently ignored. -----------------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(makeDraftWithOneProduct(), autosaveMock);
@@ -421,7 +429,7 @@
 
         // -- 5c: partial success — a distinct, non-error message. -------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         const partialDraft = makeDraftWithOneProduct();
@@ -442,7 +450,7 @@
 
         // -- 5d: full success — title and price both found, no status shown. --
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         const fullSuccessDraft = makeDraftWithOneProduct();
@@ -488,7 +496,7 @@
         // -- 6a: no categories at all — no total banner, but the "add a
         // category" controls are still there. ---------------------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(draftWithInventory({ schemaVersion: 1, currency: "USD", categories: [] }), autosaveMock);
@@ -502,7 +510,7 @@
         // banner, and no per-category subtotal either, but Add Product
         // stays visible for each category. -------------------------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(draftWithInventory({
@@ -520,7 +528,7 @@
         // banner appears (Free products must never be confused with "no
         // inventory"). ---------------------------------------------------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(draftWithInventory({
@@ -537,7 +545,7 @@
         // counts as inventory, total banner appears with the "Known
         // total"/unknown note, distinguishable from the Free case. -----------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(draftWithInventory({
@@ -553,7 +561,7 @@
         // -- 6e: one normally-priced product — total banner shown, known
         // total math intact (pre-existing behavior preserved). ----------------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(draftWithInventory({
@@ -570,7 +578,7 @@
         // unrelated empty category — the banner still appears and is never
         // hidden just because some/all items are Free or unknown-price. ------
         caughtErrors.length = 0;
-        container.innerHTML = "";
+        await emptyContainer();
         container.hidden = true;
 
         renderSetupInventorySection(draftWithInventory({
@@ -586,6 +594,108 @@
         test("mixed inventory: the total banner is shown", !!container.querySelector(".setup-inventory-total"));
         test("mixed inventory: known total sums the priced item only (Free counts as known $0, unknown excluded)", container.querySelector(".setup-inventory-total-value")?.textContent.includes("50.00"));
         test("mixed inventory: the unknown-price note is still shown because one item's price is genuinely unknown", !!container.querySelector(".setup-inventory-total-note"));
+
+        // --- Case 6: the first click after typing. Every change used to rebuild
+        // the section, so the button under the pointer was replaced between
+        // pressing and releasing, and nothing happened. The elements must stay.
+        const type = (el, value) => {
+            el.focus();
+            el.value = value;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        const leave = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
+        const find = (action, n = 0) => container.querySelectorAll(`[data-action="${action}"]`)[n];
+
+        await emptyContainer();
+        const clickDraft = makeDraftWithOneProduct();
+        clickDraft.setup_inventory.categories[0].items[0].originalUrl = null;
+        clickDraft.setup_inventory.categories[0].items[0].title = "";
+        clickDraft.setup_inventory.categories[0].items[0].pricePaid = { cents: null, isFree: false };
+        clickDraft.setup_inventory.categories[0].items.push({ id: "item-2", title: "Lamp" });
+        const saves = [];
+        renderSetupInventorySection(clickDraft, { scheduleSave: (fields) => saves.push(fields.setup_inventory) });
+        await new Promise(r => setTimeout(r, 0));
+
+        const pressed = ["fetch-metadata", "add-item", "toggle-item-free", "move-item-down"].map(action => find(action));
+        type(find("edit-item-url"), "https://shop.example/lamp");
+        test("a pasted link switches the button on before the field is left", find("fetch-metadata").disabled === false);
+        type(find("edit-item-url"), "");
+        test("an emptied link switches it off", find("fetch-metadata").disabled === true);
+        type(find("edit-item-url"), "https://shop.example/lamp");
+        leave(find("edit-item-url"));
+        test("leaving the link keeps the buttons that may just be pressed", pressed.every((el, n) => el.isConnected && el === find(["fetch-metadata", "add-item", "toggle-item-free", "move-item-down"][n])));
+        test("leaving a field keeps the focus where it is", document.activeElement === find("edit-item-url"));
+
+        let answers = [];
+        globalThis.__metadataFetchImpl = () => new Promise(resolve => answers.push(resolve));
+        find("fetch-metadata").focus();
+        find("fetch-metadata").click();
+        test("the first click asks for the details, once", answers.length === 1 && find("fetch-metadata").disabled);
+        type(find("edit-item-title"), "My own name");
+        leave(find("edit-item-title"));
+        test("other changes do not switch the button on while it waits", find("fetch-metadata").disabled);
+        type(find("edit-item-source-name"), "still typing");
+        answers[0]({ title: "Name from the shop", retailerName: "Shop", priceCents: 1999, currency: "USD" });
+        await new Promise(r => setTimeout(r, 20));
+        test("details that arrive late do not replace a name typed meanwhile", find("edit-item-title").value === "My own name" && saves.at(-1).categories[0].items[0].title === "My own name");
+        test("they fill in what is still empty", find("edit-item-price").value === "19.99");
+        test("they do not take away what is being typed", find("edit-item-source-name").value === "still typing" && document.activeElement === find("edit-item-source-name"));
+
+        find("fetch-metadata").click();
+        type(find("edit-item-url"), "https://shop.example/chair");
+        leave(find("edit-item-url"));
+        answers[1]({ title: "Late", retailerName: "Late", priceCents: 1, currency: "USD" });
+        await new Promise(r => setTimeout(r, 20));
+        test("details of an old link are ignored", find("edit-item-url").value === "https://shop.example/chair" && !container.textContent.includes("Suggested from Late") && !find("fetch-metadata").disabled);
+
+        type(find("edit-item-price"), "12.5");
+        leave(find("edit-item-price"));
+        test("a price is written out in full", find("edit-item-price").value === "12.50");
+        type(find("edit-item-price"), "12.5");
+        leave(find("edit-item-price"));
+        test("also when the same one is typed again", find("edit-item-price").value === "12.50");
+
+        type(find("edit-item-url"), "shop.example/desk");
+        leave(find("edit-item-url"));
+        test("a link that is not kept does not stay in the field", find("edit-item-url").value === "" && !saves.at(-1).categories[0].items[0].originalUrl, find("edit-item-url").value);
+        type(find("rename-category"), " ");
+        leave(find("rename-category"));
+        test("a category keeps its name, and shows it", find("rename-category").value.trim() !== "" && find("rename-category").value === saves.at(-1).categories[0].name, find("rename-category").value);
+
+        type(find("edit-item-url"), "https://shop.example/one");
+        leave(find("edit-item-url"));
+        let refuse;
+        globalThis.__metadataFetchImpl = () => new Promise((_, no) => { refuse = no; });
+        find("fetch-metadata").click();
+        type(find("edit-item-url"), "https://shop.example/two");
+        leave(find("edit-item-url"));
+        refuse(new Error("made-up failure"));
+        await new Promise(r => setTimeout(r, 20));
+        test("a failure of an old link is not said about the new one", !container.textContent.includes("made-up failure") && !find("fetch-metadata").disabled);
+
+        const saved = saves.length;
+        find("add-item").click();
+        test("a kept button still does things once", saves.length === saved + 1 && container.querySelectorAll(".setup-item").length === 3, `${saves.length - saved} saves`);
+
+        // --- Case 7: the keyboard. What was pressed can be gone or switched off.
+        const lamp = () => container.querySelector('[data-key="item-2"]');
+        const card = lamp();
+        const down = lamp().querySelector('[data-action="move-item-down"]');
+        down.focus();
+        down.click();
+        test("a moved product stays the same element, with its focus", lamp() === card && card === container.querySelector(".setup-item:last-child") && card.contains(document.activeElement));
+        test("at the end of the list the focus goes to the other arrow", document.activeElement.dataset.action === "move-item-up");
+        find("start-add-custom-category").click();
+        test("the form for a category of one's own has the focus", document.activeElement.id === "newCategoryNameInput");
+        find("cancel-add-category").click();
+        test("cancelling goes back to the button", document.activeElement === find("start-add-custom-category"));
+        find("quick-add-category").click();
+        test("a new category offers its first product", document.activeElement === find("add-item", 1));
+        find("delete-category", 1).focus();
+        find("delete-category", 1).click();
+        await new Promise(r => setTimeout(r, 0));
+        test("deleting a category keeps the focus in the section", document.activeElement === find("start-add-custom-category"));
+        test("nothing of this threw", caughtErrors.length === 0, JSON.stringify(caughtErrors));
 
         // --- Render + report ------------------------------------------------
         const resultsEl = document.getElementById("results");

@@ -10,7 +10,13 @@ export function renderOverviewSection(draft, autosave) {
     const progressField = document.getElementById("fieldProgress");
     const progressValue = document.getElementById("fieldProgressValue");
     const announcement = document.getElementById("lifecycleAnnouncement");
-    const editorTitle = document.getElementById("editorTitle");
+
+    function showTitle(title) {
+        const name = title?.trim() || "Untitled project";
+
+        document.getElementById("editorTitle").textContent = name;
+        document.title = `Edit ${name} | Specbound`;
+    }
 
     // Tracks the last value we know the server (or a just-applied restore)
     // actually has for each field. Browsers can fire a real "input" event
@@ -32,7 +38,7 @@ export function renderOverviewSection(draft, autosave) {
 
     titleField.addEventListener("input", () => {
         const value = titleField.value.trim();
-        editorTitle.textContent = value || "Untitled project";
+        showTitle(value);
 
         if (value === lastKnownValues.title) return;
 
@@ -153,7 +159,7 @@ export function renderOverviewSection(draft, autosave) {
     function applyFields(fields) {
         if (fields.title !== undefined) {
             titleField.value = fields.title || "";
-            editorTitle.textContent = fields.title?.trim() || "Untitled project";
+            showTitle(fields.title);
             lastKnownValues.title = fields.title || "";
         }
 

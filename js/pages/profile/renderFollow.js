@@ -102,7 +102,7 @@ function renderCounts(followersCount, followingCount) {
 
     el.innerHTML = `
         <a href="followers.html?user=${encodeURIComponent(userId)}" class="profile-follow-count">
-            <strong>${formatCount(followersCount)}</strong> Followers
+            <strong>${formatCount(followersCount)}</strong> ${Number(followersCount) === 1 ? "Follower" : "Followers"}
         </a>
 
         <a href="following.html?user=${encodeURIComponent(userId)}" class="profile-follow-count">

@@ -62,6 +62,11 @@
     margin-bottom: var(--space-4);
 }
 
+/* Until the profile is there. */
+.settings-grid[inert] {
+    opacity: 0.5;
+}
+
 .form-group.full-width {
     grid-column: 1 / -1;
 }

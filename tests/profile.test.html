@@ -150,7 +150,7 @@
             "../../components/ManageRolesControl.js": manageRolesControlMockUrl
         });
 
-        const { renderProfile, renderProfileError } = await import(renderProfileUrl);
+        const { renderProfile } = await import(renderProfileUrl);
 
         function resetDom() {
             document.getElementById("profileAvatar").innerHTML = "?";
@@ -401,17 +401,6 @@
         await renderProfile({ profile: fullProfile, builds: fullBuilds, commentCount: 0, currentUser: null, journeyEvents });
 
         test("Builder Journey renders a passed-in event", document.getElementById("profileJourney").hidden === false && document.getElementById("profileJourney").textContent.includes("Cooling loop redone"));
-
-        // --- Case 6: error state ---------------------------------------------
-        resetDom();
-        document.getElementById("profileUsername").textContent = "Loading...";
-
-        renderProfileError();
-
-        test("error state replaces the loading username with a visible message", document.getElementById("profileUsername").textContent !== "Loading..." && document.getElementById("profileUsername").textContent.length > 0);
-        test("error state shows a visible explanation in the Headline slot", document.getElementById("profileHeadline").hidden === false && document.getElementById("profileHeadline").textContent.toLowerCase().includes("could not be loaded"));
-        test("error state hides every conditional section", ["profileEmptyState", "profileFeatured", "profileGallery", "profileTechBreakdown", "profileJourney", "profileAbout"].every(id => document.getElementById(id).hidden === true));
-        test("error state also hides the Connected Accounts area", document.getElementById("profileConnectedAccounts").hidden === true);
 
         // --- Render + report ------------------------------------------------
         const resultsEl = document.getElementById("results");

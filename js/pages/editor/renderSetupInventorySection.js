@@ -20,6 +20,7 @@ import {
 import { fetchProductMetadata } from "../../services/productMetadata.js";
 import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
 import { icon } from "../../utils/icons.js";
+import { updateHtml } from "../../utils/updateHtml.js";
 import { showToast } from "../../core/toast.js";
 import { confirmDialog } from "../../utils/modal.js";
 
@@ -56,6 +57,11 @@ export function renderSetupInventorySection(draft, autosave) {
     // render() call, but currentInventory has nowhere to hold "the last
     // fetch for this item found nothing."
     const itemMetadataStatus = new Map(); // itemId -> { type: "error" | "info", message }
+    const itemsBeingFetched = new Set(); // itemId
+
+    // Elements that have their listeners already. render() keeps elements, and a
+    // second listener on the same one would do everything twice.
+    const wired = new WeakSet();
 
     loadSavedCategories();
 
@@ -88,6 +94,20 @@ export function renderSetupInventorySection(draft, autosave) {
         render();
     }
 
+    // For the keyboard: what was pressed is gone or switched off afterwards, and
+    // the focus would fall back to the top of the page.
+    function focusOn(action, attribute = "", value = "") {
+        const which = attribute ? `[${attribute}="${cssEscape(value)}"]` : "";
+        container.querySelector(`[data-action="${action}"]${which}:not([disabled])`)?.focus({ preventScroll: true });
+    }
+
+    function focusMoveButton(kind, id, direction) {
+        const pressed = direction < 0 ? "up" : "down";
+        const other = direction < 0 ? "down" : "up";
+        focusOn(`move-${kind}-${other}`, `data-${kind}-id`, id);
+        focusOn(`move-${kind}-${pressed}`, `data-${kind}-id`, id);
+    }
+
     // --- Category-level actions --------------------------------------
     function addCategory(name, templateId = null) {
         if (currentInventory.categories.length >= LIMITS.MAX_CATEGORIES) {
@@ -100,6 +120,7 @@ export function renderSetupInventorySection(draft, autosave) {
         );
         addCategoryMode = null;
         commit();
+        focusOn("add-item", "data-category-id", currentInventory.categories.at(-1).id);
     }
 
     async function addCustomCategory(rawName, saveToMyCategories) {
@@ -150,6 +171,7 @@ export function renderSetupInventorySection(draft, autosave) {
             .filter(c => c.id !== categoryId)
             .map((c, index) => ({ ...c, sortOrder: index }));
         commit();
+        focusOn("start-add-custom-category");
     }
 
     function moveCategory(categoryId, direction) {
@@ -162,6 +184,7 @@ export function renderSetupInventorySection(draft, autosave) {
         [categories[index], categories[targetIndex]] = [categories[targetIndex], categories[index]];
         categories.forEach((c, i) => { c.sortOrder = i; });
         commit();
+        focusMoveButton("category", categoryId, direction);
     }
 
     // --- Item-level actions ---------------------------------------------
@@ -251,13 +274,16 @@ export function renderSetupInventorySection(draft, autosave) {
             confirmLabel: "Delete",
             danger: true
         });
-        if (!confirmed) return;
+        // Read it again: details of a product may have arrived meanwhile.
+        const category = findItem(itemId)?.category;
+        if (!confirmed || !category) return;
 
         itemMetadataStatus.delete(itemId);
-        found.category.items = found.category.items
+        category.items = category.items
             .filter(i => i.id !== itemId)
             .map((i, index) => ({ ...i, sortOrder: index }));
         commit();
+        focusOn("add-item", "data-category-id", category.id);
     }
 
     function moveItem(itemId, direction) {
@@ -273,6 +299,7 @@ export function renderSetupInventorySection(draft, autosave) {
         [items[index], items[targetIndex]] = [items[targetIndex], items[index]];
         items.forEach((i, idx) => { i.sortOrder = idx; });
         commit();
+        focusMoveButton("item", itemId, direction);
     }
 
     function moveItemToCategory(itemId, targetCategoryId) {
@@ -293,6 +320,7 @@ export function renderSetupInventorySection(draft, autosave) {
 
         found.category.items.forEach((i, idx) => { i.sortOrder = idx; });
         commit();
+        focusOn("move-item-category", "data-item-id", itemId);
     }
 
     // What we tell the builder once a fetch settles — reused for both the
@@ -306,18 +334,19 @@ export function renderSetupInventorySection(draft, autosave) {
         const found = findItem(itemId);
         if (!found) return;
 
-        const button = container.querySelector(`[data-action="fetch-metadata"][data-item-id="${cssEscape(itemId)}"]`);
+        const hadFocus = document.activeElement === fetchButton(itemId);
 
         itemMetadataStatus.delete(itemId);
-        renderMetadataStatus(itemId);
-
-        if (button) {
-            button.disabled = true;
-            button.textContent = "Filling in details...";
-        }
+        itemsBeingFetched.add(itemId);
+        render();
 
         try {
             const result = await fetchProductMetadata(url);
+
+            // Read it again: the product may have been changed, given another
+            // link or deleted while we waited.
+            const item = findItem(itemId)?.item;
+            if (item?.originalUrl !== url) return;
 
             // Only fields the builder hasn't already edited are populated —
             // approximated here as "field is currently empty," which is
@@ -326,7 +355,7 @@ export function renderSetupInventorySection(draft, autosave) {
             // something, this fetch (or a later one) never overwrites it.
             const patch = { originalUrl: url, metadataFetchedAt: new Date().toISOString() };
 
-            if (!found.item.title && result.title) patch.title = result.title;
+            if (!item.title && result.title) patch.title = result.title;
             if (result.retailerName) patch.retailerName = result.retailerName;
 
             let priceApplied = false;
@@ -335,7 +364,7 @@ export function renderSetupInventorySection(draft, autosave) {
                     patch.listedPriceCents = result.priceCents;
                     patch.listedPriceCurrency = result.currency || currentInventory.currency;
                     priceApplied = true;
-                    if (found.item.pricePaid.cents === null && !found.item.pricePaid.isFree) {
+                    if (item.pricePaid.cents === null && !item.pricePaid.isFree) {
                         patch.pricePaid = { cents: result.priceCents, isFree: false };
                     }
                 }
@@ -360,25 +389,28 @@ export function renderSetupInventorySection(draft, autosave) {
             updateItem(itemId, patch);
         } catch (error) {
             console.error("Product metadata fetch error:", error);
+            if (findItem(itemId)?.item.originalUrl !== url) return;
+
             // Never touch the item's data on failure — the pasted URL and
             // every manually-entered field stay exactly as they were.
             itemMetadataStatus.set(itemId, {
                 type: "error",
                 message: error instanceof Error && error.message ? error.message : NOTHING_FOUND_MESSAGE
             });
-            renderMetadataStatus(itemId);
         } finally {
-            const liveButton = container.querySelector(`[data-action="fetch-metadata"][data-item-id="${cssEscape(itemId)}"]`);
-            if (liveButton) {
-                liveButton.disabled = false;
-                liveButton.textContent = "Fill details from link";
-            }
+            itemsBeingFetched.delete(itemId);
+            render();
+
+            // A disabled button loses the focus. Give it back, unless the person
+            // has gone on to something else.
+            if (hadFocus && document.activeElement === document.body) fetchButton(itemId)?.focus({ preventScroll: true });
         }
     }
 
-    // Single source of truth for how a metadata status renders, shared by
-    // the initial template (renderItem, below) and the in-place DOM patch
-    // (renderMetadataStatus, right after this) so the two never drift.
+    function fetchButton(itemId) {
+        return container.querySelector(`[data-action="fetch-metadata"][data-item-id="${cssEscape(itemId)}"]`);
+    }
+
     // The icon means the distinction isn't color-only, and role="alert" vs
     // role="status" gives assistive tech the right urgency for each case.
     function metadataStatusView(itemId) {
@@ -397,23 +429,10 @@ export function renderSetupInventorySection(draft, autosave) {
         };
     }
 
-    // Updates one item's status paragraph in place, without a full
-    // commit()/render() — used for the failure path (nothing in
-    // currentInventory changes, so a re-render would be pure churn) and
-    // for clearing the message the instant a new fetch starts. The
-    // success path still goes through commit()/render() via updateItem(),
-    // which is fine because renderItem() reads itemMetadataStatus fresh
-    // every time via the same metadataStatusView() — the map, not the
-    // DOM, is the source of truth either way.
-    function renderMetadataStatus(itemId) {
-        const el = container.querySelector(`[data-metadata-status="${cssEscape(itemId)}"]`);
-        if (!el) return;
-
-        const view = metadataStatusView(itemId);
-        el.className = view.className;
-        if (view.role) el.setAttribute("role", view.role);
-        else el.removeAttribute("role");
-        el.innerHTML = view.innerHTML;
+    // What was entered can be changed or refused when it is saved. The field
+    // keeps the text by itself, see updateHtml.js.
+    function showSaved(field) {
+        field.value = field.getAttribute("value") ?? "";
     }
 
     function cssEscape(value) {
@@ -424,7 +443,7 @@ export function renderSetupInventorySection(draft, autosave) {
     function render() {
         const setupTotal = calculateSetupTotal(currentInventory);
 
-        container.innerHTML = `
+        updateHtml(container, `
             <div class="section-heading">
                 <h2>Setup Inventory</h2>
                 <p>Group what's in your setup by category, with as much or as little pricing detail as you want to share.</p>
@@ -444,7 +463,7 @@ export function renderSetupInventorySection(draft, autosave) {
             </div>
 
             ${renderAddCategoryControl()}
-        `;
+        `);
 
         wireEvents();
     }
@@ -455,7 +474,7 @@ export function renderSetupInventorySection(draft, autosave) {
         const isLast = index === currentInventory.categories.length - 1;
 
         return `
-            <section class="setup-category" data-category-id="${escapeAttribute(category.id)}">
+            <section class="setup-category" data-category-id="${escapeAttribute(category.id)}" data-key="${escapeAttribute(category.id)}">
                 <header class="setup-category-header">
                     <input
                         type="text"
@@ -511,7 +530,7 @@ export function renderSetupInventorySection(draft, autosave) {
         const metadataStatus = metadataStatusView(item.id);
 
         return `
-            <div class="setup-item" data-item-id="${escapeAttribute(item.id)}">
+            <div class="setup-item" data-item-id="${escapeAttribute(item.id)}" data-key="${escapeAttribute(item.id)}">
                 <div class="setup-item-row">
                     <input
                         type="text"
@@ -551,8 +570,8 @@ export function renderSetupInventorySection(draft, autosave) {
                                 maxlength="${LIMITS.MAX_URL_LENGTH}"
                             >
                         </label>
-                        <button type="button" class="btn btn-secondary btn-small" data-action="fetch-metadata" data-item-id="${escapeAttribute(item.id)}" ${item.originalUrl ? "" : "disabled"}>
-                            Fill details from link
+                        <button type="button" class="btn btn-secondary btn-small" data-action="fetch-metadata" data-item-id="${escapeAttribute(item.id)}" ${item.originalUrl && !itemsBeingFetched.has(item.id) ? "" : "disabled"}>
+                            ${itemsBeingFetched.has(item.id) ? "Filling in details..." : "Fill details from link"}
                         </button>
                         <p class="${metadataStatus.className}" data-metadata-status="${escapeAttribute(item.id)}"${metadataStatus.role ? ` role="${metadataStatus.role}"` : ""}>${metadataStatus.innerHTML}</p>
                         ${item.retailerName
@@ -665,40 +684,56 @@ export function renderSetupInventorySection(draft, autosave) {
     }
 
     function wireEvents() {
-        container.querySelectorAll('[data-action="move-category-up"]').forEach(el =>
-            el.addEventListener("click", () => moveCategory(el.dataset.categoryId, -1)));
-        container.querySelectorAll('[data-action="move-category-down"]').forEach(el =>
-            el.addEventListener("click", () => moveCategory(el.dataset.categoryId, 1)));
-        container.querySelectorAll('[data-action="delete-category"]').forEach(el =>
-            el.addEventListener("click", () => deleteCategory(el.dataset.categoryId)));
-        container.querySelectorAll('[data-action="rename-category"]').forEach(el =>
-            el.addEventListener("change", () => renameCategory(el.dataset.categoryId, el.value)));
+        const each = (action, wire) => container.querySelectorAll(`[data-action="${action}"]`).forEach(el => {
+            if (wired.has(el)) return;
+            wired.add(el);
+            wire(el);
+        });
 
-        container.querySelectorAll('[data-action="add-item"]').forEach(el =>
+        each("move-category-up", el =>
+            el.addEventListener("click", () => moveCategory(el.dataset.categoryId, -1)));
+        each("move-category-down", el =>
+            el.addEventListener("click", () => moveCategory(el.dataset.categoryId, 1)));
+        each("delete-category", el =>
+            el.addEventListener("click", () => deleteCategory(el.dataset.categoryId)));
+        each("rename-category", el =>
+            el.addEventListener("change", () => {
+                renameCategory(el.dataset.categoryId, el.value);
+                showSaved(el);
+            }));
+
+        each("add-item", el =>
             el.addEventListener("click", () => addItem(el.dataset.categoryId)));
-        container.querySelectorAll('[data-action="move-item-up"]').forEach(el =>
+        each("move-item-up", el =>
             el.addEventListener("click", () => moveItem(el.dataset.itemId, -1)));
-        container.querySelectorAll('[data-action="move-item-down"]').forEach(el =>
+        each("move-item-down", el =>
             el.addEventListener("click", () => moveItem(el.dataset.itemId, 1)));
-        container.querySelectorAll('[data-action="delete-item"]').forEach(el =>
+        each("delete-item", el =>
             el.addEventListener("click", () => deleteItem(el.dataset.itemId)));
 
-        container.querySelectorAll('[data-action="edit-item-title"]').forEach(el =>
+        each("edit-item-title", el =>
             el.addEventListener("change", () => updateItem(el.dataset.itemId, { title: el.value })));
-        container.querySelectorAll('[data-action="edit-item-url"]').forEach(el => {
+        each("edit-item-url", el => {
+            // The next click has to find the button switched on.
+            el.addEventListener("input", () => {
+                fetchButton(el.dataset.itemId).disabled = !el.value.trim() || itemsBeingFetched.has(el.dataset.itemId);
+            });
             el.addEventListener("change", () => {
                 // A changed link invalidates whatever the last fetch (or
                 // failure) said about the previous one.
                 itemMetadataStatus.delete(el.dataset.itemId);
-                updateItem(el.dataset.itemId, { originalUrl: el.value.trim() || null });
+                const typed = el.value.trim();
+                updateItem(el.dataset.itemId, { originalUrl: typed || null });
+                showSaved(el);
+                if (typed && !el.value) showToast("Enter a full link, like https://example.com/product.", "warning");
             });
         });
-        container.querySelectorAll('[data-action="fetch-metadata"]').forEach(el =>
+        each("fetch-metadata", el =>
             el.addEventListener("click", () => {
                 const found = findItem(el.dataset.itemId);
                 if (found?.item.originalUrl) fetchMetadataForItem(el.dataset.itemId, found.item.originalUrl);
             }));
-        container.querySelectorAll('[data-action="edit-item-price"]').forEach(el =>
+        each("edit-item-price", el =>
             el.addEventListener("change", () => {
                 const cents = el.value.trim() ? parseDollarsToCents(el.value) : null;
                 if (el.value.trim() && cents === null) {
@@ -706,29 +741,38 @@ export function renderSetupInventorySection(draft, autosave) {
                     return;
                 }
                 updateItem(el.dataset.itemId, { pricePaid: { cents, isFree: false } });
+                showSaved(el);
             }));
-        container.querySelectorAll('[data-action="toggle-item-free"]').forEach(el =>
+        each("toggle-item-free", el =>
             el.addEventListener("change", () => {
                 updateItem(el.dataset.itemId, { pricePaid: { cents: null, isFree: el.checked } });
             }));
-        container.querySelectorAll('[data-action="edit-item-source-type"]').forEach(el =>
+        each("edit-item-source-type", el =>
             el.addEventListener("change", () => updateItem(el.dataset.itemId, { sourceType: el.value })));
-        container.querySelectorAll('[data-action="edit-item-source-name"]').forEach(el =>
+        each("edit-item-source-name", el =>
             el.addEventListener("change", () => updateItem(el.dataset.itemId, { sourceName: el.value.trim() || null })));
-        container.querySelectorAll('[data-action="move-item-category"]').forEach(el =>
+        each("move-item-category", el =>
             el.addEventListener("change", () => {
                 if (el.value) moveItemToCategory(el.dataset.itemId, el.value);
             }));
 
-        container.querySelectorAll('[data-action="quick-add-category"]').forEach(el =>
+        each("quick-add-category", el =>
             el.addEventListener("click", () => addCategory(el.dataset.name)));
-        container.querySelectorAll('[data-action="quick-add-saved-category"]').forEach(el =>
+        each("quick-add-saved-category", el =>
             el.addEventListener("click", () => addCategory(el.dataset.name, el.dataset.templateId)));
-        container.querySelectorAll('[data-action="start-add-custom-category"]').forEach(el =>
-            el.addEventListener("click", () => { addCategoryMode = "custom"; render(); }));
-        container.querySelectorAll('[data-action="cancel-add-category"]').forEach(el =>
-            el.addEventListener("click", () => { addCategoryMode = null; render(); }));
-        container.querySelectorAll('[data-action="confirm-add-custom-category"]').forEach(el =>
+        each("start-add-custom-category", el =>
+            el.addEventListener("click", () => {
+                addCategoryMode = "custom";
+                render();
+                document.getElementById("newCategoryNameInput").focus();
+            }));
+        each("cancel-add-category", el =>
+            el.addEventListener("click", () => {
+                addCategoryMode = null;
+                render();
+                focusOn("start-add-custom-category");
+            }));
+        each("confirm-add-custom-category", el =>
             el.addEventListener("click", () => {
                 const input = document.getElementById("newCategoryNameInput");
                 addCustomCategory(input?.value || "", el.dataset.save === "true");

@@ -33,6 +33,7 @@ export async function loadFollowList(type) {
 
     if (heading) {
         heading.textContent = profile?.username ? `${label} · ${profile.username}` : label;
+        document.title = `${heading.textContent} | Specbound`;
     }
 
     const currentUser = await getCurrentUser();

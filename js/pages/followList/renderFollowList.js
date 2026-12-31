@@ -5,6 +5,7 @@ import { showToast } from "../../core/toast.js";
 import { escapeHtml, escapeAttribute } from "../../utils/escapeHtml.js";
 import { avatarInitial } from "../../utils/avatarInitial.js";
 import { icon } from "../../utils/icons.js";
+import { renderErrorState, clearListState } from "../../utils/listState.js";
 
 const PAGE_SIZE = 20;
 
@@ -26,19 +27,6 @@ export async function renderFollowList(type, profileUserId, currentUser) {
     let hasMore = false;
 
     listEl.innerHTML = `<p class="text-secondary">Loading ${nounLabel}...</p>`;
-
-    try {
-        const page = await getPage(profileUserId, { limit: PAGE_SIZE });
-
-        rows = await enrich(page);
-        hasMore = page.length === PAGE_SIZE;
-    } catch (error) {
-        console.error("Follow list load error:", error);
-        listEl.innerHTML = `<p class="text-secondary">Could not load ${nounLabel}. Try refreshing the page.</p>`;
-        return;
-    }
-
-    renderList();
 
     if (loadMoreBtn) {
         loadMoreBtn.addEventListener("click", async () => {
@@ -62,11 +50,33 @@ export async function renderFollowList(type, profileUserId, currentUser) {
                 if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
             } catch (error) {
                 console.error("Follow list load more error:", error);
+                showToast("Could not load more. Try again.", "error");
             } finally {
                 loadMoreBtn.disabled = false;
                 loadMoreBtn.textContent = "Load More";
             }
         });
+    }
+
+    await loadFirstPage();
+
+    async function loadFirstPage() {
+        try {
+            const page = await getPage(profileUserId, { limit: PAGE_SIZE });
+
+            rows = await enrich(page);
+            hasMore = page.length === PAGE_SIZE;
+        } catch (error) {
+            console.error("Follow list load error:", error);
+            renderErrorState(listEl, {
+                message: `Could not load ${nounLabel}.`,
+                onRetry: loadFirstPage
+            });
+            return;
+        }
+
+        clearListState(listEl);
+        renderList();
     }
 
     // Batch-fetches profiles + avatars + the viewer's own follow status
@@ -207,7 +217,7 @@ export async function renderFollowList(type, profileUserId, currentUser) {
                     ? `
                         <button
                             type="button"
-                            class="btn btn-small follow-row-btn ${row.isFollowedByViewer ? "is-following" : ""}"
+                            class="btn btn-secondary btn-small follow-row-btn ${row.isFollowedByViewer ? "is-following" : ""}"
                             data-id="${escapeAttribute(row.id)}"
                         >
                             ${row.isFollowedByViewer ? "Following" : "Follow"}

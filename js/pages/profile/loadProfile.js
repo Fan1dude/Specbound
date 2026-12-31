@@ -7,7 +7,8 @@ import { getAutomaticRole } from "../../services/communityRecognition.js";
 import { getRecentBuilderRevisions } from "../../repositories/revisionRepository.js";
 import { resolveBuildImageUrls } from "../../repositories/mediaRepository.js";
 import { getCurrentUser } from "../../core/auth.js";
-import { renderProfile, renderProfileError } from "./renderProfile.js";
+import { renderProfile } from "./renderProfile.js";
+import { renderUnavailablePage } from "../../utils/unavailablePage.js";
 import { buildBuilderJourney } from "./buildBuilderJourney.js";
 import { cardGridSkeleton } from "../../utils/skeletons.js";
 
@@ -54,11 +55,20 @@ export async function loadProfile() {
         getRecentBuilderRevisions(userId)
     ]);
 
+    if (profileResult.status === "fulfilled" && !profileResult.value) {
+        renderUnavailablePage({
+            title: "Builder Archive unavailable",
+            description: "This account may have been deleted, or the link may be wrong.",
+            link: { href: "explore.html", label: "Explore Projects" }
+        });
+        return;
+    }
+
     // Primary: the profile itself and its published projects — this IS
     // the page. A failure in either means there's nothing real to show.
     if (profileResult.status === "rejected" || rawBuildsResult.status === "rejected") {
         console.error("Profile load error:", profileResult.reason || rawBuildsResult.reason);
-        showPage(renderProfileError);
+        showLoadError();
         return;
     }
 
@@ -113,7 +123,7 @@ export async function loadProfile() {
     ]);
 
     if (!resolvedBuilds) {
-        showPage(renderProfileError);
+        showLoadError();
         return;
     }
 
@@ -154,6 +164,13 @@ export async function loadProfile() {
     }
 
     await showPage(() => renderProfile({ profile, builds, commentCount, currentUser, journeyEvents, discordConnection, roles, viewerRoles }));
+}
+
+function showLoadError() {
+    renderUnavailablePage({
+        title: "Builder Archive unavailable",
+        description: "This Builder Archive could not be loaded. Check your connection and try again."
+    });
 }
 
 // Shows the sections once they are filled, also if that fails half-way. The grey

@@ -7,17 +7,7 @@ import { renderTechnologyBreakdown } from "./renderTechnologyBreakdown.js";
 import { renderBuilderJourney } from "./renderBuilderJourney.js";
 import { renderAboutBuilder } from "./renderAboutBuilder.js";
 import { resolveFeaturedBuild } from "./resolveFeaturedBuild.js";
-import { icon } from "../../utils/icons.js";
 import { renderManageRoles } from "../../components/ManageRolesControl.js";
-
-const CONDITIONAL_SECTION_IDS = [
-    "profileEmptyState",
-    "profileFeatured",
-    "profileGallery",
-    "profileTechBreakdown",
-    "profileJourney",
-    "profileAbout"
-];
 
 // Thin orchestrator — Milestone 20 Builder Portfolio. Each section owns
 // its own rendering and its own empty-state/visibility decision; this
@@ -86,56 +76,4 @@ export async function renderProfile({ profile, builds, commentCount, currentUser
 function setHidden(id, hidden) {
     const el = document.getElementById(id);
     if (el) el.hidden = hidden;
-}
-
-export function renderProfileError() {
-    const username = document.getElementById("profileUsername");
-    if (username) username.textContent = "Builder Archive unavailable";
-
-    const headline = document.getElementById("profileHeadline");
-    if (headline) {
-        headline.textContent = "This Builder Archive could not be loaded.";
-        headline.hidden = false;
-    }
-
-    const displayName = document.getElementById("profileDisplayName");
-    if (displayName) displayName.hidden = true;
-
-    const meta = document.getElementById("profileMeta");
-    if (meta) meta.innerHTML = "";
-
-    const links = document.getElementById("profileLinks");
-    if (links) links.innerHTML = "";
-
-    const connectedAccounts = document.getElementById("profileConnectedAccounts");
-    if (connectedAccounts) {
-        connectedAccounts.innerHTML = "";
-        connectedAccounts.hidden = true;
-    }
-
-    const stats = document.getElementById("profileStats");
-    if (stats) stats.innerHTML = "";
-
-    const techFocus = document.getElementById("profileTechFocus");
-    if (techFocus) techFocus.hidden = true;
-
-    const followCounts = document.getElementById("profileFollowCounts");
-    if (followCounts) followCounts.innerHTML = "";
-
-    const followBtn = document.getElementById("followBtn");
-    if (followBtn) followBtn.hidden = true;
-
-    for (const id of CONDITIONAL_SECTION_IDS) {
-        setHidden(id, true);
-    }
-
-    const builds = document.getElementById("profileBuilds");
-    if (builds) {
-        builds.innerHTML = `
-            <div class="empty-state">
-                <div class="empty-state-icon">${icon("warning", 32)}</div>
-                <h3>This Builder Archive could not be loaded.</h3>
-            </div>
-        `;
-    }
 }

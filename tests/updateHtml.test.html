@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>updateHtml.js</title>
+    <style>
+        body { font-family: ui-monospace, monospace; background: #0a0a0a; color: #e5e5e5; padding: 24px; }
+        .pass { color: #4ade80; }
+        .fail { color: #f87171; font-weight: 700; }
+    </style>
+</head>
+<body>
+    <h1>updateHtml.js: the same result as innerHTML, but what is still there stays</h1>
+    <div id="box"></div>
+    <div id="results"></div>
+    <div id="summary"></div>
+
+    <script type="module">
+        import { updateHtml } from "../js/utils/updateHtml.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const box = document.getElementById("box");
+        const q = (selector) => box.querySelector(selector);
+        const plain = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.innerHTML; };
+
+        // From each of these to each of these, the result is what innerHTML gives.
+        const row = (key, text = key) => `<li data-key="${key}" class="row"><b>${text}</b> <input value="${text}"></li>`;
+        const states = {
+            nothing: "",
+            text: "only text",
+            "one row": `<ul>${row("a")}</ul>`,
+            "three rows": `<ul>${row("a")}${row("b")}${row("c")}</ul>`,
+            "three rows, turned round": `<ul>${row("c")}${row("b")}${row("a")}</ul>`,
+            "one gone, one new": `<ul>${row("d")}${row("a", "changed")}${row("c")}</ul>`,
+            "a note before": `<p class="note">Note</p> <ul>${row("b")}</ul><!-- end -->`,
+            "another tag": `<ol class="x" hidden>${row("a")}</ol><p>After</p>`,
+            "rows without a key": `<ul><li class="row">1</li><li>2</li><li class="row last">3</li></ul>`
+        };
+        for (const [from, a] of Object.entries(states)) {
+            for (const [to, b] of Object.entries(states)) {
+                box.innerHTML = a;
+                updateHtml(box, b);
+                test(`from "${from}" to "${to}"`, box.innerHTML === plain(b), box.innerHTML);
+            }
+        }
+
+        box.innerHTML = states["three rows"];
+        const kept = ["a", "b", "c"].map((key) => q(`[data-key="${key}"]`));
+        q('[data-key="b"] input').focus();
+        updateHtml(box, states["three rows, turned round"]);
+        test("rows with a key are moved, not made again", kept.every((el) => el === q(`[data-key="${el.dataset.key}"]`)));
+        test("the focus stays in the row that was moved", document.activeElement === q('[data-key="b"] input'));
+
+        box.innerHTML = '<button class="btn" data-action="add">Add</button>';
+        const add = q("button");
+        updateHtml(box, '<button class="btn" data-action="add" disabled>Wait</button>');
+        test("a button is kept when its text or state changes", q("button") === add && add.disabled && add.textContent === "Wait");
+        updateHtml(box, '<button class="btn" data-action="remove">Remove</button>');
+        test("a button that does something else is a new one", q("button") !== add);
+
+        box.innerHTML = '<input id="one" value="old"><input id="two" value="old">';
+        const [one, two] = box.querySelectorAll("input");
+        one.focus();
+        one.value = "half a wo";
+        two.value = "used";
+        updateHtml(box, '<input id="one" value="new"><input id="two" value="new">');
+        test("what is being typed stays", one.value === "half a wo");
+        test("other fields show the new value, also after they were used", two.value === "new");
+        one.value = "new";
+        updateHtml(box, '<input id="one" value="newest"><input id="two" value="new">');
+        test("a field that has the focus, but no unsaved text, shows the new value", one.value === "newest");
+
+        const form = (checked, chosen) => `<input type="checkbox" ${checked ? "checked" : ""}><select>${["x", "y", "z"].map((v) => `<option ${v === chosen ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+        box.innerHTML = form(false, "x");
+        q("[type=checkbox]").checked = true;
+        q("select").value = "z";
+        updateHtml(box, form(false, "y"));
+        test("a box and a list that were used follow the new state", !q("[type=checkbox]").checked && q("select").value === "y");
+        updateHtml(box, form(true));
+        test("without a chosen entry the first one is shown", q("[type=checkbox]").checked && q("select").value === "x");
+
+        const passCount = results.filter((r) => r.pass).length;
+        const failCount = results.length - passCount;
+        for (const r of results) {
+            const line = document.createElement("div");
+            line.className = r.pass ? "pass" : "fail";
+            line.textContent = `${r.pass ? "PASS" : "FAIL"} — ${r.name}${r.pass ? "" : ` (${r.detail})`}`;
+            document.getElementById("results").append(line);
+        }
+        document.getElementById("summary").textContent = `${passCount} / ${results.length} passed`;
+        window.__testResults = { passCount, failCount, total: results.length, results };
+    </script>
+</body>
+</html>

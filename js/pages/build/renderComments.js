@@ -8,6 +8,7 @@ import { avatarInitial } from "../../utils/avatarInitial.js";
 import { confirmDialog } from "../../utils/modal.js";
 import { commentsSkeleton } from "../../utils/skeletons.js";
 import { icon } from "../../utils/icons.js";
+import { renderLoadingState, renderErrorState, clearListState } from "../../utils/listState.js";
 import { ReportButton, wireReportButtons } from "../../components/ReportButton.js";
 import { requireGuidelinesAcceptance } from "../../components/GuidelinesGate.js";
 
@@ -27,25 +28,16 @@ export async function renderComments(build, currentUser) {
 
     let comments = [];
     let hasMore = false;
+    let isLoaded = false;
+    let latestLoad = 0;
+    // Where the next page starts. Not after the last comment shown: that can be
+    // one's own, posted while others in between are not loaded yet.
+    let lastFetched = null;
 
     renderCompose();
 
-    listEl.setAttribute("role", "status");
-    listEl.setAttribute("aria-live", "polite");
-    listEl.setAttribute("aria-label", "Loading comments");
-    listEl.innerHTML = commentsSkeleton();
+    renderLoadingState(listEl, "Loading comments", commentsSkeleton());
     if (loadMoreBtn) loadMoreBtn.hidden = true;
-
-    try {
-        comments = await getBuildComments(build.id, { limit: PAGE_SIZE });
-        hasMore = comments.length === PAGE_SIZE;
-    } catch (error) {
-        console.error("Comments load error:", error);
-        listEl.innerHTML = `<p class="text-secondary">Could not load comments. Try refreshing the page.</p>`;
-        return;
-    }
-
-    await renderList();
 
     if (loadMoreBtn) {
         loadMoreBtn.addEventListener("click", async () => {
@@ -57,10 +49,12 @@ export async function renderComments(build, currentUser) {
                 // "Load More" continues forward from the last comment
                 // already shown, not backward in time like every other
                 // paginated list in this app.
-                const lastLoaded = comments[comments.length - 1]?.created_at;
-                const nextPage = await getBuildComments(build.id, { after: lastLoaded, limit: PAGE_SIZE });
+                const nextPage = await getBuildComments(build.id, { after: lastFetched, limit: PAGE_SIZE });
+                const ids = new Set(nextPage.map(comment => comment.id));
+                const areSomeShown = comments.some(comment => ids.has(comment.id));
 
-                comments = [...comments, ...nextPage];
+                comments = [...comments.filter(comment => !ids.has(comment.id)), ...nextPage];
+                lastFetched = nextPage.at(-1)?.created_at ?? lastFetched;
                 hasMore = nextPage.length === PAGE_SIZE;
 
                 // Appends only the newly-fetched page instead of
@@ -70,16 +64,48 @@ export async function renderComments(build, currentUser) {
                 // matters more than render cost), but repeatedly clicking
                 // Load More on a long thread shouldn't get progressively
                 // more expensive.
-                await appendComments(nextPage);
+                if (areSomeShown) await renderList();
+                else await appendComments(nextPage);
 
                 if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
             } catch (error) {
                 console.error("Comments load more error:", error);
+                showToast("Could not load more. Try again.", "error");
             } finally {
                 loadMoreBtn.disabled = false;
                 loadMoreBtn.textContent = "Load More";
             }
         });
+    }
+
+    await loadFirstPage();
+
+    async function loadFirstPage() {
+        // Posting before the first answer asks again. The older answer does not
+        // have the new comment.
+        const load = ++latestLoad;
+
+        try {
+            const page = await getBuildComments(build.id, { limit: PAGE_SIZE });
+
+            if (load !== latestLoad) return;
+
+            comments = page;
+            hasMore = page.length === PAGE_SIZE;
+            lastFetched = page.at(-1)?.created_at;
+            isLoaded = true;
+        } catch (error) {
+            console.error("Comments load error:", error);
+            if (load !== latestLoad) return;
+
+            renderErrorState(listEl, {
+                message: "Could not load comments.",
+                onRetry: loadFirstPage
+            });
+            return;
+        }
+
+        await renderList();
     }
 
     function renderCompose() {
@@ -120,9 +146,14 @@ export async function renderComments(build, currentUser) {
         const textarea = document.getElementById("commentBody");
         const submitBtn = document.getElementById("commentSubmitBtn");
         const hint = document.getElementById("commentFormHint");
+        let isPosting = false;
 
         form.addEventListener("submit", async event => {
             event.preventDefault();
+
+            // The button is only locked after the question about the
+            // guidelines, which asks the database first.
+            if (isPosting) return;
 
             const body = textarea.value.trim();
 
@@ -140,7 +171,13 @@ export async function renderComments(build, currentUser) {
             // gates (publishing or commenting, whichever a builder does
             // first); a no-op read for every account that's already
             // accepted.
-            if (!(await requireGuidelinesAcceptance(currentUser.id, "../"))) return;
+            isPosting = true;
+
+            try {
+                if (!(await requireGuidelinesAcceptance(currentUser.id, "../"))) return;
+            } finally {
+                isPosting = false;
+            }
 
             hint.hidden = true;
             textarea.disabled = true;
@@ -150,10 +187,16 @@ export async function renderComments(build, currentUser) {
             try {
                 const comment = await createComment(build.id, body);
 
-                comments = [...comments, comment];
                 textarea.value = "";
 
-                await renderList();
+                // Without the others, the new comment would look like the only one.
+                if (isLoaded) {
+                    comments = [...comments, comment];
+                    await renderList();
+                } else {
+                    await loadFirstPage();
+                }
+
                 showToast("Comment posted.", "success");
             } catch (error) {
                 console.error("Comment post error:", error);
@@ -198,6 +241,8 @@ export async function renderComments(build, currentUser) {
     }
 
     async function renderList() {
+        clearListState(listEl);
+
         if (!comments.length) {
             listEl.innerHTML = `
                 <div class="empty-state compact-empty-state">

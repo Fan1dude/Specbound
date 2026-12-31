@@ -61,7 +61,10 @@ export async function renderRevisionView(build, revision, revisionMedia, { canRe
     const username = build.profiles?.username || "Specbound Member";
     const hasSnapshot = Boolean(revision.snapshot_title);
 
-    setText("buildTitle", hasSnapshot ? revision.snapshot_title : (build.title || "Untitled project"));
+    const title = hasSnapshot ? revision.snapshot_title : (build.title || "Untitled project");
+
+    document.title = `${title}, ${normalizeVersion(revision.version)}, by ${username} | Specbound`;
+    setText("buildTitle", title);
     setText("buildCategory", hasSnapshot ? formatCategory(revision.category) : "Not recorded for this version");
     setText(
         "buildDescription",
@@ -188,10 +191,10 @@ function renderHero(build, username, updatedDate) {
     const archivedBadge = document.getElementById("buildArchived");
     if (archivedBadge) archivedBadge.hidden = !build.archived_at;
 
-    setText(
-        "buildTitle",
-        build.title || "Untitled project"
-    );
+    const title = build.title || "Untitled project";
+
+    document.title = `${title} by ${username} | Specbound`;
+    setText("buildTitle", title);
 
     setText(
         "buildCategory",

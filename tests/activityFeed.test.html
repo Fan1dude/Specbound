@@ -44,7 +44,7 @@
         };
         const knownBuilds = {
             "build-1": { id: "build-1", title: "Robot Arm", slug: "robot-arm", user_id: "user-a", category: "robotics", status: "building", visibility: "public" },
-            "build-2": { id: "build-2", title: "Desk Setup", slug: "desk-setup", user_id: "user-b", category: "setup", status: "completed", visibility: "public" }
+            "build-2": { id: "build-2", title: "Desk Setup", slug: "desk-setup", user_id: "user-b", category: "setup", status: "completed", progress: 80, visibility: "public" }
             // "build-missing" intentionally absent, to test the drop-silently case
         };
 
@@ -58,7 +58,8 @@
             export async function getActivityFeed(args) {
                 globalThis.__mock.calls.push(["getActivityFeed", args]);
                 if (globalThis.__mock.pageError) throw new Error(globalThis.__mock.pageError);
-                return globalThis.__mock.pageQueue.shift() || [];
+                const page = globalThis.__mock.pageQueue.shift() || [];
+                return page.later ? page.later : page;
             }
         `;
 
@@ -106,6 +107,8 @@
             '"../../utils/notificationFormat.js"': notificationFormatUrl,
             '"../../utils/progressBar.js"': progressBarUrl,
             '"../../utils/skeletons.js"': skeletonsUrl,
+            '"../../utils/listState.js"': new URL("../js/utils/listState.js", location.href).href,
+            '"../../core/toast.js"': blobUrl(`export function showToast() {}`),
             '"../../utils/escapeHtml.js"': escapeHtmlUrl,
             '"../../utils/icons.js"': iconsUrl
         };
@@ -271,6 +274,39 @@
         await renderActivityFeed(null);
         test("a load failure shows a visible error message", grid.textContent.toLowerCase().includes("could not load"));
         pageError = null;
+        pageQueue = [[{ id: "a-again", activity_type: "new_project", build_id: "build-1", user_id: "user-a", created_at: "2026-07-01T00:00:00Z" }]];
+        grid.querySelector("button").click();
+        await waitFor(() => grid.textContent.includes("Robot Arm"));
+        test("Try Again brings the feed, which is no longer called Loading", !grid.hasAttribute("aria-label") && !grid.hasAttribute("role"));
+
+        // --- Load More draws what a card needs, like the first page ---
+        ({ grid, loadMoreBtn, followingTab, exploreTab } = resetDom());
+        pageQueue = [Array.from({ length: 20 }, (_, i) => makeActivity(`p${i}`, "build-1", "new_project")), [makeActivity("last", "build-2", "new_project")]];
+        await renderActivityFeed(null);
+        if (!loadMoreBtn.hidden) {
+            loadMoreBtn.click();
+            await waitFor(() => grid.textContent.includes("Desk Setup"));
+            const width = grid.querySelector(".activity-feed-card:last-child .progress-fill").style.getPropertyValue("--progress");
+            test("Load More fills the progress bars", width === "80%", width);
+        } else {
+            test("a narrow window offers no Load More", window.innerWidth <= 640, String(window.innerWidth));
+        }
+
+        // --- Case 10: the first tab's answer comes after the second tab's -----
+        {
+            const row = build => [{ id: build, activity_type: "new_project", build_id: build, user_id: "user-a", created_at: "2026-07-01T00:00:00Z" }];
+            let giveFollowing;
+
+            ({ grid, loadMoreBtn, followingTab, exploreTab } = resetDom());
+            pageQueue = [{ later: new Promise(done => { giveFollowing = done; }) }, row("build-2")];
+            const first = renderActivityFeed({ id: "user-me" });
+            exploreTab.click();
+            await waitFor(() => grid.textContent.includes("Desk Setup"));
+            giveFollowing(row("build-1"));
+            await first;
+            await new Promise(done => setTimeout(done, 20));
+            test("a late answer does not put the other tab's projects here", grid.textContent.includes("Desk Setup") && !grid.textContent.includes("Robot Arm"), grid.textContent.replace(/\s+/g, " ").slice(0, 120));
+        }
 
         // --- Render + report ------------------------------------------------
         const resultsEl = document.getElementById("results");

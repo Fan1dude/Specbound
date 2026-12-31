@@ -77,6 +77,13 @@
             container.remove();
         }
 
+        for (const [views, text] of [[0, "0 views"], [1, "1 view"], [2, "2 views"]]) {
+            const container = render(baseBuild({ views }));
+            const shown = container.querySelector(".blueprint-card-views").textContent;
+            test(`views=${views}: the card says "${text}"`, shown === text, shown);
+            container.remove();
+        }
+
         // --- Case 2: every canonical status renders its own stage badge -------
         const expectedBadges = {
             planning: { label: "Planning", className: "is-planning" },

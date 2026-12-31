@@ -100,9 +100,6 @@ async function loadSettings(user) {
         errorContainer.innerHTML = "";
     }
 
-    if (saveButton) saveButton.disabled = false;
-    if (avatarInputEl) avatarInputEl.disabled = false;
-
     document.getElementById("displayName").value = profile?.display_name || "";
     document.getElementById("username").value = profile?.username || "";
     document.getElementById("headline").value = profile?.headline || "";
@@ -114,6 +111,7 @@ async function loadSettings(user) {
     document.getElementById("youtube").value = profile?.youtube || "";
 
     initHeadlineCounter();
+    document.getElementById("profileFields")?.removeAttribute("inert");
 
     // Independent of each other (avatar preview only needs profile;
     // featured-build options only need user/profile to query builds) —
@@ -121,7 +119,7 @@ async function loadSettings(user) {
     // wait with nothing gained from the ordering.
     const avatarPreview = document.getElementById("avatarPreview");
 
-    await Promise.all([
+    const [, areProjectsListed] = await Promise.all([
         avatarPreview ? renderAvatarPreview(avatarPreview, profile) : Promise.resolve(),
         loadFeaturedBuildOptions(user, profile)
     ]);
@@ -129,6 +127,7 @@ async function loadSettings(user) {
     const avatarInput = document.getElementById("avatar");
 
     if (avatarInput) {
+        avatarInput.disabled = false;
         avatarInput.addEventListener("change", async () => {
             const file = avatarInput.files[0];
             if (!file) return;
@@ -159,7 +158,8 @@ async function loadSettings(user) {
         });
     }
 
-    document.getElementById("saveProfile").addEventListener("click", async () => {
+    saveButton.disabled = false;
+    saveButton.addEventListener("click", async () => {
         const featuredBuildValue = document.getElementById("featuredBuild").value;
 
         const buildingSinceYear = parseBuildingSinceYear();
@@ -187,10 +187,19 @@ async function loadSettings(user) {
             featured_build_id: featuredBuildValue || null
         };
 
+        // Without the list, "Choose automatically" is not what they chose.
+        if (!areProjectsListed) delete updates.featured_build_id;
+
+        saveButton.disabled = true;
+        saveButton.textContent = "Saving...";
+
         const { error: updateError } = await supabase
             .from("profiles")
             .update(updates)
             .eq("id", user.id);
+
+        saveButton.disabled = false;
+        saveButton.textContent = "Save Changes";
 
         if (updateError) {
             showToast(updateError.message, "error");
@@ -255,10 +264,13 @@ function initHeadlineCounter() {
 // depth, not the mechanism a user ever actually encounters. A failure
 // here degrades to "Choose automatically" being the only option, not a
 // broken settings page.
+//
+// Answers whether the list is there. Without it the picker is locked, and
+// saving leaves the choice as it was.
 async function loadFeaturedBuildOptions(user, profile) {
     const select = document.getElementById("featuredBuild");
 
-    if (!select) return;
+    if (!select) return false;
 
     let builds = [];
 
@@ -266,7 +278,9 @@ async function loadFeaturedBuildOptions(user, profile) {
         builds = await getProfileBuilds(user.id);
     } catch (error) {
         console.error("Featured build options load error:", error);
-        return;
+        select.innerHTML = `<option value="">Could not load your projects</option>`;
+        select.disabled = true;
+        return false;
     }
 
     const options = builds
@@ -275,6 +289,7 @@ async function loadFeaturedBuildOptions(user, profile) {
 
     select.innerHTML = `<option value="">Choose automatically</option>${options}`;
     select.value = profile?.featured_build_id || "";
+    return true;
 }
 
 async function renderAvatarPreview(container, profile) {

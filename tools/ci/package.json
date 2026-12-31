@@ -11,6 +11,7 @@
     },
     "devDependencies": {
         "@supabase/supabase-js": "2.110.8",
+        "axe-core": "4.14.1",
         "playwright": "^1.48.0"
     }
 }
