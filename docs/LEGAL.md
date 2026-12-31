@@ -1,12 +1,13 @@
 # Legal
 
-Status: Placeholder. Approved 2026-07-28.
+Status: Drafts exist, nothing is published. Updated 2026-12-23.
 
-This document is intentionally not yet written. Real Terms of Service and Privacy Policy content requires an actual legal decision, not invented text — it isn't something to draft speculatively.
+The adult owner decided on 2026-08-29 what the legal pages have to say ([decision packet](milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md)). The drafts, the questions that are still open and the steps to publish them are in [legal-drafts](legal-drafts/README.md).
 
-This is a known, deliberate gap, not abandoned scope: `pages/legal/terms.html`, `pages/legal/privacy.html`, `pages/legal/community-guidelines.html`, and `pages/legal/affiliate-disclosure.html` already exist in the app, each currently marked "Coming Soon" in their page titles.
-
-When real legal content exists, this document should hold: what each of those four pages needs to say, who owns drafting/reviewing them, and the target date relative to public launch.
+| Page | State |
+|---|---|
+| Community Guidelines | Published, version 2026-08-11 |
+| Privacy Policy, Terms of Service, Affiliate Disclosure | Drafts. The pages say "Coming soon" until the adult owner approves the text |
 
 ---
 
