@@ -373,6 +373,43 @@ test("the guide believes only a download from Google that is the same as what wa
     assert.match(mixed.shown, /holds something else too[^]*still there: .*0\.zip/);
 });
 
+test("the guide says what is wrong with Google Drive or the settings, and never calls keys unused that were used", { skip: process.platform !== "win32" && "only Windows has it", timeout: 180_000 }, async () => {
+    // A repository of its own, so that it counts as the reviewed version whatever is being changed here.
+    const tool = folder("messages/tool"), project = "b".repeat(20);
+    copyFileSync(join(HERE, "guide.ps1"), join(tool, "guide.ps1"));
+    const git = (...words) => { const { status, stdout, stderr } = spawnSync("git", ["-C", tool, "-c", "user.name=test", "-c", "user.email=test@example.test", "-c", "core.autocrlf=false", ...words], { encoding: "utf8" }); assert.equal(status, 0, stderr); return stdout.trim(); };
+    git("init", "-q"); git("add", "."); git("commit", "-qm", "test");
+    const commit = git("rev-parse", "HEAD");
+    const ask = (name, { drive = true, files = {}, words = [] }) => new Promise(done => {
+        const data = folder(`messages/${name}/data`), home = folder(`messages/${name}/data/Specbound/backup`), place = join(root, "messages", name, "drive");
+        if (drive) mkdirSync(place);
+        for (const [file, text] of Object.entries(files)) { mkdirSync(join(home, file, ".."), { recursive: true }); writeFileSync(join(home, file), typeof text === "function" ? text(place) : text); }
+        const before = readdirSync(home, { recursive: true }).sort();
+        let shown = "";
+        const guide = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", join(tool, "guide.ps1"), "-Commit", commit, "-Project", project, "-NoBrowser", "-Drive", place, ...words], { env: { ...process.env, LOCALAPPDATA: data }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+        for (const stream of [guide.stdout, guide.stderr]) stream.on("data", chunk => { shown += chunk; });
+        guide.on("close", code => done({ code, shown: shown.replace(/\s+/g, " "), same: JSON.stringify(before) === JSON.stringify(readdirSync(home, { recursive: true }).sort()), sent: drive ? readdirSync(place) : [] }));
+    });
+    const config = place => JSON.stringify({ source: project, copies: [join(place, "Specbound backups")], cloud: join(place, "Specbound backups") });
+    const other = join(root, "messages", "usb disk"), keys = { "public-key.asc": "x" };
+    const cases = {
+        off: [{ drive: false, files: { ...keys, "config.json": config } }, /Google Drive is not running, or not signed in\. Start it/, /Plug it in|take it out|Do that first/],
+        "other account": [{ files: { ...keys, "config.json": config } }, /signed in with the account that you chose/, /Plug it in|take it out/],
+        unplugged: [{ files: { ...keys, "config.json": JSON.stringify({ source: project, copies: [other] }) } }, /usb disk is not there\. Plug it in/, /signed in with/],
+        "cut off": [{ files: keys }, /keys were never used\. Rename the folder/, /Do not rename/],
+        "lost, with a log": [{ files: { ...keys, "log.txt": "x" } }, /config\.json is missing.*Do not rename.*make no new keys/, /never used|Rename the folder/],
+        "lost, with a backup": [{ files: { ...keys, "backups/20260101T000000Z/manifest.json": "x" } }, /config\.json is missing.*Do not rename/, /never used|Rename the folder/],
+        "lost, only looked": [{ files: { ...keys, "log.txt": "x" }, words: ["-CheckOnly"] }, /Keys: there, but config\.json is missing.*Only looked/, /not made yet/],
+        new: [{}, /Keys: not made yet.*Do the practice with made-up data first/, /config\.json is missing/]
+    };
+    const results = await Promise.all(Object.entries(cases).map(async ([name, [given, says, never]]) => [name, says, never, await ask(name, given)]));
+    for (const [name, says, never, { code, shown, same, sent }] of results) {
+        assert.match(shown, says, name);
+        assert.doesNotMatch(shown, never, name);
+        assert.deepEqual([code, same, sent], [name.endsWith("only looked") ? 0 : 1, true, []], `${name}: it changed something, or ended wrongly. ${shown}`);
+    }
+});
+
 test("the recovery code opens a backup, and nothing else does", { skip: noGpg }, async () => {
     const place = folder("keys"), code = newCode(), data = randomBytes(70_000);
     for (const [name, content] of Object.entries(await newKeys(code))) writeFileSync(join(place, name), content);

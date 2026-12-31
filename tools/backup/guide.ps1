@@ -27,12 +27,22 @@ function Test-Docker { $old = $ErrorActionPreference; $ErrorActionPreference = "
 function Read-Mark($path, $name) { try { return (Get-Content -LiteralPath $path -Stream $name -ErrorAction Stop) -join "" } catch { return "" } }
 
 function Find-Drive {
-    if ($Drive) { return $Drive }
+    if ($Drive) { if (Test-Path -LiteralPath $Drive) { return $Drive } return "" }
     foreach ($place in Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Description -eq "Google Drive" }) {
         $path = Join-Path $place.Root "My Drive"
         if (Test-Path -LiteralPath $path) { return $path }
     }
     return ""
+}
+
+# Keys without config.json: either their setup was cut off, or the file was lost later. In the second case they are the
+# only ones that open the backups there are. A setup writes config.json last, and only then a log or a backup can follow.
+function Test-KeysUsed($second) {
+    foreach ($name in "log.txt", "confirmed.json") { if (Test-Path -LiteralPath (Join-Path $backupHome $name)) { return $true } }
+    foreach ($place in (Join-Path $backupHome "backups"), $second) {
+        if ((Test-Path -LiteralPath $place) -and @(Get-ChildItem -LiteralPath $place -Force).Count) { return $true }
+    }
+    return $false
 }
 
 # Google Drive notes on each file its id there and the checksum of what arrived. Those notes are not documented, so they
@@ -140,7 +150,7 @@ Show-Check (Test-Path (Join-Path $PSScriptRoot "node_modules")) "The tool is ins
 $root = Find-Drive
 Show-Check ([bool]$root) "Google Drive is running ($root)" "Start Google Drive and sign in with the account that is to hold the second copy."
 $passed = (Test-Path $passedFile) -and [IO.File]::ReadAllText($passedFile) -eq "$version $root"
-Show-Check $passed "The practice with made-up data has passed" "Do that first: guide.ps1 -Practice"
+Show-Check $passed "The practice with made-up data has passed" $(if ($root) { "Do that first: guide.ps1 -Practice" } else { "This can only be seen while Google Drive is running." })
 $freeMemory = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
 $docker = Test-Docker
 Show-Check ($docker -or $freeMemory -ge 6) "Enough free memory ($freeMemory GB)" "Docker needs about 6 GB. Save your work and close large programs first."
@@ -152,18 +162,25 @@ $encrypted = $lock -eq 1 # The other numbers mean off, not finished, or suspende
 Show-Check $encrypted "Drive C is encrypted (BitLocker)" "Off, not finished, or suspended. Your decision: turn it on first, or accept it for this one backup. This guide does not change it."
 $configFile = Join-Path $backupHome "config.json"
 $isSet = Test-Path $configFile
-Write-Host "  Keys: $(if ($isSet) { 'set up already' } else { 'not made yet' })"
+$hasKeys = Test-Path (Join-Path $backupHome "public-key.asc")
+Write-Host "  Keys: $(if ($isSet) { 'set up already' } elseif ($hasKeys) { 'there, but config.json is missing' } else { 'not made yet' })"
 if ($CheckOnly) { Write-Host "`nOnly looked. $script:open open."; exit 0 }
 if (-not $reviewed) { Stop-Guide "The tool is not the reviewed version." }
 if (-not $Project) { Stop-Guide "Say which project: -Project <ref>" }
+if (-not $root) { Stop-Guide "Google Drive is not running, or not signed in. Start it, wait until its folder is there, and start this again. The backups and their keys are not affected." }
+$second = Join-Path $root "Specbound backups"
 if ($isSet) {
     $set = [IO.File]::ReadAllText($configFile) | ConvertFrom-Json
     if ($set.source -cne $Project) { Stop-Guide "The keys here belong to another project. See $configFile" }
-    foreach ($copy in @($set.copies) | Where-Object { $_ -and -not (Test-Path -LiteralPath $_) }) { Stop-Guide "$copy is not there. Plug it in, or take it out of $configFile" }
-} elseif (Test-Path (Join-Path $backupHome "public-key.asc")) {
+    foreach ($copy in @($set.copies) | Where-Object { $_ -and -not (Test-Path -LiteralPath $_) }) {
+        if ($copy -ceq $set.cloud) { Stop-Guide "Google Drive is running ($root), but the folder with the second copy is not there: $copy. Is it signed in with the account that you chose for the backup? If it is, look for the folder in the trash of Google Drive." }
+        Stop-Guide "$copy is not there. Plug it in, or take it out of $configFile"
+    }
+} elseif ($hasKeys -and (Test-KeysUsed $second)) {
+    Stop-Guide "config.json is missing from $backupHome, but the keys there have been in use. Do not rename, move or delete that folder, and make no new keys: only these keys and your recovery code open the backups that you have. README.md says how to write the file again, under 'If config.json is lost'."
+} elseif ($hasKeys) {
     Stop-Guide "An earlier setup was cut off, so its keys were never used. Rename the folder $backupHome and start this again. That makes new keys and a new recovery code."
 }
-if (-not $root) { Stop-Guide "Google Drive is not running, or not signed in." }
 if (-not $passed) { Stop-Guide "Do the practice with made-up data first." }
 
 Write-Host "`nFor the adult owner" -ForegroundColor Cyan
@@ -180,7 +197,6 @@ Write-Host "long they are kept, and migration 0060 has to be applied. Until you 
 Confirm-Word "Are you the adult owner, and do you approve this copy of the real data, here and in Google Drive?" "APPROVE"
 if (-not $encrypted) { Confirm-Word "Drive C is not encrypted. Windows may write parts of memory to it. Accept that for this one backup?" "ACCEPT" }
 
-$second = Join-Path $root "Specbound backups"
 New-Item -ItemType Directory -Path $second -Force | Out-Null
 Open-DriveFolder $second
 Write-Host "Look at the browser. At the top right is the Google account. If it says that you need access, the browser uses"

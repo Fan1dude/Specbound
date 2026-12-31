@@ -172,6 +172,20 @@ Google Drive folder on this computer: that would prove nothing.
   backups, where `status` finds it.
 - **After changing tables or this tool:** the rehearsal (see [Tests](#tests)).
 
+### If config.json is lost
+
+It holds no secret, only which project is backed up and where the copies go. The keys
+beside it are what matters: **never rename, move or delete their folder, and never run
+`setup` again.** New keys cannot open the old backups. Write the file again, in PowerShell:
+
+```powershell
+$file = "$env:LOCALAPPDATA\Specbound\backup\config.json"
+if (-not (Test-Path $file)) { [IO.File]::WriteAllText($file, '{ "source": "<project-ref>", "copies": [], "deleteOld": false }') }
+```
+
+`guide.ps1` adds the folder in Google Drive again by itself. Any other copy, and
+`"deleteOld": true` if that was on, have to be put back by hand.
+
 ### How long they are kept
 
 For 80 days. With one a week, that is about twelve backups. The two newest good
