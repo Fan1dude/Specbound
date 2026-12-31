@@ -2276,7 +2276,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0057_account_deletion_gaps
 
-- **Status**: **PROPOSED — not applied.**
+- **Status**: **APPLIED to production on 2026-12-24**, from `ca3ab98208`.
 - **File**: `migrations/0057_account_deletion_gaps.sql`
 - **Rollback**: `rollbacks/0057_account_deletion_gaps_rollback.sql`
 - Deleting an account now also removes its view history (when it last viewed
@@ -2305,7 +2305,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0058_build_cover_access
 
-- **Status**: **PROPOSED — not applied.** Apply `0057` first, or together.
+- **Status**: **APPLIED to production on 2026-12-24**, from `ca3ab98208`. Apply `0057` first, or together.
 - **File**: `migrations/0058_build_cover_access.sql`
 - **Rollback**: `rollbacks/0058_build_cover_access_rollback.sql` (the bucket
   stays private)
@@ -2335,7 +2335,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0059_profile_integrity
 
-- **Status**: **PROPOSED — not applied.** Apply `0057` and `0058` first, or
+- **Status**: **APPLIED to production on 2026-12-24**, from `ca3ab98208`. Apply `0057` and `0058` first, or
   together.
 - **File**: `migrations/0059_profile_integrity.sql`
 - **Rollback**: `rollbacks/0059_profile_integrity_rollback.sql`
@@ -2376,7 +2376,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0060_abuse_limits
 
-- **Status**: **PROPOSED — not applied.** Apply `0057` to `0059` first, or
+- **Status**: **APPLIED to production on 2026-12-24**, from `e2c923c794`. Apply `0057` to `0059` first, or
   together.
 - **File**: `migrations/0060_abuse_limits.sql`
 - **Rollback**: `rollbacks/0060_abuse_limits_rollback.sql`
@@ -2431,7 +2431,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0061_build_logs
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0060`.
+- **Status**: **APPLIED to production on 2026-12-28**, from `514c439079`.
+  Needs none of `0057` to `0060`.
 - **File**: `migrations/0061_build_logs.sql`
 - **Rollback**: `rollbacks/0061_build_logs_rollback.sql`. It deletes three of the
   five answers; read them out first.
@@ -2449,8 +2450,8 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0062_sign_up_agreements
 
-- **Status**: **PROPOSED — not applied.** Needs `0054`, and none of `0057` to
-  `0061`.
+- **Status**: **APPLIED to production on 2026-12-28**, from `15b48bcd1b`. Needs
+  `0054`, and none of `0057` to `0061`.
 - **File**: `migrations/0062_sign_up_agreements.sql`
 - **Rollback**: `rollbacks/0062_sign_up_agreements_rollback.sql`. It deletes the
   record of what people agreed to; save `agreements` first.
@@ -2484,7 +2485,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0063_archive_projects
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0062`.
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs none of `0057` to `0062`.
 - **File**: `migrations/0063_archive_projects.sql`
 - **Rollback**: `rollbacks/0063_archive_projects_rollback.sql`. It forgets which
   projects were archived.
@@ -2499,7 +2500,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0064_tags
 
-- **Status**: **PROPOSED — not applied.** Needs `0042`, and none of `0057` to
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs `0042`, and none of `0057` to
   `0063`.
 - **File**: `migrations/0064_tags.sql`
 - **Rollback**: `rollbacks/0064_tags_rollback.sql`. It deletes the tags; read them
@@ -2517,7 +2518,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0065_client_errors
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0064`.
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs none of `0057` to `0064`.
 - **File**: `migrations/0065_client_errors.sql`
 - **Rollback**: `rollbacks/0065_client_errors_rollback.sql`. It deletes the
   errors reported so far.
@@ -2532,7 +2533,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0066_product_lookup_limit
 
-- **Status**: **PROPOSED — not applied.** Needs `0060`, and none of `0061` to
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs `0060`, and none of `0061` to
   `0065`.
 - **File**: `migrations/0066_product_lookup_limit.sql`
 - **Rollback**: `rollbacks/0066_product_lookup_limit_rollback.sql`, after the
@@ -2548,7 +2549,7 @@ not reapply it. Roll back `0056` and `0055` in either order.
 
 ## 0067_production_column_types
 
-- **Status**: **PROPOSED — not applied.** Needs none of `0057` to `0066`.
+- **Status**: **APPLIED to production on 2026-12-30**, from `5ae36de665`. Needs none of `0057` to `0066`.
 - **File**: `migrations/0067_production_column_types.sql`
 - **Rollback**: `rollbacks/0067_production_column_types_rollback.sql`. It lets
   the columns be empty again; the types stay.
