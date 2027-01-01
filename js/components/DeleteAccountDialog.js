@@ -1,3 +1,4 @@
+import { createBotCheck } from "../core/botCheck.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 
 // Confirmation dialog for self-service account deletion — Launch
@@ -65,6 +66,8 @@ export function deleteAccountDialog() {
                     >
                 </div>
 
+                <p class="delete-account-error" role="alert"></p>
+
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" data-action="cancel">Cancel</button>
                     <button type="button" class="btn btn-danger" data-action="confirm" disabled>Delete Account</button>
@@ -77,6 +80,9 @@ export function deleteAccountDialog() {
         const passwordInput = dialog.querySelector("#deleteAccountPassword");
         const phraseInput = dialog.querySelector("#deleteAccountPhrase");
         const confirmBtn = dialog.querySelector('[data-action="confirm"]');
+        // In here and not on the page: nothing behind an open dialog can be used.
+        const errorText = dialog.querySelector(".delete-account-error");
+        const botCheck = createBotCheck(errorText, { action: "account-deletion" });
 
         function updateConfirmState() {
             const passwordFilled = passwordInput.value.length > 0;
@@ -88,6 +94,7 @@ export function deleteAccountDialog() {
         phraseInput.addEventListener("input", updateConfirmState);
 
         function finish(result) {
+            botCheck.remove();
             dialog.classList.remove("is-open");
 
             setTimeout(() => {
@@ -108,13 +115,30 @@ export function deleteAccountDialog() {
             if (event.target === dialog) finish(null);
         });
 
-        confirmBtn.addEventListener("click", () => {
+        confirmBtn.addEventListener("click", async () => {
             if (confirmBtn.disabled) return;
-            finish({ password: passwordInput.value });
+            if (!botCheck.isOn) {
+                finish({ password: passwordInput.value });
+                return;
+            }
+
+            errorText.textContent = "";
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = "Checking...";
+
+            try {
+                const captchaToken = await botCheck.getToken();
+                finish({ password: passwordInput.value, captchaToken });
+            } catch (checkError) {
+                errorText.textContent = checkError.message;
+                confirmBtn.textContent = "Delete Account";
+                updateConfirmState();
+            }
         });
 
         dialog.showModal();
         requestAnimationFrame(() => dialog.classList.add("is-open"));
         passwordInput.focus();
+        botCheck.start();
     });
 }

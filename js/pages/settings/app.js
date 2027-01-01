@@ -1,6 +1,7 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
 import { showToast } from "../../core/toast.js";
+import { createBotCheck } from "../../core/botCheck.js";
 import { requireAuth } from "../../core/auth.js";
 import { isFeatureEnabled } from "../../core/featureFlags.js";
 import { updateAvatarPath, getProfileBuilds } from "../../repositories/profileRepository.js";
@@ -311,6 +312,10 @@ async function renderAvatarPreview(container, profile) {
 function initPasswordForm(user) {
     const form = document.getElementById("passwordForm");
     const submitButton = document.getElementById("changePasswordSubmit");
+    const botCheck = createBotCheck(submitButton, { action: "password-change" });
+
+    // Most visits to Settings are not about the password.
+    form.addEventListener("focusin", () => botCheck.start(), { once: true });
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -328,6 +333,15 @@ function initPasswordForm(user) {
         submitButton.textContent = "Updating...";
 
         try {
+            let captchaToken;
+
+            try {
+                captchaToken = await botCheck.getToken();
+            } catch (checkError) {
+                showToast(checkError.message, "error");
+                return;
+            }
+
             // Supabase has no direct "verify current password" call —
             // signing in again with it is the standard way to confirm it's
             // correct before allowing the change. This is the user's own
@@ -336,7 +350,8 @@ function initPasswordForm(user) {
             // flow, there's no other account whose existence this could leak.
             const { error: reauthError } = await supabase.auth.signInWithPassword({
                 email: user.email,
-                password: currentPassword
+                password: currentPassword,
+                options: { captchaToken }
             });
 
             if (reauthError) {

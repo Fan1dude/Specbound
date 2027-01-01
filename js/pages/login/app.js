@@ -1,6 +1,7 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
 import { showToast } from "../../core/toast.js";
+import { createBotCheck } from "../../core/botCheck.js";
 import { ensureProfile } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
@@ -28,6 +29,8 @@ if (signupLink && redirectTarget !== "../index.html") {
 
 const loginForm = document.getElementById("loginForm");
 const loginSubmit = document.getElementById("loginSubmit");
+const botCheck = createBotCheck(loginSubmit, { action: "login" });
+botCheck.start();
 
 loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -38,15 +41,29 @@ loginForm.addEventListener("submit", async (e) => {
     loginSubmit.disabled = true;
     loginSubmit.textContent = "Signing in...";
 
+    function giveUp(message) {
+        showToast(message, "error");
+        loginSubmit.disabled = false;
+        loginSubmit.textContent = "Sign In";
+    }
+
+    let captchaToken;
+
+    try {
+        captchaToken = await botCheck.getToken();
+    } catch (checkError) {
+        giveUp(checkError.message);
+        return;
+    }
+
     const { data, error } = await supabase.auth.signInWithPassword({
         email,
-        password
+        password,
+        options: { captchaToken }
     });
 
     if (error) {
-        showToast(signInErrorMessage(error), "error");
-        loginSubmit.disabled = false;
-        loginSubmit.textContent = "Sign In";
+        giveUp(signInErrorMessage(error));
         return;
     }
 
