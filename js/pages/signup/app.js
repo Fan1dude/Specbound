@@ -1,9 +1,11 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
 import { showToast } from "../../core/toast.js";
+import { createBotCheck } from "../../core/botCheck.js";
 import { ensureProfile, isUsernameTaken } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
+import { BOT_CHECK_REFUSED, isBotCheckError } from "../../utils/signInErrorMessage.js";
 import { SIGN_UP_STATEMENTS, getPublishedPolicies } from "../../config/agreements.js";
 
 loadNavbar("../");
@@ -37,6 +39,8 @@ const BETA_INVITE_REQUIRED = true;
 
 const signupForm = document.getElementById("signupForm");
 const signupSubmit = document.getElementById("signupSubmit");
+const botCheck = createBotCheck(signupSubmit, { action: "signup" });
+botCheck.start();
 const inviteCodeGroup = document.getElementById("inviteCodeGroup");
 const inviteCodeInput = document.getElementById("inviteCode");
 
@@ -76,6 +80,17 @@ signupForm.addEventListener("submit", async (e) => {
     signupSubmit.disabled = true;
     signupSubmit.textContent = "Creating account...";
 
+    let captchaToken;
+
+    try {
+        captchaToken = await botCheck.getToken();
+    } catch (checkError) {
+        showToast(checkError.message, "error");
+        signupSubmit.disabled = false;
+        signupSubmit.textContent = "Create Account";
+        return;
+    }
+
     // invite_code rides in user_metadata the same way username already
     // does — redemption itself needs a real session (redeem_beta_invite()
     // requires auth.uid()), which doesn't exist yet here in the normal
@@ -87,6 +102,7 @@ signupForm.addEventListener("submit", async (e) => {
         email,
         password,
         options: {
+            captchaToken,
             // The form cannot be sent without the checkboxes, so everything
             // it asked for is agreed to here. The database checks it again.
             data: { username, invite_code: inviteCode || null, agreed: { ...SIGN_UP_STATEMENTS, ...policies } }
@@ -102,7 +118,7 @@ signupForm.addEventListener("submit", async (e) => {
         if (serverError && await isUsernameTaken(username).catch(() => false)) {
             showToast("That username is taken. Choose another one, or try again later if you already signed up with it.", "warning", 8000);
         } else {
-            showToast(serverError ? "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later." : error.message, "error");
+            showToast(serverError ? "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later." : isBotCheckError(error) ? BOT_CHECK_REFUSED : error.message, "error");
         }
         signupSubmit.disabled = false;
         signupSubmit.textContent = "Create Account";

@@ -1,0 +1,13 @@
+/* Holds the place of the security check (js/core/botCheck.js) while it loads,
+   so that the button under it does not move away from a finger. */
+.bot-check {
+    min-height: 65px;
+}
+
+.bot-check[data-size="compact"] {
+    min-height: 140px;
+}
+
+.settings-grid .bot-check {
+    margin-bottom: var(--space-2);
+}

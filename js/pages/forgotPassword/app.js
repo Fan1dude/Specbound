@@ -1,5 +1,7 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
+import { createBotCheck } from "../../core/botCheck.js";
+import { BOT_CHECK_REFUSED, isBotCheckError } from "../../utils/signInErrorMessage.js";
 
 loadNavbar("../");
 loadFooter("../");
@@ -7,6 +9,8 @@ loadFooter("../");
 const form = document.getElementById("forgotPasswordForm");
 const submitButton = document.getElementById("forgotPasswordSubmit");
 const messageEl = document.getElementById("forgotPasswordMessage");
+const botCheck = createBotCheck(submitButton, { action: "password-reset" });
+botCheck.start();
 
 // Supabase's resetPasswordForEmail() already doesn't error for an email
 // that has no matching account (that's a deliberate anti-enumeration
@@ -27,20 +31,31 @@ form.addEventListener("submit", async (event) => {
     submitButton.disabled = true;
     submitButton.textContent = "Sending...";
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: new URL("updatePassword.html", window.location.href).href
-    });
-
-    let message = GENERIC_MESSAGE;
-
-    if (error) {
-        console.error("Password reset request error:", { code: error.code, status: error.status, message: error.message });
-        message = error.status === 429 ? RATE_LIMIT_MESSAGE : FALLBACK_ERROR_MESSAGE;
-    }
-
-    messageEl.textContent = message;
+    messageEl.textContent = await sendResetLink(email);
     messageEl.hidden = false;
 
     submitButton.disabled = false;
     submitButton.textContent = "Send Reset Link";
 });
+
+// Returns what to tell the visitor.
+async function sendResetLink(email) {
+    let captchaToken;
+
+    try {
+        captchaToken = await botCheck.getToken();
+    } catch (checkError) {
+        return checkError.message;
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: new URL("updatePassword.html", window.location.href).href,
+        captchaToken
+    });
+
+    if (!error) return GENERIC_MESSAGE;
+
+    console.error("Password reset request error:", { code: error.code, status: error.status, message: error.message });
+    if (isBotCheckError(error)) return BOT_CHECK_REFUSED;
+    return error.status === 429 ? RATE_LIMIT_MESSAGE : FALLBACK_ERROR_MESSAGE;
+}

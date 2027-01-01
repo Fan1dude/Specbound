@@ -138,6 +138,34 @@ for (const { text, expectedHeaders, expectedDuplicates } of PARSE_FIXTURES) {
     }
 }
 
+// --- The bot check (js/core/botCheck.js) -------------------------------
+// With a site key but without Cloudflare's host in the policy, the check is
+// blocked and nobody can sign in. Without a key the host has no reason to be
+// there. Returns what is wrong.
+function botCheckProblems(csp, siteKey) {
+    const host = "https://challenges.cloudflare.com";
+    return ["script-src", "frame-src"]
+        .filter((name) => {
+            const directive = csp.split(";").map((part) => part.trim().split(/\s+/)).find((words) => words[0] === name) ?? [];
+            return directive.includes(host) !== (siteKey !== "");
+        })
+        .map((name) => siteKey
+            ? `Content-Security-Policy: ${name} must allow ${host} while js/config/botCheck.js has a site key`
+            : `Content-Security-Policy: ${name} allows ${host}, but js/config/botCheck.js has no site key`);
+}
+
+const WITH_HOST = "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
+for (const [csp, siteKey, expected] of [
+    ["script-src 'self'", "", 0],
+    [WITH_HOST, "0x4AAA", 0],
+    ["script-src 'self'", "0x4AAA", 2],
+    ["script-src 'self' https://challenges.cloudflare.com", "0x4AAA", 1],
+    [WITH_HOST, "", 2]
+]) {
+    const got = botCheckProblems(csp, siteKey).length;
+    if (got !== expected) fail(`bot check self-test failed — expected ${expected} problem(s), got ${got} for ${JSON.stringify([csp, siteKey])}`);
+}
+
 // --- Parse the real, shipped _headers file ------------------------------
 
 const headersPath = join(ROOT, "_headers");
@@ -218,6 +246,13 @@ if (!parsed) {
             fail("_headers is missing Content-Security-Policy on /*");
         } else if (!/frame-ancestors\s+'none'/.test(csp)) {
             fail("Content-Security-Policy is missing frame-ancestors 'none' (clickjacking protection)");
+        }
+
+        const siteKey = readFileSync(join(ROOT, "js", "config", "botCheck.js"), "utf8").match(/^export const TURNSTILE_SITE_KEY = "([^"]*)";/m);
+        if (!siteKey) {
+            fail("js/config/botCheck.js has no line: export const TURNSTILE_SITE_KEY = \"...\";");
+        } else {
+            botCheckProblems(csp ?? "", siteKey[1]).forEach(fail);
         }
     }
 }

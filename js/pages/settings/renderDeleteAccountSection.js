@@ -50,7 +50,8 @@ export function renderDeleteAccountSection(user, { redirectTo = url => { window.
             // gate) succeed next.
             const { error: reauthError } = await supabase.auth.signInWithPassword({
                 email: user.email,
-                password: result.password
+                password: result.password,
+                options: { captchaToken: result.captchaToken }
             });
 
             if (reauthError) {

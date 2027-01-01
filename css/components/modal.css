@@ -255,6 +255,16 @@
     font-size: var(--font-size-sm);
 }
 
+.delete-account-error {
+    margin-top: var(--space-2);
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+}
+
+.delete-account-error:empty {
+    display: none;
+}
+
 /* Wider variant for the paste-and-review import flow — needs room for a
    textarea and a review list, unlike the fixed-width confirm dialog this
    component's base styles were designed around. */

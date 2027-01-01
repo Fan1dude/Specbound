@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>The security check before signing in, signing up and asking for an email</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <div id="fixture"></div>
+    <pre id="results"></pre>
+
+    <script type="module">
+        import { createBotCheck } from "../js/core/botCheck.js";
+
+        // Cloudflare's script is replaced by a stand-in, except in the first
+        // part, where it cannot be reached. What the real one and the server do
+        // with a token was tried by hand: docs/BOT_CHECK.md.
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const $ = selector => document.querySelector(selector);
+        const pause = (ms = 0) => new Promise(done => setTimeout(done, ms));
+        const problem = promise => promise.then(value => `no problem: ${value}`, error => error.message);
+        const until = async check => { for (let i = 0; i < 200 && !check(); i++) await pause(10); };
+
+        function newButton() {
+            $("#fixture").innerHTML = `<form><button type="button">Go</button></form>`;
+            return $("#fixture button");
+        }
+
+        // --- Without a key ------------------------------------------------------
+        {
+            const off = createBotCheck(newButton(), { action: "login", siteKey: "" });
+            off.start();
+            test("without a key there is no token to wait for", await off.getToken() === undefined && !off.isOn);
+            test("nothing is shown and nothing is loaded", !$(".bot-check") && !$('script[src*="challenges.cloudflare.com"]'));
+        }
+
+        // --- Cloudflare can't be reached ------------------------------------------
+        {
+            const check = createBotCheck(newButton(), { action: "login", siteKey: "made-up", waitLimit: 5000 });
+            test("a blocked script is said, with what to do", /couldn't load.*content blockers/.test(await problem(check.getToken())));
+            check.remove();
+        }
+
+        // --- The stand-in ---------------------------------------------------------
+        let widgets = [];
+        let count = 0;
+        let mode = "passes";
+        function run(widget) {
+            widget.runs++;
+            if (mode === "passes") queueMicrotask(() => widget.options.callback(`token-${++count}`));
+            if (mode === "fails") queueMicrotask(() => widget.options["error-callback"]("300010"));
+            if (mode === "asks") queueMicrotask(() => widget.options["before-interactive-callback"]());
+        }
+        window.turnstile = {
+            render(box, options) { const widget = { box, options, runs: 0 }; widgets.push(widget); run(widget); return widgets.length - 1; },
+            reset(id) { run(widgets[id]); },
+            remove(id) { widgets[id].isRemoved = true; }
+        };
+        const open = (how, more) => { widgets = []; count = 0; mode = how; return createBotCheck(newButton(), { action: "login", siteKey: "made-up", waitLimit: 100, ...more }); };
+
+        {
+            const check = open("passes");
+            check.start();
+            check.start();
+            await pause();
+            const [widget] = widgets;
+            test("it is shown once, above the button", widgets.length === 1 && widget.box.nextElementSibling === $("#fixture button"));
+            test("with the key, the name of the form and the dark look",
+                widget.options.sitekey === "made-up" && widget.options.action === "login" && widget.options.theme === "dark", JSON.stringify(widget.options));
+            test("the button doesn't move when it appears", widget.box.getBoundingClientRect().height >= 65);
+            test("the token is given", await check.getToken() === "token-1");
+            test("a token is never given twice", await check.getToken() === "token-2" && widget.runs === 2, widget.runs);
+
+            widget.options.callback("token-old");
+            widget.options["expired-callback"]();
+            mode = "waits";
+            const late = check.getToken();
+            widget.options.callback("token-new");
+            test("one that is too old is not used", await late === "token-new");
+
+            check.remove();
+            test("it can be taken away", widget.isRemoved && !$(".bot-check"));
+        }
+        {
+            const check = open("fails");
+            test("an error of Cloudflare is said", /couldn't load/.test(await problem(check.getToken())));
+            mode = "passes";
+            test("and the next try starts again", await check.getToken() === "token-1" && widgets.length === 1 && widgets[0].runs === 2);
+        }
+        {
+            const check = open("waits");
+            test("nobody waits for ever", /couldn't load/.test(await problem(check.getToken())));
+            mode = "passes";
+            test("after that the next try starts again", await check.getToken() === "token-1" && widgets[0].runs === 2);
+        }
+        {
+            const check = open("asks");
+            test("a box to tick is pointed out", /Complete the security check above/.test(await problem(check.getToken())));
+            test("and stays when the button is pressed first", /Complete/.test(await problem(check.getToken())) && widgets[0].runs === 1);
+            widgets[0].options.callback("token-ticked");
+            test("once it is ticked, the form can be sent", await check.getToken() === "token-ticked");
+        }
+        {
+            for (const [width, size, height] of [[260, "compact", 140], [340, "flexible", 65]]) {
+                const check = open("passes");
+                $("#fixture form").style.width = `${width}px`;
+                check.start();
+                await pause();
+                test(`in ${width} pixels the ${size} form is used`, widgets[0].options.size === size, widgets[0].options.size);
+                test(`and its ${height} pixels are kept free`, widgets[0].box.getBoundingClientRect().height === height, widgets[0].box.getBoundingClientRect().height);
+            }
+        }
+
+        // --- The five places ----------------------------------------------------------
+        const blobUrl = source => URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        const botCheckUrl = new URL("../js/core/botCheck.js", location.href).href;
+        const stubs = {
+            "core/layout.js": `export function loadNavbar() {} export function loadFooter() {}`,
+            "core/toast.js": `export function showToast(message) { window.__mock.said.push(message); }`,
+            "core/auth.js": `export async function requireAuth() { return { id: "me", email: "me@example.test" }; }`,
+            "core/botCheck.js": `
+                import { createBotCheck as real } from "${botCheckUrl}";
+                export const createBotCheck = (button, options) => real(button, { ...options, siteKey: window.__mock.siteKey, waitLimit: 100 });`,
+            "core/supabase.js": `
+                const call = name => async (...values) => { window.__mock.sent.push([name, ...values]); return { data: {}, error: window.__mock.error }; };
+                export const supabase = {
+                    auth: { signInWithPassword: call("signIn"), signUp: call("signUp"), resetPasswordForEmail: call("reset"), updateUser: call("update"), signOut: call("signOut") },
+                    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { id: "me" }, error: null }) }) }) })
+                };`,
+            "repositories/profileRepository.js": `
+                export async function ensureProfile() {} export async function isUsernameTaken() { return false; }
+                export async function updateAvatarPath() {} export async function getProfileBuilds() { return []; }`,
+            "repositories/communityRepository.js": `export async function redeemBetaInvite() {}`,
+            "repositories/mediaRepository.js": `export async function resolveAvatarUrl() { return null; }`,
+            "repositories/accountRepository.js": `export const DELETE_ACCOUNT_REAUTH_REQUIRED = "x"; export async function deleteAccount() { window.__mock.sent.push(["delete"]); }`,
+            "repositories/discordRepository.js": ["getMyDiscordConnection", "linkDiscord", "disconnectDiscord", "setDiscordVisibility", "reconcileDiscordConnection"]
+                .map(name => `export async function ${name}() { return null; }`).join("\n"),
+            "services/imageService.js": `export async function uploadAvatar() {}`
+        };
+        const js = new URL("../js/", location.href).href;
+        // These two import something that is replaced, so they are rewritten as well.
+        const followed = ["pages/settings/renderDeleteAccountSection.js", "components/DeleteAccountDialog.js"];
+
+        async function rewritten(path) {
+            let source = await (await fetch(js + path)).text();
+            for (const [, name] of source.matchAll(/from "(\.[^"]+)"/g)) {
+                const url = new URL(name, js + path).href;
+                const inner = url.slice(js.length);
+                source = source.replaceAll(`"${name}"`, `"${inner in stubs ? blobUrl(stubs[inner]) : followed.includes(inner) ? await rewritten(inner) : url}"`);
+            }
+            return blobUrl(source);
+        }
+
+        async function openPage(name, { siteKey = "made-up", error = null, how = "passes" } = {}) {
+            widgets = [];
+            count = 0;
+            mode = how;
+            window.__mock = { sent: [], said: [], siteKey, error };
+            document.querySelectorAll("dialog").forEach(dialog => dialog.remove());
+            const page = new DOMParser().parseFromString(await (await fetch(`../pages/${name}.html`)).text(), "text/html").querySelector("main");
+            $("#fixture").replaceChildren(document.importNode(page, true));
+            import(await rewritten(`pages/${name}/app.js`));
+            await pause(60);
+        }
+
+        const fill = values => Object.entries(values).forEach(([id, value]) => {
+            $(`#${id}`).value = value;
+            $(`#${id}`).dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const settingsPassword = () => {
+            $("#currentPassword").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            fill({ currentPassword: "Synthetic-1", newPassword: "Synthetic-2", confirmNewPassword: "Synthetic-2" });
+        };
+        const refused = { code: "captcha_failed", status: 400, message: "captcha protection: request disallowed" };
+
+        // [name, page, fill in, button, where the token goes, what is said about it]
+        const places = [
+            ["signing in", "login", () => fill({ email: "a@example.test", password: "Synthetic-1" }), "#loginSubmit", sent => sent[1].options.captchaToken],
+            ["signing up", "signup", () => {
+                fill({ username: "builder", email: "a@example.test", password: "Synthetic-1", inviteCode: "x" });
+                document.querySelectorAll("#signupForm input[type=checkbox]").forEach(box => { box.checked = true; });
+            }, "#signupSubmit", sent => sent[1].options.captchaToken],
+            ["a password reset", "forgotPassword", () => fill({ email: "a@example.test" }), "#forgotPasswordSubmit", sent => sent[2].captchaToken],
+            ["changing the password", "settings", settingsPassword, "#changePasswordSubmit", sent => sent[1].options.captchaToken],
+            ["deleting the account", "settings", async () => {
+                $("#deleteAccountBtn").click();
+                await pause();
+                fill({ deleteAccountPassword: "Synthetic-1", deleteAccountPhrase: "DELETE MY ACCOUNT" });
+            }, 'dialog [data-action="confirm"]', sent => sent[1].options.captchaToken]
+        ];
+        const said = () => [...window.__mock.said, $("#forgotPasswordMessage")?.textContent ?? "", $("dialog .delete-account-error")?.textContent ?? ""].join(" ");
+
+        for (const [name, page, prepare, button, tokenOf] of places) {
+            await openPage(page, { error: refused });
+            if (page === "settings") test(`${name}: opening Settings alone loads nothing`, widgets.length === 0);
+            await prepare();
+            $(button).click();
+            await until(() => window.__mock.sent.length && /security check/.test(said()));
+            test(`${name}: the token is sent`, window.__mock.sent.length === 1 && tokenOf(window.__mock.sent[0]) === "token-1", JSON.stringify(window.__mock.sent));
+            test(`${name}: a refused token is not called a wrong password`, /security check didn't go through/.test(said()) && !/incorrect/.test(said()), said());
+            await pause(200);
+            const again = page === "settings" && button.startsWith("dialog") ? "#deleteAccountBtn" : button;
+            test(`${name}: it can be tried again`, !$(again).disabled && !/\.\.\./.test($(again).textContent), $(again).textContent);
+
+            await openPage(page, { how: "asks" });
+            await prepare();
+            await pause();
+            $(button).click();
+            await until(() => /Complete the security check/.test(said()));
+            test(`${name}: without the check nothing is sent, and the reason is said`, window.__mock.sent.length === 0 && /Complete the security check/.test(said()), JSON.stringify([window.__mock.sent, said()]));
+            test(`${name}: after that the button works again`, !$(button).disabled && !/\.\.\./.test($(button).textContent), $(button).textContent);
+
+            await openPage(page, { siteKey: "", error: refused });
+            await prepare();
+            $(button).click();
+            await until(() => window.__mock.sent.length);
+            test(`${name}: switched off, it is as before`, window.__mock.sent.length === 1 && tokenOf(window.__mock.sent[0]) === undefined && !$(".bot-check") && widgets.length === 0);
+            await pause(160);
+        }
+
+        document.querySelectorAll("dialog").forEach(dialog => dialog.remove());
+        $("#fixture").replaceChildren();
+        const passCount = results.filter(r => r.pass).length;
+        $("#results").textContent = results.map(r => `${r.pass ? "PASS" : "FAIL"} ${r.name}${r.pass ? "" : ` — ${r.detail}`}`).join("\n");
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>
