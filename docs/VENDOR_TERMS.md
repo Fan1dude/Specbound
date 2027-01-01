@@ -30,8 +30,8 @@ Since 2026-12-30 we know that **Microsoft 365** sends the emails about accounts,
 
 - [ ] Read Microsoft's [Products and Services Data Protection Addendum](https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA).
 - [ ] The mailbox was probably bought through GoDaddy. If so, find out what GoDaddy can see, and read its terms too.
-- [ ] If another service sends the emails later (`EMAIL_READINESS.md`, step 4), review that one **before** it is used. Microsoft keeps the support mailbox.
-- [ ] Cloudflare **Turnstile**, if it is switched on (#92), is a part of Cloudflare with [its own privacy notice](https://www.cloudflare.com/turnstile-privacy-policy/). Decision 16 asks for a review first.
+- [ ] If Resend sends the emails later (`EMAIL_READINESS.md`, step 4, says what we found), review its [data agreement](https://resend.com/legal/dpa) (of 2025-12-31) and its [list of companies](https://resend.com/legal/subprocessors) **before** it is used. Microsoft keeps the support mailbox.
+- [ ] Cloudflare **Turnstile**, if it is switched on (`BOT_CHECK.md`), is a part of Cloudflare with [its own privacy notice](https://www.cloudflare.com/turnstile-privacy-policy/). Decision 16 asks for a review first.
 
 ## Others that receive something
 

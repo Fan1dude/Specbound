@@ -27,7 +27,7 @@ jobs:
 
 const COMMANDS = [
     /node tools\/ci\/[\w-]+\.js(?: \$\{\{ matrix\.part \}\})?/,
-    /node --test tools\/backup\/test\/unit\.test\.js/,
+    /node --test tools\/(?:backup\/test\/unit|email\/check-dns)\.test\.js/,
     /npm ci --ignore-scripts/,
     /npm install --global --ignore-scripts [\w@/-]+@\d+\.\d+\.\d+/,
     /npx --no playwright install --with-deps (?:chromium|firefox webkit)/, // Without --no, npx downloads what is not installed.

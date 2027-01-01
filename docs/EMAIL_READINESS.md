@@ -63,6 +63,8 @@ The error for a sign-in that Microsoft has ended is [`550 5.7.30 Basic authentic
 
 These two records add to what is there. Don't change the SPF, DMARC or MX records.
 
+To look from outside, without signing in anywhere: `node tools/email/check-dns.js`. On 2027-01-01 it said MISSING for both DKIM records and ok for the rest.
+
 ## 3. Looking at a real email
 
 Odane does this with their own account, no new one needed. Once after 1 and 2, in the first days of February, and then monthly with the [weekly check](WEEKLY_CHECK.md).
@@ -80,20 +82,51 @@ A mailbox is made for people who write letters, and this one loses its way of si
 
 | | Free plan | Suits us |
 |---|---|---|
-| [Resend](https://resend.com/pricing) | 3,000 a month, **100 a day**, 3 domains; keeps the emails' data for 30 days | **Recommended.** Supabase has a field for it, and [the way is described](https://resend.com/docs/send-with-supabase-smtp) |
+| [Resend](https://resend.com/pricing) | 3,000 a month, **100 a day** | **Recommended.** Made for this, and [the way is described](https://resend.com/docs/send-with-supabase-smtp) |
 | [Postmark](https://postmarkapp.com/pricing) | 100 a month | Too few for an opening |
 | [Amazon SES](https://aws.amazon.com/ses/pricing/) | $0.10 for 1,000 emails | Cheap, but much more to set up |
 
-Read on 2027-01-01. 100 a day means 100 sign-ups and new passwords together; on a busier day the rest would fail, or the paid plan is needed.
+### What there is to know about Resend
 
-**This is a new company that sees people's email addresses.** So the adult owner decides, reads its terms first (`VENDOR_TERMS.md`), and the Privacy Policy names it instead of Microsoft.
+Read on 2027-01-01.
 
-- [ ] Decide, and make the account with two-step sign-in.
-- [ ] Add the domain `mail.specboundapp.com`, and put the records it shows into Cloudflare. They belong to that name only, so today's mail stays as it is.
-- [ ] Make an API key that can only send, for that domain only. Paste it straight into Supabase → Authentication → Emails → SMTP Settings: host `smtp.resend.com`, port `465`, user `resend`, the key as password, sender `no-reply@mail.specboundapp.com`. Note the old values first, without the password: the way back is to enter them again.
-- [ ] Step 3 again, with Gmail and Outlook.
-- [ ] Set Supabase's limit for emails an hour to what the plan allows (Authentication → Rate Limits).
-- [ ] When it has worked for a week, the exemption is no longer needed.
+- **The company** is Plus Five Five, Inc. in San Francisco, and works [mainly in the United States](https://resend.com/legal/dpa). It uses [22 others](https://resend.com/legal/subprocessors), all in the United States, among them Amazon, which sends the emails.
+- **It keeps each email for [30 days](https://resend.com/docs/knowledge-base/account-quotas-and-limits), with its text.** So whoever gets into that account sees people's addresses, and the links for new passwords that are still valid. Two-step sign-in is a must, and nobody but the adult owner needs access.
+- **100 a day** counts from midnight UTC. Beyond it, Resend refuses and doesn't try again later. Sign-ups and new passwords then fail until the next day.
+- **Too many bounces stop everything.** From [4 % of bounced emails or 0.08 % marked as spam](https://resend.com/docs/knowledge-base/account-quotas-and-limits) it can pause the account. Programs that sign up with made-up addresses cause exactly that. So the bot check ([`BOT_CHECK.md`](BOT_CHECK.md)) should be on before the opening.
+- **Links stay as they are.** Counting opens and clicks is [off unless somebody switches it on](https://resend.com/docs/dashboard/domains/tracking). It has to stay off: it would send every link for a new password through another address.
+
+### What the site does when emails fail
+
+Tried on 2027-01-01 with a local Supabase and a made-up mail server that refused, was away, never answered, or was at its limit:
+
+- Nobody gets half an account: if the email can't be sent, there is no account, and the same name and address work later.
+- People are told that it failed. Better words, and a button that sends the confirmation again, are in #94.
+- Supabase has its own limit before that, for the whole site. Somebody who is signed in notices nothing.
+
+Not tried: Resend itself. That needs an account, which is the adult owner's decision.
+
+### The steps
+
+**This is a new company that sees people's email addresses.** So the adult owner decides, reads its terms first ([`VENDOR_TERMS.md`](VENDOR_TERMS.md)), and the Privacy Policy names it. About an hour, and up to three days until the domain is confirmed.
+
+- [ ] Decide, and make the account, with an address that isn't `@specboundapp.com` and two-step sign-in.
+- [ ] Domains → Add `mail.specboundapp.com`, region in the United States. Leave receiving and tracking off.
+- [ ] Enter the three records it shows in **Cloudflare** → DNS, proxy off. Cloudflare wants only the part before `.specboundapp.com`:
+
+| Type | Name | What it is for |
+|---|---|---|
+| MX, priority 10 | `send.mail` | Where bounced emails go |
+| TXT | `send.mail` | SPF |
+| TXT | `resend._domainkey.mail` | DKIM, the signature |
+
+- [ ] They are new names. **Don't touch the MX and TXT records of `specboundapp.com` itself**, or the support mailbox stops. To look from outside: `node tools/email/check-dns.js resend`. Every line has to say ok, the one about support@ too.
+- [ ] When Resend says "Verified": make an API key for this domain only and, if it offers that, only for sending.
+- [ ] **Write down the old values** in Supabase → Authentication → Emails → SMTP Settings, all but the password. That is the way back, as long as the exemption holds.
+- [ ] Enter there: host `smtp.resend.com`, port `465`, user `resend`, the key as password, sender `no-reply@mail.specboundapp.com`, name `Specbound`. It counts at once.
+- [ ] Step 3 again, with Gmail and Outlook. `dkim=pass` now has `d=mail.specboundapp.com`. If no email comes, enter the old values again and look at the log.
+- [ ] The limit for emails an hour (Authentication → Rate Limits) stays at 30 for now. 100 a day is soon reached with more.
+- [ ] After a good week, change the mailbox's password at Microsoft. Supabase no longer needs it, and then nobody else has it either.
 
 The mailbox `support@` stays where it is.
 

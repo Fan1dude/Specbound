@@ -22,7 +22,7 @@ Only the adult owner can approve them (decision 20). No attorney review is plann
 | 8 | "Promoting" (decision 13): may Specbound show a project outside the site? | Yes, public ones, with the builder's name, and it stops when asked |
 | 9 | **Answered:** the emails go through Microsoft 365 (seen in the settings on 2026-12-30), which also holds the support mailbox. Was it bought through GoDaddy, and does GoDaddy see anything? | Names Microsoft, not GoDaddy |
 | 10 ⚖ | Register an agent for copyright complaints? Without one, Specbound [may lose the protection](https://www.copyright.gov/dmca-directory/faq.html) against claims for what its users upload. It costs $6 and lasts three years. **But the directory is public and wants a street address of whoever runs the service, not a P.O. box** unless the Office allows it. That touches decision 4 (no address in public). Decision 15 put it off; the opening is the moment to decide again | Complaints go to support@; no agent is named |
-| 11 | Switch on the bot check (#92)? | Nothing. The sentence is ready below |
+| 11 | Switch on the bot check (`docs/BOT_CHECK.md`)? | Nothing. The sentence is ready below |
 | 12 ⚖ | Laws of single states about accounts of minors were **not** looked into, except for the two Californian ones below | Nothing |
 
 ## What changed on 2027-01-01
@@ -37,7 +37,7 @@ This is what an assistant found that is not a lawyer. It is not a check that not
 **Ready, if it is needed:**
 
 - With the bot check, under "Who else receives something", in the line about Cloudflare: "When you sign in, sign up, ask for a new password, change your password or delete your account, Cloudflare Turnstile checks whether you are a person. For that it looks at your internet address and at signals from your browser ([its privacy notice](https://www.cloudflare.com/turnstile-privacy-policy/))."
-- With another mail service, instead of the line about Microsoft: "**[SERVICE]** delivers the emails about your account, so it sees your email address. **Microsoft** holds the mailbox support@specboundapp.com, so it sees what you write to us."
+- With Resend, instead of the line about Microsoft: "**Resend** delivers the emails about your account. It sees your email address, and keeps the emails for 30 days. **Microsoft** holds the mailbox support@specboundapp.com, so it sees what you write to us."
 
 ## Publishing them
 
