@@ -40,8 +40,10 @@ Work goes on around these; none of them happens without a clear yes.
 | A4 | What to do in an incident, and with a copyright complaint | Packet 15, 18 | Two checklists in `OPERATIONS.md` that a person can follow without knowing the code | done, 2026-12-31 (#62) |
 | A5 | Terms of Supabase and Cloudflare | Packet 17 | A summary with links and dates for the adult owner to confirm | written, 2026-12-31 (#62); the adult owner has not confirmed it |
 | A6 | Self-service account deletion, legal hold, moderation record without names | Packet 11, 12 | Live since 2026-12-23. Item 12 still asks the adult owner whether the internal id of a deleted account may stay in the moderation record | done; one question open |
-| A7 | Somebody is told when a deletion gets stuck (#47); encrypted backups (#51), with a second copy in Google Drive (#75) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | code merged; first backup made and its restore tested on 2026-12-24; the alerts wait for an account and a yes |
+| A7 | Somebody is told when a deletion gets stuck (#47), or looks every week (`WEEKLY_CHECK.md`); encrypted backups (#51), with a second copy in Google Drive (#75) | `OPERATIONS.md` §13 | Merged, set up, one alert received, one restore tested | code merged; first backup made and its restore tested on 2026-12-24; the alerts wait for an account and a yes, the weekly check for a person and a day |
 | A8 | Limits and profile rules (#55, #56) | `ROADMAP.md` backlog, "anti-spam" | Merged and applied | done, 2026-12-24 |
+| A9 | The emails last and arrive | `ROLLOUT.md`, row 5 | All steps of `EMAIL_READINESS.md` have a result | checklist written, 2027-01-01; **the adult owner has to do steps 1 and 2 in January** |
+| A10 | A check against programs that make accounts (Cloudflare Turnstile) | `ROADMAP.md`; the service itself is not approved | The server refuses a sign-up without it; somebody who can't pass it is told why | built and switched off, in review (#92) |
 
 ### B. The one workflow
 

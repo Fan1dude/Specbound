@@ -1,6 +1,6 @@
 # Legal
 
-Status: Drafts exist, nothing is published. Updated 2026-12-23.
+Status: Drafts exist, nothing is published. Updated 2027-01-01 (UTC).
 
 The adult owner decided on 2026-08-29 what the legal pages have to say ([decision packet](milestones/MILESTONE_27B_ADULT_OWNER_DECISION_PACKET.md)). The drafts, the questions that are still open and the steps to publish them are in [legal-drafts](legal-drafts/README.md).
 

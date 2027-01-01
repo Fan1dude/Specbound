@@ -24,6 +24,15 @@ This is a summary by an assistant that is not a lawyer, read on 2026-12-23 from 
 
 A new company that would hold personal data is reviewed in the same way **before** it is used.
 
+## Not reviewed yet: Microsoft
+
+Since 2026-12-30 we know that **Microsoft 365** sends the emails about accounts, and holds the mailbox support@specboundapp.com. So it sees people's email addresses and what they write to us. It was missing here, and decision 17 asks for the review before launch.
+
+- [ ] Read Microsoft's [Products and Services Data Protection Addendum](https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA).
+- [ ] The mailbox was probably bought through GoDaddy. If so, find out what GoDaddy can see, and read its terms too.
+- [ ] If another service sends the emails later (`EMAIL_READINESS.md`, step 4), review that one **before** it is used. Microsoft keeps the support mailbox.
+- [ ] Cloudflare **Turnstile**, if it is switched on (#92), is a part of Cloudflare with [its own privacy notice](https://www.cloudflare.com/turnstile-privacy-policy/). Decision 16 asks for a review first.
+
 ## Others that receive something
 
 - **Google Fonts** delivers the font, so it sees the internet address of every visitor.
