@@ -187,9 +187,11 @@ if (cspLines.length !== 1) {
     }
     // A host that serves other people's files, such as a package CDN, would let
     // injected HTML load any script it likes. See _headers.
+    // Cloudflare's bot check serves only its own script. check-security-headers.js
+    // refuses it while the check is switched off.
     for (const source of scriptSrc) {
-        if (!["'self'", "https://static.cloudflareinsights.com"].includes(source)) {
-            fail(`script-src allows ${source} — only the site itself and Cloudflare's own beacon may supply scripts`);
+        if (!["'self'", "https://static.cloudflareinsights.com", "https://challenges.cloudflare.com"].includes(source)) {
+            fail(`script-src allows ${source} — only the site itself, Cloudflare's own beacon and its bot check may supply scripts`);
         }
     }
     // Either of these would take the place of script-src without changing it.

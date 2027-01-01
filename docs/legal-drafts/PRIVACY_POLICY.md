@@ -34,12 +34,24 @@ Please do not put your address, phone number, school or other private details in
 
 ## Who can see what
 
-| Everybody, also without an account | Only you | You and our moderators |
-|---|---|---|
-| Your profile and picture | Your email address | Reports you send |
-| Who you follow, and who follows you | Drafts and unpublished projects | Feedback you send |
-| Projects you publish, with all their versions and Build Logs | What you like and save. The builder only gets a notification | |
-| Your comments on public projects | Your notifications | |
+**Everybody, also without an account:**
+
+- your profile and picture;
+- who you follow, and who follows you;
+- projects you publish, with all their versions and Build Logs;
+- your comments on public projects.
+
+**Only you:**
+
+- your email address;
+- drafts and unpublished projects;
+- what you like and save. The builder only gets a notification;
+- your notifications.
+
+**You and our moderators:**
+
+- reports you send;
+- feedback you send.
 
 When you like, save or comment on a project or follow somebody, that person gets a notification with your name.
 

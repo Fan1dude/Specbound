@@ -43,7 +43,7 @@ This is what an assistant found that is not a lawyer. It is not a check that not
 
 1. Everything below under "Depends on" is live. (It is, since 2026-12-30.)
 2. The adult owner answers the questions, reads all three and approves them, in the pull request that publishes them.
-3. That pull request puts the text into `pages/legal/`, with the date, removes "coming soon" and the description that says so, and sets both versions in `js/config/agreements.js`.
+3. That pull request puts the text into `pages/legal/`, in `<main class="content-page legal-text">`, with the date, removes "coming soon" and the description that says so, and sets both versions in `js/config/agreements.js`.
 4. Then the versions go into the database (`supabase/migrations.md`, `0062`).
 
 A later change that matters gets a new date in both places, and everybody is asked again before they next publish or comment. A change of the wording gets a new date on the page only (decision 22).
