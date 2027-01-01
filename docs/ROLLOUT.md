@@ -261,47 +261,39 @@ The console shows two messages that were there before: the content policy blocks
 
 Not planned for a date. The adult owner decides it, after everything here is done. The first three are the adult owner's decision of 2026-08-29 (packet, item 9); the others come from `OPERATIONS.md` and this plan.
 
-| | What has to be true | State on 2026-12-31 |
+| | What has to be true | State on 2027-01-01 (UTC) |
 |---|---|---|
 | 1 | The Privacy Policy, the Terms and the Affiliate Disclosure are published | Drafts in `docs/legal-drafts`. The adult owner has not approved them |
 | 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | Age and home: live since 2026-12-28 (#61). The policies are asked for once they are published (row 1) |
 | 3 | People can delete their own account | Live since 2026-12-23 |
-| 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the weekly check in `OPERATIONS.md` §9 |
+| 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the [weekly check](WEEKLY_CHECK.md), which nobody has been named for yet |
 | 5 | Emails go out through a mail service that lasts and is big enough. Without the email nobody can confirm an account or set a new password | **Works today, but not ready for the opening.** See "Email" below |
 | 6 | Backups are made regularly, not only before a release | Three so far, of 2026-12-24, 2026-12-28 and 2026-12-30, each before a release |
-| 7 | A person has gone through `REAL_DEVICE_CHECK.md` (it comes with Release 3) on an iPhone and an Android phone | Not done |
-| 8 | A decision about bots, before sign-up opens. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. Nothing is built yet |
+| 7 | A person has gone through `REAL_DEVICE_CHECK.md` on an iPhone and an Android phone | Not done |
+| 8 | A decision about bots, before sign-up opens. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. **Built and tested in #92, switched off** |
 
 **The shortest way there.** Everything else can wait until after the opening.
 
 | | Who | What to do | Done when |
 |---|---|---|---|
-| A | Adult owner | Answer the nine questions in `legal-drafts/README.md` and approve or correct the texts | The three pages are published, and sign-up asks for agreement |
-| B | Adult owner | **Now:** make sure Microsoft goes on accepting the sign-in with a password ("Email" below). **Before the opening:** choose a service made for such emails, enter it in Supabase, and let it sign them for our domain (DKIM) | A sign-up, a password reset and an email change arrive from our domain, on Gmail and on Outlook, with SPF, DKIM and DMARC passed. Then set the limit for emails an hour to what the opening needs |
-| C | Adult owner | Turnstile, yes or no. Recommended: yes; it is free for this size and Supabase checks it on its server | With a yes: keys, the three forms, the content policy and a sentence in the Privacy Policy. A sign-up without the check is refused by the database service, not only by the page |
+| A | Adult owner | Answer the open questions in `legal-drafts/README.md` and approve or correct the texts | The three pages are published, and sign-up asks for agreement |
+| B | Adult owner | **In January 2027:** steps 1 and 2 of [`EMAIL_READINESS.md`](EMAIL_READINESS.md), about an hour. **Before the opening:** step 4, a service made for such emails | A sign-up, a password reset and an email change arrive from our domain, on Gmail and on Outlook, with SPF, DKIM and DMARC passed. Then set the limit for emails an hour to what the opening needs |
+| C | Adult owner | Turnstile, yes or no. Recommended: yes; it is free for this size and Supabase checks it on its server | With a yes: the steps in `BOT_CHECK.md` (#92) and a sentence in the Privacy Policy. A sign-up without the check is refused by the database service, not only by the page |
 | D | Anybody with the phones | `REAL_DEVICE_CHECK.md` on an iPhone and an Android phone, about half an hour each | Every line has an answer. An emulator does not count |
-| E | Adult owner | The account for alerts (#47) and a yes to switch it on. Or: a named person does the weekly check of `OPERATIONS.md` §9, with a fixed day | A test alarm has arrived, or the first weekly check is written down |
-| F | Adult owner | A fixed day for the backup, for example the first Sunday of a month | The next one is made without a release as its reason |
+| E | Adult owner | The account for alerts (#47) and a yes to switch it on. Or, recommended for the start: a named person does the [weekly check](WEEKLY_CHECK.md), with a fixed day | A test alarm has arrived, or the first weekly check is written down |
+| F | Adult owner | A fixed day for the backup, for example the first Sunday of a month ([how](WEEKLY_CHECK.md#the-backup)) | The next one is made without a release as its reason |
 | G | Assistant, after a yes | The one line below, as its own pull request, on a day when somebody can watch for two hours | A stranger's sign-up works from start to first published project |
 
 A to C can go on at the same time. C needs a sentence in A, so decide it before the texts are published.
 
 ### Email
 
-Read on 2026-12-30 from the settings of the live project, its log and the public DNS. Nothing was changed. The DNS was the same on 2026-12-31: still no DKIM key. No email is known to have gone out since, so nothing shows yet whether Microsoft still accepts the sign-in.
+The checklist for the administrator, with everything that was found, is [`EMAIL_READINESS.md`](EMAIL_READINESS.md). In short:
 
-| | |
-|---|---|
-| Who sends | Microsoft 365 (`smtp.office365.com`, port 587), as `no-reply@specboundapp.com`. Not Supabase's own service |
-| How many | **30 an hour for the whole project**, set in Supabase; one a minute for each person. So at most 30 sign-ups and password resets an hour together. Microsoft allows more: [30 messages a minute and 10,000 recipients a day](https://learn.microsoft.com/en-us/office365/servicedescriptions/exchange-online-service-description/exchange-online-limits) |
-| Does it arrive | Yes, as far as seen: on 2026-12-30 Microsoft took the email for the test account without an error, and its link was used 34 seconds later. That is one mailbox; spam folders of other providers were not tried |
-| Proof that it is ours | SPF names Microsoft, and DMARC asks for quarantine. **No DKIM key was found** at Microsoft's usual two names or about 30 others, so the emails are probably not signed. Forwarded ones can then end up as spam. "Show original" on a received email settles it: SPF, DKIM and DMARC should each say PASS |
-
-**It can stop working any day.** Microsoft [switches the sign-in with a password off by default at the end of December 2026](https://techcommunity.microsoft.com/blog/exchange/exchange-online-to-retire-basic-auth-for-client-submission-smtp-auth/4114750), and Supabase signs in with a password. An administrator can switch it on again for now; Microsoft wants to name the final end in the second half of 2027. Then nobody could confirm an account, set a new password or change their email address. People who are signed in would notice nothing.
-
-- **The administrator of Microsoft 365 (adult owner), now:** check that authenticated SMTP is allowed for the mailbox and the organisation, and switch on DKIM for the domain.
-- **After the turn of the year:** Odane asks for one password reset for their own account. If the email does not come, that is the reason to look at first.
-- **Before the opening:** a service made for such emails. It is a new outside service and may cost money, so the adult owner decides, and the Privacy Policy has to name it.
+- The emails go out through a Microsoft 365 mailbox, 30 an hour for the whole project. It worked on 2026-12-30, the last time one was sent.
+- **Microsoft begins to end the sign-in that Supabase uses toward the end of January 2027** (not in December 2026, as this file said before). An exemption until 31 March 2027 is free, but an administrator has to ask for it. The mailbox's own setting is not enough.
+- The emails are probably not signed for our domain (no DKIM key). That also takes an administrator, and costs nothing.
+- Before the opening they should go through a service made for it. That is a new company and the adult owner's decision.
 
 **The step itself** is one line in `js/pages/signup/app.js`: `BETA_INVITE_REQUIRED = false`. The field for the code and the sentence about the closed beta then stay hidden, and no migration is needed.
 

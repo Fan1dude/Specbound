@@ -49,11 +49,12 @@ If you unpublish a project, it disappears from the site at once. Somebody who al
 
 ## What we use it for
 
-To show your projects, to run and protect the site, to answer you, and to follow the law. We do not use it for advertising, and we do not make profiles about you.
+To show your projects, to run and protect the site, to answer you, and to follow the law. We do not use it for advertising, and we do not make profiles about you. We do not follow you on other sites, so a "Do Not Track" setting in your browser changes nothing here.
 
 ## Who else receives something
 
-- **Supabase** stores the accounts, the database and the pictures, and sends the emails about your account. It sees your internet address and your browser, and keeps both with your sign-in.
+- **Supabase** stores the accounts, the database and the pictures. It sees your internet address and your browser, and keeps both with your sign-in.
+- **Microsoft** delivers the emails about your account, and holds the mailbox support@specboundapp.com. So it sees your email address, and what you write to us.
 - **Cloudflare** delivers and protects the site, and counts visits. To do so it sees your internet address and your browser.
 - **Google** delivers the font, and sees your internet address when it does.
 - **Shops:** if you add a product by its link, our server asks that shop for the name and price. The shop does not learn who you are. If you click a link to a shop or another site, that site's own rules apply.
@@ -94,7 +95,7 @@ You can see and change your profile, projects and Build Logs in the site. You ca
 
 Nobody under 13 may have an account. If you believe that a child under 13 has one, write to support@specboundapp.com, and we delete it.
 
-If you are 13 to 17, please read this with a parent or guardian, and remember that what you publish can be seen by anybody.
+If you are 13 to 17, please read this with a parent or guardian, and remember that what you publish can be seen by anybody. You can remove your projects and comments yourself, as described above. That cannot bring back what somebody else has already copied.
 
 ## Safety
 
