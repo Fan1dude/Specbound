@@ -1,6 +1,6 @@
 # Rollout
 
-Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28, Release 3 since 2026-12-30** (see "What happened" under each). Of Release 3, only step 3.7 is open: merging #63, #59 and #62. It is approved and goes in with #83 to #88, see "After Release 3". Each step marked **OK** needs a clear yes from the person named, at that time.
+Status: Prepared on 2026-12-23. **Release 1 is live since 2026-12-24, Release 2 since 2026-12-28, Release 3 since 2026-12-30** (see "What happened" under each). #83 to #88 and step 3.7 (#63, #59, #62) are live since 2026-12-31, see "After Release 3". Each step marked **OK** needs a clear yes from the person named, at that time.
 
 How the open pull requests reach production, in three releases that can each be undone. Notes and check queries for every migration are in `supabase/migrations.md`; the general rules are in `OPERATIONS.md` §12. Delete this file when the last release is done.
 
@@ -216,8 +216,9 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 
 | | What | Go back to |
 |---|---|---|
-| 1 | **Approved.** After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83 to #88 in one merge. Point #88 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86); the first click after typing in a product counts (#87); pages that could not load say so and offer another try, and Settings, Workshop and comments lose nothing on the way (#88) | `ffcd21a8` |
-| 2 | #81, a newer Supabase client, which every page runs. Alone, because it touches everything. Point it at `main` first | The deployment of 1 |
+| 1 | **Live since 2026-12-31.** After a day without trouble, so not before 17:47 UTC on 2026-12-31: #83 to #88 in one merge. Point #88 at `main`; it contains the others. Explore's filters fold away on phones (#83); a check of every page as a whole and what it found, such as focus that could not be seen in high contrast (#84); tab titles that name the project or person (#85); **a search on Explore no longer finds almost everything** (#86); the first click after typing in a product counts (#87); pages that could not load say so and offer another try, and Settings, Workshop and comments lose nothing on the way (#88) | `ffcd21a8` |
+| 1b | **Live since 2026-12-31, 20:03 UTC**, approved by Odane that day: #89, a single letter no longer makes a search find everything. `main` = `3749c8fab9`, deployment `a5a4e548`. Live files and the search checked afterwards | `520ab7b6` |
+| 2 | #81, a newer Supabase client, which every page runs. Alone, because it touches everything. Point it at `main` first | `a5a4e548` |
 | 3 | #79, the backup guide. Afterwards the practice has to be done once more | Not on the website |
 | 4 | #77, only for CI. Dependabot brings it up to date by itself. #78 can be closed: #81 replaces it | Not on the website |
 
@@ -234,26 +235,40 @@ Nothing had to be undone. **Not checked:** a real phone, Safari, and Cloudflare'
 | e | #63, then #59, then #62. Point #63 and #62 at `main` first. Each publishes the site again, so c after each, and d after #62 | No conflict; the last tree equals the rehearsed one |
 | f | Watch for two hours: health, errors, live files | Nothing new |
 
+**What happened** (UTC, 2026-12-31)
+
+| | Result |
+|---|---|
+| a | 17:50: everything as described |
+| b | 17:50: #88 merged, `main` = `734584fb82`, tree as tested. Deployment `8ac7595b` |
+| c, d | All 232 scripts and styles as in `main`, three times. 11 pages, on a computer and at the size of a phone, signed out: in order. A search for a made-up word finds nothing |
+| e | #63 (17:56, `5b60a0d4`), #59 (17:57, `c2626ae3`), #62 (17:57, `520ab7b6`). `main` = `02df512abc`, tree as rehearsed. c and d again: in order. Links to other sites on published projects work |
+| f | 20:00 to 20:03: nothing new. Every request to production between 17:58 and 20:03 was answered without an error, all jobs ran, the live files were those of `main`. One of the page visits had to be repeated, because the computer that checks went to sleep during it |
+
+The console shows two messages that were there before: the content policy blocks a script that Cloudflare adds to each page, and the computer used here cannot reach Cloudflare's statistics. **Left open:** a search that contains a single letter as its own word, such as "a zeppelin", still found every project. #89 repaired it the same day. Short common words are still open: "the zeppelin" finds every project that contains "the".
+
 **Not covered:** no invitation and no test account were approved for this, so what needs signing in is tested only against made-up data. Odane can look at the Workshop, the editor and Settings with their own account afterwards.
+
+**Signed in, locally (2026-12-31).** The same code, with #89, went through the whole site on a throwaway database with production's 68 migrations, in Chromium, Firefox and an emulated iPhone: 31 steps each, all passed. Among them: signing up, writing and publishing a project, pictures, comments, likes, follows, reports, archive and restore, build logs, Settings, a new password, moderation, deleting a project and an account, and all pages as a visitor, a builder and a moderator. With the keyboard alone, 12 pages on a computer and a phone: focus always visible, nothing covered. Emails and real phones are not part of that.
 
 **Rehearsed on 2026-12-30.** #88 first had a conflict with `main` in one test file of the backup tool, because both had made the same test patient; it now contains `main` and keeps the stricter test. One test file of #88 took longer than the runner allows and is now quick. After that, all four go in without a conflict. The result was tested as a whole: 2,804 browser tests in each of the four engines, every page on a phone and a computer, all static checks.
 
 **Why #82 should be the last step of Release 3:** it repairs the phone layout and two links on a profile that lead nowhere ("Sign In to Follow", also wrong on the live site, and "Edit your profile"). It changes no database and is one step to take back. Short dialogs on phones stay small and centred in it: they fit from 320 px on, and nothing in them is cut off.
 
-#63 holds drafts. The legal pages stay "Coming soon" until the adult owner approves the texts, and sign-up stays by invitation.
+`docs/legal-drafts` holds drafts. The legal pages stay "Coming soon" until the adult owner approves the texts, and sign-up stays by invitation.
 
 ## Opening sign-up to everybody
 
 Not planned for a date. The adult owner decides it, after everything here is done. The first three are the adult owner's decision of 2026-08-29 (packet, item 9); the others come from `OPERATIONS.md` and this plan.
 
-| | What has to be true | State on 2026-12-30 |
+| | What has to be true | State on 2026-12-31 |
 |---|---|---|
-| 1 | The Privacy Policy, the Terms and the Affiliate Disclosure are published | Drafts in #63. The adult owner has not approved them |
+| 1 | The Privacy Policy, the Terms and the Affiliate Disclosure are published | Drafts in `docs/legal-drafts`. The adult owner has not approved them |
 | 2 | Sign-up asks for the age, a home in the U.S. and agreement with the policies, and the database refuses an account without them | Age and home: live since 2026-12-28 (#61). The policies are asked for once they are published (row 1) |
 | 3 | People can delete their own account | Live since 2026-12-23 |
 | 4 | Somebody is told when a deletion gets stuck | #47. Waits for an account and a yes; until then the weekly check in `OPERATIONS.md` §9 |
 | 5 | Emails go out through a mail service that lasts and is big enough. Without the email nobody can confirm an account or set a new password | **Works today, but not ready for the opening.** See "Email" below |
-| 6 | Backups are made regularly, not only before a release | Two so far, of 2026-12-24 and 2026-12-28, each before a release |
+| 6 | Backups are made regularly, not only before a release | Three so far, of 2026-12-24, 2026-12-28 and 2026-12-30, each before a release |
 | 7 | A person has gone through `REAL_DEVICE_CHECK.md` (it comes with Release 3) on an iPhone and an Android phone | Not done |
 | 8 | A decision about bots, before sign-up opens. `ROADMAP.md` calls this a blocker for a public beta | Open. The limits of `0060` (live) are for each account, and somebody can make many accounts. The usual answer is a check such as Cloudflare Turnstile at sign-up, sign-in and password reset, which Supabase verifies on its server. It is a new outside service, so the adult owner decides, and the Privacy Policy has to name it. Nothing is built yet |
 
@@ -261,7 +276,7 @@ Not planned for a date. The adult owner decides it, after everything here is don
 
 | | Who | What to do | Done when |
 |---|---|---|---|
-| A | Adult owner | Answer the nine questions in `legal-drafts/README.md` (#63) and approve or correct the texts | The three pages are published, and sign-up asks for agreement |
+| A | Adult owner | Answer the nine questions in `legal-drafts/README.md` and approve or correct the texts | The three pages are published, and sign-up asks for agreement |
 | B | Adult owner | **Now:** make sure Microsoft goes on accepting the sign-in with a password ("Email" below). **Before the opening:** choose a service made for such emails, enter it in Supabase, and let it sign them for our domain (DKIM) | A sign-up, a password reset and an email change arrive from our domain, on Gmail and on Outlook, with SPF, DKIM and DMARC passed. Then set the limit for emails an hour to what the opening needs |
 | C | Adult owner | Turnstile, yes or no. Recommended: yes; it is free for this size and Supabase checks it on its server | With a yes: keys, the three forms, the content policy and a sentence in the Privacy Policy. A sign-up without the check is refused by the database service, not only by the page |
 | D | Anybody with the phones | `REAL_DEVICE_CHECK.md` on an iPhone and an Android phone, about half an hour each | Every line has an answer. An emulator does not count |
@@ -273,7 +288,7 @@ A to C can go on at the same time. C needs a sentence in A, so decide it before 
 
 ### Email
 
-Read on 2026-12-30 from the settings of the live project, its log and the public DNS. Nothing was changed.
+Read on 2026-12-30 from the settings of the live project, its log and the public DNS. Nothing was changed. The DNS was the same on 2026-12-31: still no DKIM key. No email is known to have gone out since, so nothing shows yet whether Microsoft still accepts the sign-in.
 
 | | |
 |---|---|
