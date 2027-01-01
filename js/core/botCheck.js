@@ -71,13 +71,15 @@ export function createBotCheck(button, { action, siteKey = TURNSTILE_SITE_KEY, w
     }
 
     function start() {
-        rendering ??= loadTurnstile().then(turnstile => {
+        if (rendering) return;
+        box.dataset.size = box.clientWidth < WIDE_MIN_PX ? "compact" : "flexible";
+        rendering = loadTurnstile().then(turnstile => {
             if (isRemoved) return;
             widget = turnstile.render(box, {
                 sitekey: siteKey,
                 action,
                 theme: "dark",
-                size: box.clientWidth < WIDE_MIN_PX ? "compact" : "flexible",
+                size: box.dataset.size,
                 callback: value => {
                     token = value;
                     isStale = false;

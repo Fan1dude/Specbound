@@ -4,6 +4,10 @@
     min-height: 65px;
 }
 
+.bot-check[data-size="compact"] {
+    min-height: 140px;
+}
+
 .settings-grid .bot-check {
     margin-bottom: var(--space-2);
 }

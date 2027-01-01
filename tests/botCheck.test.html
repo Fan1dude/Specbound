@@ -102,12 +102,13 @@
             test("once it is ticked, the form can be sent", await check.getToken() === "token-ticked");
         }
         {
-            for (const [width, size] of [[260, "compact"], [340, "flexible"]]) {
+            for (const [width, size, height] of [[260, "compact", 140], [340, "flexible", 65]]) {
                 const check = open("passes");
                 $("#fixture form").style.width = `${width}px`;
                 check.start();
                 await pause();
                 test(`in ${width} pixels the ${size} form is used`, widgets[0].options.size === size, widgets[0].options.size);
+                test(`and its ${height} pixels are kept free`, widgets[0].box.getBoundingClientRect().height === height, widgets[0].box.getBoundingClientRect().height);
             }
         }
 
