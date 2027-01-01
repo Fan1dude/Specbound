@@ -2,6 +2,7 @@ import { supabase } from "../../core/supabase.js";
 import { deleteAccountDialog } from "../../components/DeleteAccountDialog.js";
 import { deleteAccount, DELETE_ACCOUNT_REAUTH_REQUIRED } from "../../repositories/accountRepository.js";
 import { showToast } from "../../core/toast.js";
+import { signInErrorMessage } from "../../utils/signInErrorMessage.js";
 
 // Launch Readiness self-service account deletion — Settings' Danger
 // Zone section. Same "disabled control, loading label, fixed generic
@@ -53,7 +54,7 @@ export function renderDeleteAccountSection(user, { redirectTo = url => { window.
             });
 
             if (reauthError) {
-                showToast("Current password is incorrect.", "error");
+                showToast(signInErrorMessage(reauthError, "Current password is incorrect."), "error");
                 return;
             }
 

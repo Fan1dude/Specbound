@@ -24,6 +24,7 @@ import {
     readDiscordOAuthRedirectError,
     describeDiscordRedirectError
 } from "../../utils/discordAuthErrors.js";
+import { signInErrorMessage } from "../../utils/signInErrorMessage.js";
 import { renderDeleteAccountSection } from "./renderDeleteAccountSection.js";
 
 loadNavbar("../");
@@ -339,7 +340,7 @@ function initPasswordForm(user) {
             });
 
             if (reauthError) {
-                showToast("Current password is incorrect.", "error");
+                showToast(signInErrorMessage(reauthError, "Current password is incorrect."), "error");
                 return;
             }
 

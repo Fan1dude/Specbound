@@ -4,6 +4,7 @@ import { showToast } from "../../core/toast.js";
 import { ensureProfile } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
+import { signInErrorMessage } from "../../utils/signInErrorMessage.js";
 
 loadNavbar("../");
 loadFooter("../");
@@ -43,7 +44,7 @@ loginForm.addEventListener("submit", async (e) => {
     });
 
     if (error) {
-        showToast(error.message, "error");
+        showToast(signInErrorMessage(error), "error");
         loginSubmit.disabled = false;
         loginSubmit.textContent = "Sign In";
         return;

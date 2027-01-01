@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>What is said when a password was not accepted or could not be checked</title>
+</head>
+<body>
+    <h1>What is said when a password was not accepted or could not be checked</h1>
+    <pre id="results"></pre>
+
+    <script type="module">
+        import { signInErrorMessage } from "../js/utils/signInErrorMessage.js";
+
+        const results = [
+            ["a wrong password", { code: "invalid_credentials", status: 400, message: "Invalid login credentials" }, "The email or password is incorrect."],
+            ["the same from a service that sends no code", { status: 400, message: "Invalid login credentials" }, "The email or password is incorrect."],
+            ["an email address that is not confirmed", { code: "email_not_confirmed", status: 400, message: "Email not confirmed" }, "Email not confirmed"],
+            ["too many tries", { status: 429, message: "Request rate limit reached" }, "Too many tries. Wait a few minutes, then try again."],
+            ["no connection", { status: 0, message: "Failed to fetch" }, /^Your password couldn't be checked/],
+            ["an error of the server, whose text supabase-js makes {}", { status: 500, message: "{}" }, /^Your password couldn't be checked/]
+        ].map(([name, error, wanted]) => {
+            const said = signInErrorMessage(error);
+            return { name, pass: wanted instanceof RegExp ? wanted.test(said) : said === wanted, detail: said };
+        });
+        results.push({
+            name: "Settings calls a wrong password the current one",
+            pass: signInErrorMessage({ code: "invalid_credentials" }, "Current password is incorrect.") === "Current password is incorrect."
+        });
+
+        const passCount = results.filter(r => r.pass).length;
+        document.getElementById("results").textContent = results.map(r => `${r.pass ? "PASS" : "FAIL"} ${r.name}`).join("\n");
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>
