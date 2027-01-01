@@ -1,7 +1,7 @@
 import { loadNavbar, loadFooter } from "../../core/layout.js";
 import { supabase } from "../../core/supabase.js";
 import { createBotCheck } from "../../core/botCheck.js";
-import { BOT_CHECK_REFUSED, isBotCheckError } from "../../utils/signInErrorMessage.js";
+import { emailErrorMessage } from "../../utils/emailErrorMessage.js";
 
 loadNavbar("../");
 loadFooter("../");
@@ -15,13 +15,11 @@ botCheck.start();
 // Supabase's resetPasswordForEmail() already doesn't error for an email
 // that has no matching account (that's a deliberate anti-enumeration
 // behavior on their side) — but every response this page shows to the
-// visitor is still written to say the same thing regardless of outcome,
-// on purpose. The one exception is a rate-limit response, which is safe
-// to name specifically: it's identical for every caller regardless of
-// whether the email exists, so it reveals nothing account-specific.
+// visitor is still written to say the same thing, on purpose. The exception
+// is an email that could not be sent: whoever waits for it has to know. The
+// service only tries to send one if there is an account, so an error does
+// say that much, as its API does without this page.
 const GENERIC_MESSAGE = "If an account exists for that email, we've sent a link to reset your password. Check your inbox.";
-const RATE_LIMIT_MESSAGE = "You've requested this recently — check your inbox, or try again in a few minutes.";
-const FALLBACK_ERROR_MESSAGE = "Something went wrong. Try again in a moment.";
 
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -56,6 +54,5 @@ async function sendResetLink(email) {
     if (!error) return GENERIC_MESSAGE;
 
     console.error("Password reset request error:", { code: error.code, status: error.status, message: error.message });
-    if (isBotCheckError(error)) return BOT_CHECK_REFUSED;
-    return error.status === 429 ? RATE_LIMIT_MESSAGE : FALLBACK_ERROR_MESSAGE;
+    return emailErrorMessage(error);
 }
