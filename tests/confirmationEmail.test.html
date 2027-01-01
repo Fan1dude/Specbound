@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>When an email about the account is late, lost or can't be sent</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <div id="fixture"></div>
+    <pre id="results"></pre>
+
+    <script type="module">
+        import { emailErrorMessage } from "../js/utils/emailErrorMessage.js";
+
+        const results = [];
+        const test = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+        const $ = selector => document.querySelector(selector);
+        const until = async check => { for (let i = 0; i < 200 && !check(); i++) await new Promise(done => setTimeout(done, 10)); };
+
+        // As a local Supabase answered on 2027-01-01, with a made-up mail server.
+        const TOO_SOON = { code: "over_email_send_rate_limit", status: 429, message: "For security purposes, you can only request this after 59 seconds." };
+        const SITE_LIMIT = { code: "over_email_send_rate_limit", status: 429, message: "email rate limit exceeded" };
+        const NOT_SENT = { code: undefined, status: 500, message: "{}" };
+        const UNCONFIRMED = { code: "email_not_confirmed", status: 400, message: "Email not confirmed" };
+
+        for (const [name, error, wanted] of [
+            ["asked twice within a minute", TOO_SOON, /less than a minute ago.*spam/],
+            ["the limit of the whole site", SITE_LIMIT, /can't send any more emails right now.*hour/],
+            ["too many requests", { code: "over_request_rate_limit", status: 429, message: "Request rate limit reached" }, /Too many tries/],
+            ["the mail service refuses or is away", NOT_SENT, /couldn't be sent.*support@/],
+            ["the bot check was refused", { code: "captcha_failed", status: 400, message: "captcha protection" }, /security check/]
+        ]) test(name, wanted.test(emailErrorMessage(error)), emailErrorMessage(error));
+
+        // --- The pages ------------------------------------------------------------
+        const blobUrl = source => URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        const stubs = {
+            "core/layout.js": `export function loadNavbar() {} export function loadFooter() {}`,
+            "core/toast.js": `export function showToast(message) { window.__mock.said.push(message); }`,
+            "core/supabase.js": `
+                const call = name => async (...values) => { window.__mock.sent.push([name, ...values]); return { data: {}, error: window.__mock.errors[name] ?? null }; };
+                export const supabase = { auth: { signInWithPassword: call("signIn"), signUp: call("signUp"), resetPasswordForEmail: call("reset"), resend: call("resend") } };`,
+            "repositories/profileRepository.js": `export async function ensureProfile() {} export async function isUsernameTaken() { return false; }`,
+            "repositories/communityRepository.js": `export async function redeemBetaInvite() {}`
+        };
+        const js = new URL("../js/", location.href).href;
+
+        async function openPage(name, errors) {
+            window.__mock = { sent: [], said: [], errors };
+            const page = new DOMParser().parseFromString(await (await fetch(`../pages/${name}.html`)).text(), "text/html").querySelector("main");
+            $("#fixture").replaceChildren(document.importNode(page, true));
+            const path = `pages/${name}/app.js`;
+            const source = await (await fetch(js + path)).text();
+            await import(blobUrl(source.replace(/from "(\.[^"]+)"/g, (_, file) => {
+                const url = new URL(file, js + path).href;
+                return `from "${stubs[url.slice(js.length)] ? blobUrl(stubs[url.slice(js.length)]) : url}"`;
+            })));
+        }
+        const fill = values => Object.entries(values).forEach(([id, value]) => { $(`#${id}`).value = value; });
+        const signIn = async () => { fill({ email: "a@example.test", password: "Synthetic-1" }); $("#loginSubmit").click(); await until(() => !$("#loginSubmit").disabled); };
+        const calls = name => window.__mock.sent.filter(([call]) => call === name);
+
+        await openPage("login", { signIn: { code: "invalid_credentials", status: 400, message: "Invalid login credentials" } });
+        await signIn();
+        test("a wrong password says nothing about the address", $("#confirmEmail").hidden && window.__mock.said.length === 1, window.__mock.said);
+
+        await openPage("login", { signIn: UNCONFIRMED });
+        await signIn();
+        const button = $("#confirmEmailResend");
+        test("an address that is not confirmed is explained", !$("#confirmEmail").hidden && /open the link in the email/.test($("#confirmEmailMessage").textContent) && window.__mock.said.length === 0);
+        test("a keyboard or a screen reader lands on the button, with the explanation",
+            document.activeElement === button && button.getAttribute("aria-describedby") === "confirmEmailMessage");
+        $("#email").value = "someone-else@example.test";
+        button.click();
+        button.click();
+        await until(() => /sent it again/.test($("#confirmEmailMessage").textContent));
+        test("the email goes once, to the address of the sign-in", calls("resend").length === 1 && calls("resend")[0][1].email === "a@example.test" && calls("resend")[0][1].type === "signup", JSON.stringify(calls("resend")));
+        test("and the button can be used again", !button.disabled && button.textContent.trim() === "Send the Email Again");
+
+        window.__mock.errors.resend = TOO_SOON;
+        button.click();
+        await until(() => /less than a minute/.test($("#confirmEmailMessage").textContent));
+        test("too soon is said", /less than a minute/.test($("#confirmEmailMessage").textContent) && !button.disabled);
+        window.__mock.errors.signIn = { code: "invalid_credentials", status: 400, message: "Invalid login credentials" };
+        await signIn();
+        test("the next try starts without it", $("#confirmEmail").hidden);
+
+        for (const [name, error, wanted] of [["the limit", SITE_LIMIT, /can't send any more emails/], ["a failure", NOT_SENT, /account couldn't be created/]]) {
+            await openPage("signup", { signUp: error });
+            fill({ username: "builder", email: "a@example.test", password: "Synthetic-1", inviteCode: "x" });
+            document.querySelectorAll("#signupForm input[type=checkbox]").forEach(box => { box.checked = true; });
+            $("#signupSubmit").click();
+            await until(() => window.__mock.said.length);
+            test(`signing up: ${name} is said in words`, window.__mock.said.length === 1 && wanted.test(window.__mock.said[0]), window.__mock.said);
+        }
+        for (const [name, error, wanted] of [["the limit", SITE_LIMIT, /can't send any more emails/], ["a failure", NOT_SENT, /couldn't be sent/], ["no failure", null, /If an account exists/]]) {
+            await openPage("forgotPassword", { reset: error });
+            fill({ email: "a@example.test" });
+            $("#forgotPasswordSubmit").click();
+            await until(() => $("#forgotPasswordMessage").textContent);
+            test(`a new password: ${name} is said in words`, wanted.test($("#forgotPasswordMessage").textContent), $("#forgotPasswordMessage").textContent);
+        }
+
+        $("#fixture").replaceChildren();
+        const passCount = results.filter(r => r.pass).length;
+        $("#results").textContent = results.map(r => `${r.pass ? "PASS" : "FAIL"} ${r.name}${r.pass ? "" : ` — ${r.detail}`}`).join("\n");
+        window.__testResults = { passCount, failCount: results.length - passCount, total: results.length, results };
+    </script>
+</body>
+</html>
