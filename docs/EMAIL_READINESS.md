@@ -101,7 +101,7 @@ Read on 2027-01-01.
 Tried on 2027-01-01 with a local Supabase and a made-up mail server that refused, was away, never answered, or was at its limit:
 
 - Nobody gets half an account: if the email can't be sent, there is no account, and the same name and address work later.
-- People are told that it failed. Better words, and a button that sends the confirmation again, are in #94.
+- People are told that it failed. The sign-in page has a button that sends the confirmation again (#94).
 - Supabase has its own limit before that, for the whole site. Somebody who is signed in notices nothing.
 
 Not tried: Resend itself. That needs an account, which is the adult owner's decision.

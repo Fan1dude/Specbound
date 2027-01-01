@@ -18,3 +18,38 @@
 .content-page .btn {
     margin-top: var(--space-2);
 }
+
+/* The Privacy Policy, the Terms and the Affiliate Disclosure once they are
+   published (docs/legal-drafts/README.md). Long texts, so the headings are as
+   restrained as in the Community Guidelines, and lists have their bullets. */
+.legal-text h1 {
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    letter-spacing: -0.02em;
+    line-height: var(--line-height-heading);
+}
+
+.legal-text h2 {
+    margin: var(--space-5) 0 var(--space-2);
+    font-size: var(--font-size-2xl);
+}
+
+.legal-text ul {
+    margin-bottom: var(--space-2);
+    padding-left: var(--space-3);
+    list-style: disc;
+}
+
+.legal-text li {
+    margin-bottom: var(--space-1);
+    color: var(--color-text-secondary);
+    line-height: var(--line-height-body);
+}
+
+.legal-text li::marker {
+    color: var(--color-primary);
+}
+
+.legal-text a:not(.btn) {
+    color: var(--color-primary);
+    text-decoration: underline;
+}

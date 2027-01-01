@@ -43,7 +43,14 @@ execFileSync(process.execPath, [join(SCRIPT_DIR, "generate-page-manifest.js")], 
 const MODULE = '<script type="module">';
 const WAIT = 'if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));';
 
-const server = await startServer(ROOT, (path, data) => path.endsWith(".test.html") ? data.toString().replaceAll(MODULE, () => `${MODULE} ${WAIT}`) : data);
+// Without the bot check, also once the site has a key: no test can reach
+// Cloudflare. tests/botCheck.test.html brings a key of its own.
+const BOT_CHECK_KEY = join("js", "config", "botCheck.js");
+
+const server = await startServer(ROOT, (path, data) => {
+    if (path.endsWith(BOT_CHECK_KEY)) return 'export const TURNSTILE_SITE_KEY = "";';
+    return path.endsWith(".test.html") ? data.toString().replaceAll(MODULE, () => `${MODULE} ${WAIT}`) : data;
+});
 const origin = `http://localhost:${server.address().port}`;
 const testDir = join(ROOT, "tests");
 const testFiles = readdirSync(testDir).filter((f) => f.endsWith(".test.html")).sort();

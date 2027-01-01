@@ -350,6 +350,7 @@
                 extraFixtureHtml: `
                     <input id="username" value="builder1">
                     <div id="inviteCodeGroup" hidden><input id="inviteCode"></div>
+                    <label id="agreePoliciesRow" hidden><input type="checkbox" id="agreePolicies"></label>
                 `
             });
             test(
@@ -374,6 +375,7 @@
                 extraFixtureHtml: `
                     <input id="username" value="builder1">
                     <div id="inviteCodeGroup" hidden><input id="inviteCode"></div>
+                    <label id="agreePoliciesRow" hidden><input type="checkbox" id="agreePolicies"></label>
                 `
             });
             test("signup: with no ?redirect=, the \"Sign in\" link stays the plain default", s.switchLink.getAttribute("href") === "login.html", s.switchLink.getAttribute("href"));
@@ -391,6 +393,7 @@
                 extraFixtureHtml: `
                     <input id="username" value="builder1">
                     <div id="inviteCodeGroup" hidden><input id="inviteCode" value="INVITE1"></div>
+                    <label id="agreePoliciesRow" hidden><input type="checkbox" id="agreePolicies"></label>
                 `
             });
             s.container.querySelector("#email").value = "new@example.com";
@@ -421,6 +424,7 @@
                 extraFixtureHtml: `
                     <input id="username" value="builder1">
                     <div id="inviteCodeGroup" hidden><input id="inviteCode" value="INVITE1"></div>
+                    <label id="agreePoliciesRow" hidden><input type="checkbox" id="agreePolicies"></label>
                 `,
                 extraMocks: { signUpResult: { data: null, error: { message: "User already registered" } } }
             });
@@ -449,6 +453,7 @@
                 extraFixtureHtml: `
                     <input id="username" value="Builder_1">
                     <div id="inviteCodeGroup" hidden><input id="inviteCode" value="INVITE1"></div>
+                    <label id="agreePoliciesRow" hidden><input type="checkbox" id="agreePolicies"></label>
                 `,
                 extraMocks
             });

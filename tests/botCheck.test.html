@@ -160,7 +160,8 @@
             document.querySelectorAll("dialog").forEach(dialog => dialog.remove());
             const page = new DOMParser().parseFromString(await (await fetch(`../pages/${name}.html`)).text(), "text/html").querySelector("main");
             $("#fixture").replaceChildren(document.importNode(page, true));
-            import(await rewritten(`pages/${name}/app.js`));
+            // Until the page listens to its buttons, however slow the computer is.
+            await import(await rewritten(`pages/${name}/app.js`));
             await pause(60);
         }
 
