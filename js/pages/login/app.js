@@ -5,6 +5,7 @@ import { createBotCheck } from "../../core/botCheck.js";
 import { ensureProfile } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
+import { emailErrorMessage } from "../../utils/emailErrorMessage.js";
 import { signInErrorMessage } from "../../utils/signInErrorMessage.js";
 
 loadNavbar("../");
@@ -32,6 +33,52 @@ const loginSubmit = document.getElementById("loginSubmit");
 const botCheck = createBotCheck(loginSubmit, { action: "login" });
 botCheck.start();
 
+// For somebody whose first email got lost. Shown only after the service has
+// said that the password is right and the address is not confirmed.
+const confirmEmail = document.getElementById("confirmEmail");
+const confirmEmailMessage = document.getElementById("confirmEmailMessage");
+const confirmEmailResend = document.getElementById("confirmEmailResend");
+let unconfirmedEmail = null;
+
+function askToConfirm(email) {
+    unconfirmedEmail = email;
+    confirmEmail.hidden = false;
+    confirmEmailMessage.textContent = "Confirm your email address first: open the link in the email we sent you. It can be in your spam folder.";
+    // Also reads the message to somebody who uses a screen reader.
+    confirmEmailResend.focus();
+}
+
+confirmEmailResend.addEventListener("click", async () => {
+    confirmEmailResend.disabled = true;
+    confirmEmailResend.textContent = "Sending...";
+    confirmEmailMessage.textContent = await resendConfirmation(unconfirmedEmail);
+    confirmEmailResend.disabled = false;
+    confirmEmailResend.textContent = "Send the Email Again";
+});
+
+// Returns what to tell the visitor.
+async function resendConfirmation(email) {
+    let captchaToken;
+
+    try {
+        captchaToken = await botCheck.getToken();
+    } catch (checkError) {
+        return checkError.message;
+    }
+
+    const { error } = await supabase.auth.resend({ type: "signup", email, options: { captchaToken } });
+
+    if (!error) return "We've sent it again. Open the newest email and its link, then sign in.";
+
+    console.error("Confirmation email error:", { code: error.code, status: error.status, message: error.message });
+    return emailErrorMessage(error);
+}
+
+function enableSignIn() {
+    loginSubmit.disabled = false;
+    loginSubmit.textContent = "Sign In";
+}
+
 loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
 
@@ -40,11 +87,11 @@ loginForm.addEventListener("submit", async (e) => {
 
     loginSubmit.disabled = true;
     loginSubmit.textContent = "Signing in...";
+    confirmEmail.hidden = true;
 
     function giveUp(message) {
         showToast(message, "error");
-        loginSubmit.disabled = false;
-        loginSubmit.textContent = "Sign In";
+        enableSignIn();
     }
 
     let captchaToken;
@@ -61,6 +108,12 @@ loginForm.addEventListener("submit", async (e) => {
         password,
         options: { captchaToken }
     });
+
+    if (error?.code === "email_not_confirmed") {
+        enableSignIn();
+        askToConfirm(email);
+        return;
+    }
 
     if (error) {
         giveUp(signInErrorMessage(error));

@@ -5,7 +5,8 @@ import { createBotCheck } from "../../core/botCheck.js";
 import { ensureProfile, isUsernameTaken } from "../../repositories/profileRepository.js";
 import { redeemBetaInvite } from "../../repositories/communityRepository.js";
 import { getSafeRedirectTarget } from "../../utils/safeRedirect.js";
-import { BOT_CHECK_REFUSED, isBotCheckError } from "../../utils/signInErrorMessage.js";
+import { emailErrorMessage } from "../../utils/emailErrorMessage.js";
+import { isBotCheckError } from "../../utils/signInErrorMessage.js";
 import { SIGN_UP_STATEMENTS, getPublishedPolicies } from "../../config/agreements.js";
 
 loadNavbar("../");
@@ -118,7 +119,8 @@ signupForm.addEventListener("submit", async (e) => {
         if (serverError && await isUsernameTaken(username).catch(() => false)) {
             showToast("That username is taken. Choose another one, or try again later if you already signed up with it.", "warning", 8000);
         } else {
-            showToast(serverError ? "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later." : isBotCheckError(error) ? BOT_CHECK_REFUSED : error.message, "error");
+            const isAboutEmail = error.status === 429 || isBotCheckError(error);
+            showToast(serverError ? "Your account couldn't be created. Reload this page and try again. If that doesn't help, try again later." : isAboutEmail ? emailErrorMessage(error) : error.message, "error", 8000);
         }
         signupSubmit.disabled = false;
         signupSubmit.textContent = "Create Account";
