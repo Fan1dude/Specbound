@@ -50,12 +50,14 @@
         const calls = [];
         const toastMessages = [];
         let reauthShouldFail = false;
+        let reauthError = { message: "Invalid login credentials" };
         let deleteAccountShouldFail = false;
         let deleteAccountFailureCode = null;
 
         globalThis.__mock = {
             calls, toastMessages,
             get reauthShouldFail() { return reauthShouldFail; },
+            get reauthError() { return reauthError; },
             get deleteAccountShouldFail() { return deleteAccountShouldFail; },
             get deleteAccountFailureCode() { return deleteAccountFailureCode; }
         };
@@ -78,7 +80,7 @@
                         globalThis.__mock.calls.push(["signInWithPassword", email, password]);
                         await mockDelay();
                         if (globalThis.__mock.reauthShouldFail) {
-                            return { error: { message: "Invalid login credentials" } };
+                            return { error: globalThis.__mock.reauthError };
                         }
                         return { error: null };
                     },
@@ -126,6 +128,7 @@
                 .replaceAll('"../../core/supabase.js"', `"${supabaseUrl}"`)
                 .replaceAll('"../../repositories/accountRepository.js"', `"${accountRepoUrl}"`)
                 .replaceAll('"../../core/toast.js"', `"${toastUrl}"`)
+                .replaceAll('"../../utils/signInErrorMessage.js"', `"${new URL("../js/utils/signInErrorMessage.js", location.href).href}"`)
                 .replaceAll('"../../components/DeleteAccountDialog.js"', `"${dialogUrl}"`);
             return import(blobUrl(rewritten));
         }
@@ -247,6 +250,22 @@
             test("wrong password: the message says the password is incorrect", toastMessages.some(t => t.message === "Current password is incorrect."), JSON.stringify(toastMessages));
             test("wrong password: the button is re-enabled with its original label", button.disabled === false && button.textContent.trim() === "Delete Account");
 
+            // A lost connection is not a wrong password.
+            toastMessages.length = 0;
+            calls.length = 0;
+            reauthError = { name: "AuthRetryableFetchError", status: 0, message: "Failed to fetch" };
+            click(button);
+            await nextTick(2);
+            dialog = findOpenDialog();
+            dialog.querySelector("#deleteAccountPassword").value = "correct-password";
+            dialog.querySelector("#deleteAccountPhrase").value = CORRECT_PHRASE;
+            dialog.querySelector("#deleteAccountPhrase").dispatchEvent(new Event("input", { bubbles: true }));
+            dialog.querySelector('[data-action="confirm"]').click();
+            await wait(200);
+            test("no connection: nothing is deleted, and the password is not called wrong",
+                calls.length === 1 && toastMessages.length === 1 && /couldn't be checked/.test(toastMessages[0].message), JSON.stringify([calls, toastMessages]));
+
+            reauthError = { message: "Invalid login credentials" };
             reauthShouldFail = false;
         }
 

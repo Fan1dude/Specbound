@@ -34,7 +34,10 @@
             "../../services/imageService.js": `export async function uploadAvatar() {}`,
             "./renderDeleteAccountSection.js": `export function renderDeleteAccountSection() {}`,
             "../../core/supabase.js": `
-                export const supabase = { from: () => ({
+                export const supabase = { auth: {
+                    signInWithPassword: async () => ({ error: window.__mock.signInError }),
+                    updateUser: async values => { window.__mock.saved.push(values); return { error: null }; }
+                }, from: () => ({
                     select: () => ({ eq: () => ({ single: () => window.__mock.answers.shift() }) }),
                     update: values => ({ eq: () => { window.__mock.saved.push(values); return window.__mock.saving; } })
                 }) };`
@@ -96,6 +99,22 @@
         await settled();
         test("Try Again opens it, with the focus in the first field",
             !$("profileFields").inert && $("displayName").value === "Ana" && document.activeElement === $("displayName"), document.activeElement.outerHTML.slice(0, 80));
+
+        // --- Changing the password ---------------------------------------------------
+        for (const [name, signInError, message, changed] of [
+            ["a wrong password is called that", { code: "invalid_credentials", status: 400, message: "Invalid login credentials" }, /^Current password is incorrect/, 0],
+            ["a lost connection is not called a wrong password", { status: 0, message: "Failed to fetch" }, /couldn't be checked/, 0],
+            ["the right one is changed", null, /^Password updated/, 1]
+        ]) {
+            const loaded = [Promise.resolve(profile)];
+            loaded.count = 1;
+            await openSettings(loaded, { signInError });
+            $("currentPassword").value = "made-up-old";
+            $("newPassword").value = $("confirmNewPassword").value = "made-up-new";
+            $("changePasswordSubmit").click();
+            await settled();
+            test(name, window.__mock.toasts.length === 1 && message.test(window.__mock.toasts[0]) && window.__mock.saved.length === changed, JSON.stringify(window.__mock));
+        }
 
         $("fixture").replaceChildren();
         const passCount = results.filter(result => result.pass).length;
