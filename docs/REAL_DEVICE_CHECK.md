@@ -6,6 +6,10 @@ What the automated tests cannot show. They run the whole suite in Chrome, Firefo
 
 **About 30 minutes for each device.** An iPhone with Safari and an Android phone with Chrome matter most, then Safari on a Mac.
 
+**Only ten minutes?** Then 1, 5, 6, 10, 11, 13 and 17. They are what a program can show least.
+
+**Before you start:** the browser up to date, no private window (the phone should offer the saved password), Wi-Fi on, and a phone that isn't saving power. For 13, one photo in the library that was taken with the phone upright. For 11, the mailbox of your account has to be on the phone.
+
 - Write into the last two columns: **ok**, **no** and what was wrong, or **–** if not tried. A screenshot of anything odd helps, but not one with an email address on it.
 - **Use your own account, and a project that is not published.** Nothing here has to be published, and no new account is needed.
 - Afterwards, write to support@ or tell the assistant which draft was the test, because there is no button to delete a draft.
@@ -56,7 +60,7 @@ VoiceOver on the iPhone (Settings → Accessibility), or TalkBack on Android.
 
 ## Once the bot check is on
 
-Only if Cloudflare Turnstile is switched on (#92). On the same day, before sign-up opens.
+Only if Cloudflare Turnstile is switched on (`BOT_CHECK.md`). On the same day, before sign-up opens.
 
 | | Do | Right if | iPhone | Android |
 |---|---|---|---|---|

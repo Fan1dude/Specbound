@@ -27,6 +27,7 @@ jobs:
       - run: node tools/ci/check-crawl-policy.js
       - run: node tools/ci/check-deploy-artifact.js
       - run: node tools/ci/check-workflows.js
+      - run: node --test tools/email/check-dns.test.js
 
   backup-tool:
     name: Backup tool tests
